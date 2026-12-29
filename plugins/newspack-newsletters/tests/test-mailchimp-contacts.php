@@ -994,4 +994,133 @@ class Newsletters_Contacts_Test extends WP_UnitTestCase {
 		$this->assertNotWPError( $result );
 		$this->assertSame( [ 'NP_Account_Deleted', 'NP_Membership_Status', 'origin_newspack' ], $result['unsynced_fields'] ?? null );
 	}
+
+	/**
+	 * Sync a new contact with the given metadata, and list the merge fields
+	 * the sync asked Mailchimp to create.
+	 *
+	 * @param array      $metadata     Contact metadata.
+	 * @param int[]      $existing_ids IDs of the audience's merge fields.
+	 * @param array|bool $response     Mailchimp's response to each creation request.
+	 * @param int        $limit        The audience's merge field limit.
+	 * @return array {
+	 *     @type string[] $0 Names of the fields requested.
+	 *     @type string[] $1 The fields the result reports as unsynced.
+	 *     @type int      $2 Number of errors logged.
+	 * }
+	 */
+	private function sync_and_list_requested_fields( $metadata, $existing_ids, $response, $limit = 2 ) {
+		static $contact_number = 0;
+		$requested    = [];
+		$errors       = 0;
+		$mock_fields  = function ( $fields, $endpoint ) use ( $existing_ids, $limit ) {
+			if ( ! str_ends_with( $endpoint, '/merge-fields' ) ) {
+				return $fields;
+			}
+			return [
+				'merge_field_limit' => $limit,
+				'merge_fields'      => array_map(
+					fn( $id ) => [
+						'merge_id' => $id,
+						'tag'      => "MERGE$id",
+						'name'     => "Existing $id",
+					],
+					$existing_ids
+				),
+			];
+		};
+		$mock_create  = function ( $created, $endpoint, $args ) use ( &$requested, $response ) {
+			if ( ! str_ends_with( $endpoint, '/merge-fields' ) ) {
+				return $created;
+			}
+			$requested[] = $args['name'];
+			return $response;
+		};
+		$count_errors = function ( $code, $message, $params ) use ( &$errors ) {
+			$errors += 'error' === $params['type'] ? 1 : 0;
+		};
+		add_filter( 'mailchimp_mock_get', $mock_fields, 20, 2 );
+		add_filter( 'mailchimp_mock_post', $mock_create, 20, 3 );
+		add_action( 'newspack_log', $count_errors, 10, 3 );
+		try {
+			// phpcs:ignore phpcsSniffs.Newsletters.ForbiddenMethods.PossibleForbiddenContactsMethods, phpcsSniffs.Newsletters.ForbiddenContactsMethods.ForbiddenContactsMethods -- this test exercises the provider method itself.
+			$result = Newspack_Newsletters_Mailchimp::instance()->add_contact(
+				[
+					'email'    => 'refused-fields-' . ( ++$contact_number ) . '@example.com',
+					'metadata' => $metadata,
+				],
+				'refusing-audience'
+			);
+		} finally {
+			remove_filter( 'mailchimp_mock_get', $mock_fields, 20 );
+			remove_filter( 'mailchimp_mock_post', $mock_create, 20 );
+			remove_action( 'newspack_log', $count_errors, 10 );
+		}
+		return [ $requested, $result['unsynced_fields'] ?? [], $errors ];
+	}
+
+	/**
+	 * A field Mailchimp refused is requested and logged once, but every sync
+	 * still reports it missing. It is requested again when the audience may have
+	 * room for it, or when a day has passed since that field was refused.
+	 */
+	public function test_refused_merge_field_is_not_requested_on_every_sync() {
+		$transient = Newspack_Newsletters_Mailchimp::REFUSED_MERGE_FIELDS_TRANSIENT_PREFIX . 'refusing-audience';
+		delete_transient( $transient );
+		$at_cap = [
+			'status' => 400,
+			'title'  => 'Merge Max Limit Exceeded',
+		];
+		$status = [ 'NP_Status' => 'active' ];
+		// Moves every stored refusal half a day closer to its end.
+		$pass_half_a_day = function () use ( $transient ) {
+			$remembered                  = get_transient( $transient );
+			$remembered['refused_until'] = array_map( fn( $until ) => $until - DAY_IN_SECONDS / 2, $remembered['refused_until'] );
+			set_transient( $transient, $remembered, DAY_IN_SECONDS );
+		};
+
+		$this->assertSame( [ [ 'NP_Status' ], [ 'NP_Status' ], 1 ], $this->sync_and_list_requested_fields( $status, [ 1, 2 ], $at_cap ), 'The first sync asks Mailchimp.' );
+		$this->assertSame( [ [], [ 'NP_Status' ], 0 ], $this->sync_and_list_requested_fields( $status, [ 1, 2 ], $at_cap ), 'The second does not ask, but reports the field.' );
+
+		// Half a day later, another field is refused.
+		$pass_half_a_day();
+		$both = $status + [ 'NP_Other' => 'x' ];
+		$this->assertSame( [ 'NP_Other' ], $this->sync_and_list_requested_fields( $both, [ 1, 2 ], [ 'status' => 403 ] )[0], 'Only the new field is requested.' );
+		$this->assertSame( [ 'NP_Status' ], $this->sync_and_list_requested_fields( [ 'NP_Status' => 5 ], [ 1, 2 ], $at_cap )[0], 'The same field with another type is requested.' );
+
+		// After another half a day, the first refusal has expired and the second has not.
+		$pass_half_a_day();
+		$this->assertSame( [ 'NP_Status' ], $this->sync_and_list_requested_fields( $both, [ 1, 2 ], $at_cap )[0], 'Each refusal lasts one day.' );
+
+		$this->assertSame( [ 'NP_Status' ], $this->sync_and_list_requested_fields( $status, [ 1 ], $at_cap )[0], 'Deleting a merge field makes room.' );
+		$this->assertSame( [ 'NP_Status' ], $this->sync_and_list_requested_fields( $status, [ 1 ], $at_cap, 5 )[0], 'A higher limit makes room.' );
+	}
+
+	/**
+	 * A failure that is not a refusal says nothing about the next attempt.
+	 *
+	 * @param array|bool $response Mailchimp's response to the creation request.
+	 *
+	 * @dataProvider temporary_failures
+	 */
+	public function test_merge_field_is_requested_again_after_a_temporary_failure( $response ) {
+		delete_transient( Newspack_Newsletters_Mailchimp::REFUSED_MERGE_FIELDS_TRANSIENT_PREFIX . 'refusing-audience' );
+		$metadata = [ 'NP_Membership_Status' => 'active' ];
+		$this->sync_and_list_requested_fields( $metadata, [ 1 ], $response );
+		$this->assertSame( [ 'NP_Membership_Status' ], $this->sync_and_list_requested_fields( $metadata, [ 1 ], $response )[0] );
+	}
+
+	/**
+	 * Responses to a request Mailchimp did not refuse.
+	 *
+	 * @return array[]
+	 */
+	public static function temporary_failures() {
+		return [
+			'no response'  => [ false ],
+			'timed out'    => [ [ 'status' => 408 ] ],
+			'rate limited' => [ [ 'status' => 429 ] ],
+			'server error' => [ [ 'status' => 500 ] ],
+		];
+	}
 }

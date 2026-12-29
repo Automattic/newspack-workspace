@@ -33,6 +33,7 @@ import {
 	getAccessRuleTokenFieldMessages,
 	getAccessRuleOptionsFetchFailedNotice,
 	getMissingOptionLabel,
+	getOptionsGrantingNobodyNotice,
 	isAccessRuleOptionInput,
 	resolveAccessRuleOptionTokens,
 } from '../access-rule-options';
@@ -41,7 +42,7 @@ import {
 	getAccessRuleValueNotice,
 	getUntrustedAccessRuleNotice,
 	isAccessRulePickerInert,
-	isUnconstrainedAccessRuleValue,
+	getFreeTextAccessRuleHelp,
 } from '../utils/access-rule-value';
 import AccessRuleValueNotice from '../components/access-rule-value-notice';
 import OneTimePurchaseRuleControl from '../components/one-time-purchase-rule-control';
@@ -236,7 +237,7 @@ export const AccessRuleValueControl = ( {
 		const hasOptions = hasSelectableAccessRuleOptions( options );
 		// Both the caution and the inert state come from the shared module, so this picker
 		// and the Audience wizard's reach the same verdict on one stored value.
-		const valueNotice = getAccessRuleValueNotice( config, value, hasOptions );
+		const valueNotice = getAccessRuleValueNotice( config, value, hasOptions ) ?? getOptionsGrantingNobodyNotice( options, selected );
 		control = (
 			<>
 				<AccessRuleValueNotice label={ config.name } notice={ valueNotice }>
@@ -272,14 +273,7 @@ export const AccessRuleValueControl = ( {
 					hideLabelFromVision
 					label={ config.name }
 					placeholder={ config.placeholder ?? '' }
-					help={
-						isUnconstrainedAccessRuleValue( config, value )
-							? __(
-									'Left empty, this rule grants access to everyone. Enter at least one value, or turn the rule off.',
-									'newspack-plugin'
-							  )
-							: __( 'Separate with commas.', 'newspack-plugin' )
-					}
+					help={ getFreeTextAccessRuleHelp( config, value ) }
 					value={ typeof value === 'string' ? value : '' }
 					onChange={ onChange as ( value: string ) => void }
 					__next40pxDefaultSize

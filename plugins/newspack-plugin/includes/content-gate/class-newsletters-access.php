@@ -5,9 +5,14 @@
  *
  * The first capability provided here is newsletter link bypass: when a
  * reader clicks an HMAC-signed link from a Newspack Newsletters email,
- * this class verifies the signature, sets a short-lived cookie whose `wp`
- * prefix causes Batcache to exempt the request from page cache, and overrides the
- * `newspack_is_post_restricted` filter for the cookie's lifetime.
+ * this class verifies the signature, sets a short-lived cookie for the linked
+ * story whose `wp` prefix causes Batcache to exempt the request from page cache,
+ * and overrides the `newspack_is_post_restricted` filter for that story for the
+ * cookie's lifetime. Every other story stays gated.
+ *
+ * A link opens a story that asks readers to register. It opens a story behind
+ * paid access only when the newsletter is premium, i.e. sent to a list that is
+ * itself behind paid access.
  *
  * Future Newsletters-related access features can live alongside the
  * existing methods in this class.
@@ -32,36 +37,35 @@ defined( 'ABSPATH' ) || exit;
  */
 class Newsletters_Access {
 	/**
-	 * Site-wide bypass cookie name. Set by the signed-token path.
+	 * Prefix of the per-story bypass cookies. The site and post IDs complete the
+	 * name (see get_cookie_name()), so links opened at the same time in several tabs
+	 * can't overwrite each other's grant.
 	 *
 	 * The `wp` 2-char prefix triggers cache exemption in Batcache's
 	 * advanced-cache.php: any cookie whose name starts with `wp` causes
 	 * Batcache to skip page cache for that request (with a small allowlist
 	 * — default only `wordpress_test_cookie` — that is explicitly NOT
-	 * exempted). The `_npnl_bypass` portion is purely human-readable
+	 * exempted). The `_npnl_bypass_` portion is purely human-readable
 	 * convention and has no technical effect on caching; it signals that
 	 * this cookie is an HMAC-verified bypass grant, not just a cache signal.
 	 *
 	 * See: https://github.com/Automattic/batcache/blob/master/advanced-cache.php
 	 *
-	 * Value is the build_signed_cookie_value() output for the payload '1':
-	 * `1.<expiry>|<hmac>`. is_cookie_set() verifies the HMAC and expiry
-	 * before treating the cookie as a valid bypass grant.
+	 * Value is the build_signed_cookie_value() output for the payload
+	 * `<site ID>-<post ID>-<grant level>`.
 	 */
-	const COOKIE_NAME = 'wp_npnl_bypass';
+	const COOKIE_PREFIX = 'wp_npnl_bypass_';
 
 	/**
-	 * Single-post bypass cookie name. Set by the UTM-fallback path.
-	 *
-	 * Same `wp` prefix → Batcache cache exemption as COOKIE_NAME above (see
-	 * that constant's docblock for the full mechanism). The `_single` suffix
-	 * reflects that this cookie scopes the bypass to one post: its value
-	 * carries the verified post ID rather than the generic '1' sentinel, so
-	 * the server-side check can reject bypass attempts on any other post.
-	 *
-	 * See: https://github.com/Automattic/batcache/blob/master/advanced-cache.php
+	 * Grant level of a free newsletter's link: opens a story that asks readers to
+	 * register, and leaves one behind paid access gated.
 	 */
-	const SINGLE_POST_COOKIE_NAME = 'wp_npnl_bypass_single';
+	const LEVEL_FREE = 'free';
+
+	/**
+	 * Grant level of a premium newsletter's link: opens the story whatever gates it.
+	 */
+	const LEVEL_PREMIUM = 'premium';
 
 	/**
 	 * Query parameter name carrying the signed token on newsletter links.
@@ -95,10 +99,9 @@ class Newsletters_Access {
 	const COOKIE_SALT_KEY = 'newspack_newsletters_access_cookie';
 
 	/**
-	 * Object-cache group for per-newsletter resolved-href maps used by
-	 * the UTM fallback's link-scan path. Cached entries are flushed on
-	 * newsletter post updates / deletions via the clean_post_cache and
-	 * before_delete_post hooks registered in init().
+	 * Object-cache group for per-newsletter resolved-href maps. Cached entries
+	 * are flushed on newsletter post updates / deletions via the clean_post_cache
+	 * and before_delete_post hooks registered in init().
 	 */
 	const HREFS_CACHE_GROUP = 'newspack_newsletters_access_hrefs';
 
@@ -134,9 +137,9 @@ class Newsletters_Access {
 		if ( ! self::is_verification_enabled() || ! Content_Gate::is_gating_active() ) {
 			return;
 		}
-		// Priority 2 (matching Click::handle_click) so Data Events and
-		// ActionScheduler are initialized before we redirect.
-		add_action( 'init', [ __CLASS__, 'handle_inbound_request_action' ], 2 );
+		// On `wp`, because the grant depends on which story the link opens. Priority 1
+		// so it runs before WooCommerce Memberships redirects a restricted reader away.
+		add_action( 'wp', [ __CLASS__, 'handle_inbound_request_action' ], 1 );
 		add_action( 'wp', [ __CLASS__, 'handle_utm_fallback_request_action' ], 10 );
 		add_filter( 'newspack_is_post_restricted', [ __CLASS__, 'filter_post_restricted' ], 20, 3 );
 		add_filter( 'wc_memberships_is_post_public', [ __CLASS__, 'filter_wc_memberships_is_post_public' ], 20, 2 );
@@ -369,7 +372,7 @@ class Newsletters_Access {
 	 * @return bool
 	 */
 	public static function will_consume_inbound_pass() {
-		return false !== has_action( 'init', [ __CLASS__, 'handle_inbound_request_action' ] )
+		return false !== has_action( 'wp', [ __CLASS__, 'handle_inbound_request_action' ] )
 			&& self::is_verification_enabled()
 			&& ! self::is_skipped_user();
 	}
@@ -386,7 +389,7 @@ class Newsletters_Access {
 	}
 
 	/**
-	 * Action callback for the `init` hook. Thin wrapper around
+	 * Action callback for the `wp` hook. Thin wrapper around
 	 * process_inbound_request() so the action signature doesn't need to
 	 * accommodate WordPress's empty-string arg padding.
 	 */
@@ -396,14 +399,20 @@ class Newsletters_Access {
 
 	/**
 	 * Inbound request handler. Validates the npnl token, sets the bypass
-	 * cookie, cancels page cache for the redirect response, and redirects
-	 * to the same URL with the token stripped from the address bar.
+	 * cookie for the story being viewed, cancels page cache for the redirect
+	 * response, and redirects to the same URL with the token stripped from the
+	 * address bar.
+	 *
+	 * The token names a newsletter, not a story, so it proves nothing about the
+	 * page it arrives on. The newsletter's own email HTML does: a story it doesn't
+	 * link gets no grant. That holds for emails already in inboxes too.
 	 *
 	 * @param bool $with_side_effects When false, returns the verification
 	 *                                result without setting cookies or
 	 *                                redirecting. Used by tests.
 	 *
-	 * @return array{action: string, newsletter_id?: int}
+	 * @return array{action: string, newsletter_id?: int, post_id?: int, level?: string}
+	 *               `post_id` and `level` are set only when the link grants a story.
 	 */
 	public static function process_inbound_request( $with_side_effects = true ) {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended
@@ -427,8 +436,25 @@ class Newsletters_Access {
 			return [ 'action' => 'invalid' ];
 		}
 
+		$result  = [
+			'action'        => 'verified',
+			'newsletter_id' => $verified['newsletter_id'],
+		];
+		$post_id = is_singular() ? (int) get_queried_object_id() : 0;
+		if ( $post_id && self::newsletter_links_post( $verified['newsletter_id'], $post_id ) ) {
+			$result['post_id'] = $post_id;
+			$result['level']   = self::is_premium_newsletter( $verified['newsletter_id'] ) ? self::LEVEL_PREMIUM : self::LEVEL_FREE;
+		}
+
 		if ( $with_side_effects ) {
-			self::set_bypass_cookie();
+			// A free newsletter's link takes nothing away from a reader who already
+			// opened the same story from a premium one.
+			if (
+				isset( $result['post_id'] )
+				&& ( self::LEVEL_PREMIUM === $result['level'] || self::LEVEL_PREMIUM !== self::get_grant_level( $result['post_id'] ) )
+			) {
+				self::set_bypass_cookie( $result['post_id'], $result['level'] );
+			}
 			if ( function_exists( 'batcache_cancel' ) ) {
 				batcache_cancel();
 			}
@@ -437,35 +463,149 @@ class Newsletters_Access {
 			if ( wp_safe_redirect( $clean_url ) ) {
 				exit;
 			}
-			// Redirect rejected — fall through to return so the page renders
-			// normally (the bypass cookie is still set, so the gate is bypassed
-			// on this request).
-			return [
-				'action'        => 'verified',
-				'newsletter_id' => $verified['newsletter_id'],
-			];
+			// Redirect rejected — fall through so the page renders normally (a
+			// granted story is still open, because the cookie is set on this request).
 		}
 
-		return [
-			'action'        => 'verified',
-			'newsletter_id' => $verified['newsletter_id'],
-		];
+		return $result;
 	}
 
 	/**
-	 * Set the bypass cookie. The `wp` 2-char prefix triggers cache exemption
-	 * in Batcache's advanced-cache.php (any cookie matching /^wp/ skips
-	 * cache, with a small allowlist for `wordpress_test_cookie`). The value
-	 * is HMAC-signed to prevent forgery; a forged cookie still causes an
-	 * uncached render, but the signature check will reject the bypass.
+	 * Whether a newsletter was sent to a list that is itself behind paid access.
+	 *
+	 * Decided from the audience stored on the newsletter when it was sent, so it
+	 * holds for newsletters sent at any time. A Mailchimp newsletter can go to a
+	 * group or tag within an audience. The list for that group or tag decides, since
+	 * readers can join a free group of a premium audience. The audience's own list
+	 * decides when no list covers the group or tag. A newsletter that matches no list
+	 * reads as free.
+	 *
+	 * @param int $newsletter_id Newsletter post ID.
+	 *
+	 * @return bool
 	 */
-	private static function set_bypass_cookie() {
+	private static function is_premium_newsletter( $newsletter_id ) {
+		$send_list_id = (string) get_post_meta( $newsletter_id, 'send_list_id', true );
+		if (
+			'' === $send_list_id
+			|| ! class_exists( '\Newspack\Newsletters\Subscription_Lists' )
+			|| ! method_exists( '\Newspack\Newsletters\Subscription_List', 'mailchimp_get_audience_id' )
+		) {
+			return false;
+		}
+		$send_sublist_id  = (string) get_post_meta( $newsletter_id, 'send_sublist_id', true );
+		$audience_list_id = 0;
+		foreach ( \Newspack\Newsletters\Subscription_Lists::get_all() as $list ) {
+			// Only Mailchimp stores what a local list maps to in the terms a newsletter
+			// is sent to, and only once the list is set up there.
+			if ( $list->is_local() && ! $list->is_configured_for_provider( 'mailchimp' ) ) {
+				continue;
+			}
+			// For another provider's list this is the list's own ESP ID, with no sublist.
+			if ( (string) $list->mailchimp_get_audience_id() !== $send_list_id ) {
+				continue;
+			}
+			$sublist_id = (string) $list->mailchimp_get_sublist_id();
+			if ( '' === $sublist_id ) {
+				$audience_list_id = $list->get_id();
+			} elseif ( $sublist_id === $send_sublist_id ) {
+				return self::is_premium_list( $list->get_id() );
+			}
+		}
+		return $audience_list_id && self::is_premium_list( $audience_list_id );
+	}
+
+	/**
+	 * Whether a subscription list is behind paid access.
+	 *
+	 * @param int $list_id List post ID.
+	 *
+	 * @return bool
+	 */
+	private static function is_premium_list( $list_id ) {
+		if ( ! Content_Gate::post_has_restrictions( $list_id ) ) {
+			return false;
+		}
+		if ( Memberships::is_active() ) {
+			return ! Memberships::is_open_on_signup( $list_id );
+		}
+		// The highest-priority gate decides alone.
+		$gates = Content_Restriction_Control::get_post_gates( $list_id );
+		return ! empty( $gates ) && self::gate_requires_paid_access( reset( $gates ) );
+	}
+
+	/**
+	 * Whether the wall in front of a story the reader was refused is a paywall,
+	 * rather than one that only asks them to register.
+	 *
+	 * @param int $post_id Post ID.
+	 *
+	 * @return bool True as well when nothing says which gate refused the reader.
+	 */
+	private static function is_paywalled( $post_id ) {
+		if ( Memberships::is_active() ) {
+			return ! Memberships::is_open_on_signup( $post_id );
+		}
+		$gate_id = Content_Restriction_Control::get_gate_post_id( $post_id );
+		if ( ! $gate_id ) {
+			return true;
+		}
+		$gate = Content_Gate::get_gate( $gate_id );
+		return is_wp_error( $gate ) || self::gate_requires_paid_access( $gate );
+	}
+
+	/**
+	 * Whether a gate asks for more than registration.
+	 *
+	 * @param array $gate Gate data from {@see Content_Gate::get_gate()}.
+	 *
+	 * @return bool
+	 */
+	private static function gate_requires_paid_access( $gate ) {
+		return ! empty( $gate['custom_access']['active'] ) && ! empty( $gate['custom_access']['access_rules'] );
+	}
+
+	/**
+	 * Name of the bypass cookie for a story. Carries the site ID because sites of a
+	 * network can share cookies and reuse post IDs.
+	 *
+	 * @param int $post_id Post ID.
+	 *
+	 * @return string
+	 */
+	public static function get_cookie_name( $post_id ) {
+		return self::COOKIE_PREFIX . get_current_blog_id() . '_' . (int) $post_id;
+	}
+
+	/**
+	 * Payload of the bypass cookie for a story. Repeats the site and post IDs, so a
+	 * grant can't be renamed to open another story.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $level   LEVEL_FREE or LEVEL_PREMIUM.
+	 *
+	 * @return string
+	 */
+	private static function get_cookie_payload( $post_id, $level ) {
+		return get_current_blog_id() . '-' . (int) $post_id . '-' . $level;
+	}
+
+	/**
+	 * Set the bypass cookie for a story. The value is HMAC-signed to prevent
+	 * forgery; a forged cookie still causes an uncached render, but the signature
+	 * check will reject the bypass.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $level   LEVEL_FREE or LEVEL_PREMIUM.
+	 */
+	private static function set_bypass_cookie( $post_id, $level ) {
 		$expiry = time() + self::BYPASS_TTL;
-		$value  = self::build_signed_cookie_value( '1', $expiry );
+		$name   = self::get_cookie_name( $post_id );
+		$value  = self::build_signed_cookie_value( self::get_cookie_payload( $post_id, $level ), $expiry );
 		if ( ! headers_sent() ) {
 			// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.cookies_setcookie
 			setcookie(
-				self::COOKIE_NAME,
+				$name,
 				$value,
 				[
 					'expires'  => $expiry,
@@ -479,7 +619,7 @@ class Newsletters_Access {
 		}
 		// Unconditionally update $_COOKIE so same-request filters can see
 		// the bypass even in test environments where headers are already sent.
-		$_COOKIE[ self::COOKIE_NAME ] = $value; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		$_COOKIE[ $name ] = $value; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 	}
 
 	/**
@@ -493,6 +633,9 @@ class Newsletters_Access {
 
 	/**
 	 * UTM-fallback inbound handler. Runs on `wp` so the queried object is available.
+	 *
+	 * Grants LEVEL_FREE at most. UTM params are unsigned and don't say which
+	 * newsletter the link came from, so they can't show that it was a premium one.
 	 *
 	 * Always calls batcache_cancel() + nocache_headers() when utm_medium=email is
 	 * present, to prevent the bypassed response from poisoning the shared
@@ -527,10 +670,9 @@ class Newsletters_Access {
 			nocache_headers();
 		}
 
-		// If the reader already holds the site-wide bypass cookie (from the
-		// signed path), the single-post bypass would be redundant. Skip the
-		// list-ID lookup and HTML scan, and don't set a second cookie.
-		if ( self::is_cookie_set() ) {
+		// A signed link lands here too once its token is stripped, holding the grant
+		// its newsletter earned. Leave that grant alone.
+		if ( null !== self::get_grant_level( (int) get_queried_object_id() ) ) {
 			return [ 'action' => 'skipped' ];
 		}
 
@@ -566,7 +708,7 @@ class Newsletters_Access {
 			return [ 'action' => 'invalid' ];
 		}
 		if ( $with_side_effects ) {
-			self::set_single_post_bypass_cookie( $current_post_id );
+			self::set_bypass_cookie( $current_post_id, self::LEVEL_FREE );
 		}
 		return [
 			'action'  => 'verified',
@@ -776,10 +918,9 @@ class Newsletters_Access {
 	 * Resolve a URL to its corresponding post ID, preferring the cached
 	 * VIP helper when available, falling back to WordPress core.
 	 *
-	 * The fallback's per-call cost is bounded by the outer (list_id, url)
-	 * memo in find_matching_newsletter_for_url() and the 50-candidate cap
-	 * on the newsletter lookup, so it's safe to use even on VIP-equipped
-	 * sites where the rule would otherwise prefer the cached variant.
+	 * Callers bound the fallback's cost: a signed link resolves one newsletter's
+	 * links, the UTM fallback at most 50 newsletters', and both cache the result
+	 * (see get_linked_post_ids_for_newsletter()).
 	 *
 	 * @param string $url URL to resolve.
 	 *
@@ -789,20 +930,43 @@ class Newsletters_Access {
 		if ( function_exists( 'wpcom_vip_url_to_postid' ) ) {
 			return (int) wpcom_vip_url_to_postid( $url );
 		}
-		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.url_to_postid_url_to_postid -- VIP variant used above when available; this fallback is bounded by the outer memo + 50-candidate cap.
+		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.url_to_postid_url_to_postid -- VIP variant used above when available; callers bound and cache this fallback.
 		return (int) url_to_postid( $url );
+	}
+
+	/**
+	 * Whether a newsletter's email HTML links a story.
+	 *
+	 * A story that went live after the newsletter's links were cached is missing from
+	 * the cached list, so a miss resolves the links again, at most once every five
+	 * minutes per newsletter and story.
+	 *
+	 * @param int $newsletter_id Newsletter post ID.
+	 * @param int $post_id       Post ID.
+	 *
+	 * @return bool
+	 */
+	private static function newsletter_links_post( $newsletter_id, $post_id ) {
+		if ( in_array( $post_id, self::get_linked_post_ids_for_newsletter( $newsletter_id ), true ) ) {
+			return true;
+		}
+		if ( ! wp_cache_add( "recheck_{$newsletter_id}_{$post_id}", 1, self::HREFS_CACHE_GROUP, 5 * MINUTE_IN_SECONDS ) ) {
+			return false;
+		}
+		wp_cache_delete( $newsletter_id, self::HREFS_CACHE_GROUP );
+		return in_array( $post_id, self::get_linked_post_ids_for_newsletter( $newsletter_id ), true );
 	}
 
 	/**
 	 * Resolved post IDs for every href in a newsletter's email HTML.
 	 * Cached in the object cache to skip the DOMDocument parse + N
-	 * url_to_postid calls on subsequent UTM-fallback requests that touch
-	 * the same newsletter.
+	 * url_to_postid calls on subsequent clicks from the same newsletter.
 	 *
 	 * Returned values are deduped (each linked post ID appears once).
 	 * Cache is invalidated on newsletter post update / delete via the
 	 * hooks registered in init() — there is no TTL because mutations
-	 * are reliably hook-fired.
+	 * are reliably hook-fired. A linked story that isn't live yet resolves
+	 * to nothing; newsletter_links_post() covers that case.
 	 *
 	 * @param int $newsletter_id Newsletter post ID.
 	 *
@@ -926,77 +1090,83 @@ class Newsletters_Access {
 	}
 
 	/**
-	 * Whether a valid (correctly signed, non-expired) site-wide bypass
-	 * cookie was sent on the current request.
+	 * The level of the bypass grant the reader holds for a story.
+	 *
+	 * @param int $post_id Post ID.
+	 *
+	 * @return string|null LEVEL_FREE or LEVEL_PREMIUM, or null when the story's
+	 *                     cookie is absent, malformed, tampered, or expired.
+	 */
+	public static function get_grant_level( $post_id ) {
+		// phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- HMAC-verified below; sanitization not applicable.
+		$raw = $_COOKIE[ self::get_cookie_name( $post_id ) ] ?? '';
+		if ( ! is_string( $raw ) || '' === $raw ) {
+			return null;
+		}
+		$payload = self::verify_signed_cookie_value( $raw );
+		foreach ( [ self::LEVEL_FREE, self::LEVEL_PREMIUM ] as $level ) {
+			if ( self::get_cookie_payload( $post_id, $level ) === $payload ) {
+				return $level;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Whether the request carries a bypass cookie for any story. Presence only:
+	 * the value isn't verified.
 	 *
 	 * @return bool
 	 */
-	public static function is_cookie_set() {
-		// phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- HMAC-verified below; sanitization not applicable.
-		$raw = $_COOKIE[ self::COOKIE_NAME ] ?? '';
-		if ( ! is_string( $raw ) || '' === $raw ) {
-			return false;
+	public static function has_bypass_cookie() {
+		// phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		foreach ( array_keys( $_COOKIE ) as $name ) {
+			if ( str_starts_with( (string) $name, self::COOKIE_PREFIX ) ) {
+				return true;
+			}
 		}
-		$payload = self::verify_signed_cookie_value( $raw );
-		return null !== $payload && '1' === $payload;
+		return false;
 	}
 
 	/**
-	 * Verify the single-post bypass cookie and return the post ID it
-	 * authorizes, or null if the cookie is absent, malformed, tampered,
-	 * or expired.
+	 * Whether the reader's bypass grant opens a story that is refusing them.
 	 *
-	 * @return int|null
+	 * @param int $post_id Post ID.
+	 *
+	 * @return bool
 	 */
-	public static function get_single_post_bypass_id() {
-		// phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- HMAC-verified below; sanitization not applicable.
-		$raw = $_COOKIE[ self::SINGLE_POST_COOKIE_NAME ] ?? '';
-		if ( ! is_string( $raw ) || '' === $raw ) {
-			return null;
-		}
-		$payload = self::verify_signed_cookie_value( $raw );
-		if ( null === $payload || ! ctype_digit( $payload ) ) {
-			return null;
-		}
-		return (int) $payload;
+	private static function grant_opens_post( $post_id ) {
+		$level = self::get_grant_level( $post_id );
+		return self::LEVEL_PREMIUM === $level || ( self::LEVEL_FREE === $level && ! self::is_paywalled( $post_id ) );
 	}
 
 	/**
-	 * Filter: force a restricted post to read as unrestricted when either
-	 * the site-wide bypass cookie OR a matching single-post bypass cookie
-	 * is present.
+	 * Filter: read a restricted post as unrestricted when the reader holds a
+	 * bypass grant that opens it.
 	 *
 	 * @param bool     $is_post_restricted Whether the post is restricted.
-	 * @param int|null $post_id            Post ID under evaluation. Required
-	 *                                     for single-post scoping.
+	 * @param int|null $post_id            Post ID under evaluation.
 	 * @param int|null $user_id            User ID (unused).
 	 *
 	 * @return bool
 	 */
 	public static function filter_post_restricted( $is_post_restricted, $post_id = null, $user_id = null ) {
-		if ( ! self::is_verification_enabled() ) {
+		if ( ! $is_post_restricted || ! $post_id || ! self::is_verification_enabled() ) {
 			return $is_post_restricted;
 		}
-		if ( self::is_cookie_set() ) {
-			return false;
-		}
-		$single = self::get_single_post_bypass_id();
-		if ( null !== $single && (int) $post_id === $single ) {
-			return false;
-		}
-		return $is_post_restricted;
+		return self::grant_opens_post( (int) $post_id ) ? false : $is_post_restricted;
 	}
 
 	/**
-	 * Filter: tell WooCommerce Memberships to treat the post as public when
-	 * either bypass cookie applies to the post under evaluation.
+	 * Filter: tell WooCommerce Memberships to treat the post as public when the
+	 * reader holds a bypass grant that opens it.
 	 *
 	 * WC Memberships dispatches this filter with `$is_public, $post_id`. The
 	 * `$post_id` arg is the authoritative subject of the check — it can refer
 	 * to an arbitrary post (cap checks, restrict_post in loops, REST output,
 	 * widget/related-posts queries) that is not the main queried object. We must
 	 * compare against `$post_id`, not `get_queried_object_id()`, to scope the
-	 * single-post bypass correctly.
+	 * bypass correctly.
 	 *
 	 * The hook is registered only when verification is enabled (see init()).
 	 *
@@ -1008,49 +1178,10 @@ class Newsletters_Access {
 	 * @return bool
 	 */
 	public static function filter_wc_memberships_is_post_public( $is_public, $post_id = null ) {
-		if ( ! self::is_verification_enabled() ) {
+		if ( $is_public || ! self::is_verification_enabled() ) {
 			return $is_public;
 		}
-		if ( self::is_cookie_set() ) {
-			return true;
-		}
-		$single = self::get_single_post_bypass_id();
-		if ( null === $single ) {
-			return $is_public;
-		}
-		$eval_post_id = $post_id ? (int) $post_id : (int) get_queried_object_id();
-		if ( $eval_post_id === $single ) {
-			return true;
-		}
-		return $is_public;
-	}
-
-	/**
-	 * Set the per-post bypass cookie with a signed value encoding the post ID.
-	 *
-	 * @param int $post_id Verified post ID.
-	 */
-	private static function set_single_post_bypass_cookie( $post_id ) {
-		$expiry = time() + self::BYPASS_TTL;
-		$value  = self::build_signed_cookie_value( (string) (int) $post_id, $expiry );
-		if ( ! headers_sent() ) {
-			// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.cookies_setcookie
-			setcookie(
-				self::SINGLE_POST_COOKIE_NAME,
-				$value,
-				[
-					'expires'  => $expiry,
-					'path'     => COOKIEPATH,
-					'domain'   => COOKIE_DOMAIN,
-					'secure'   => is_ssl(),
-					'httponly' => true,
-					'samesite' => 'Lax',
-				]
-			);
-		}
-		// Unconditionally update $_COOKIE so same-request filters can see
-		// the bypass even in test environments where headers are already sent.
-		$_COOKIE[ self::SINGLE_POST_COOKIE_NAME ] = $value; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		return self::grant_opens_post( $post_id ? (int) $post_id : (int) get_queried_object_id() );
 	}
 
 	/**
@@ -1058,7 +1189,7 @@ class Newsletters_Access {
 	 * where the HMAC binds both the payload and the expiry timestamp to
 	 * the class's COOKIE_SALT_KEY-derived secret.
 	 *
-	 * @param string $payload Cookie payload (sentinel "1" or post ID as string).
+	 * @param string $payload Cookie payload.
 	 * @param int    $expiry  Unix timestamp at which the cookie expires.
 	 *
 	 * @return string

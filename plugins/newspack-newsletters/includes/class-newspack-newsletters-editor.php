@@ -670,8 +670,10 @@ final class Newspack_Newsletters_Editor {
 		$mjml_handling_post_types = array_values( array_diff( self::get_email_editor_cpts(), [ Newspack_Newsletters\Ads::CPT ] ) );
 		$provider                 = Newspack_Newsletters::get_service_provider();
 		$conditional_tag_support  = false;
+		$is_newsletter_content    = self::is_editing_newsletter() || self::is_editing_newsletter_ad() || self::is_editing_layout();
+		$use_woo_renderer         = \Newspack\Newsletters\Email_Renderers\Renderer_Controller::is_active_for( (string) get_post_type() );
 
-		if ( $provider && ( self::is_editing_newsletter() || self::is_editing_newsletter_ad() || self::is_editing_layout() ) ) {
+		if ( $provider && $is_newsletter_content ) {
 			$conditional_tag_support = $provider::get_conditional_tag_support();
 		}
 
@@ -689,7 +691,9 @@ final class Newspack_Newsletters_Editor {
 			'supported_social_icon_services' => Newspack_Newsletters_Renderer::get_supported_social_icons_services(),
 			'supported_esps'                 => Newspack_Newsletters::get_supported_providers(),
 			// Whether the post being edited is rendered by the WC engine, not whether the engine is on.
-			'use_woo_renderer'               => \Newspack\Newsletters\Email_Renderers\Renderer_Controller::is_active_for( (string) get_post_type() ),
+			'use_woo_renderer'               => $use_woo_renderer,
+			// Layouts and ads are rendered by MJML while they are edited, but their blocks reach readers in a newsletter.
+			'is_woo_rendered_content'        => $use_woo_renderer || ( $is_newsletter_content && \Newspack\Newsletters\Email_Renderers\Feature_Flag::is_enabled() ),
 			'merge_tags'                     => $provider
 				? $provider::get_merge_tags()
 				: Newspack_Newsletters_Service_Provider::get_merge_tags(),

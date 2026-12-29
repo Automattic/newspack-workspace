@@ -61,6 +61,11 @@ class Subscribers_Wizard extends Wizard {
 	const NEVER_SUBSCRIBED = 'newspack-never-subscribed';
 
 	/**
+	 * The `newsletter` filter value for readers with no stored newsletter signups.
+	 */
+	const NO_NEWSLETTERS = 'newspack-no-newsletters';
+
+	/**
 	 * Subscription statuses the screen treats as no subscription at all. A failed
 	 * checkout trashes its pending subscription, and wcs_get_users_subscriptions()
 	 * still returns it. Subscribers_Index builds its SQL filters from this list too,
@@ -566,6 +571,15 @@ class Subscribers_Wizard extends Wizard {
 				// returns every name uncapped — the two are not a matched
 				// pair, and a site selling more than this many plans would
 				// offer options that a full selection cannot submit.
+				'maxItems'          => 100,
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			// Newsletter list IDs, as the Newsletters column reports them, and
+			// NO_NEWSLETTERS. See Subscribers_Filters::filter_by_newsletter().
+			'newsletter' => [
+				'type'              => 'array',
+				'items'             => [ 'type' => 'string' ],
 				'maxItems'          => 100,
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
@@ -2570,6 +2584,27 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
+	 * The lists the Newsletters filter offers: the site's subscription lists, in
+	 * the order the site keeps them.
+	 *
+	 * The same registry titles the Newsletters column, so every option names a
+	 * list the way a matching row does. Empty without the Newsletters plugin, and
+	 * the screen then offers no filter.
+	 *
+	 * @return array<array{id:string,title:string}>
+	 */
+	private function newsletter_filter_options(): array {
+		$options = [];
+		foreach ( $this->get_newsletter_list_titles() ?? [] as $list_id => $title ) {
+			$options[] = [
+				'id'    => (string) $list_id,
+				'title' => $title,
+			];
+		}
+		return $options;
+	}
+
+	/**
 	 * Map of newsletter list public ID → display title, from the site's own
 	 * subscription lists. Memoized for the request.
 	 *
@@ -2694,6 +2729,7 @@ class Subscribers_Wizard extends Wizard {
 			'avatarBatchCap'          => self::AVATAR_BATCH_CAP,
 			'tracksDonations'         => Donations::is_platform_wc() && function_exists( 'wc_get_orders' ),
 			'hasPlans'                => $this->has_plans(),
+			'newsletterLists'         => $this->newsletter_filter_options(),
 		];
 
 		// Only a user who may export needs the settings, and only they get a nonce.
@@ -2703,6 +2739,7 @@ class Subscribers_Wizard extends Wizard {
 				[
 					'ajaxUrl'                   => admin_url( 'admin-ajax.php' ),
 					'action'                    => CSV_Exports::AJAX_ACTION,
+					'stopAction'                => CSV_Exports::STOP_AJAX_ACTION,
 					'nonce'                     => wp_create_nonce( CSV_Exports::AJAX_NONCE_ACTION ),
 					'maxCustomDateFormatLength' => CSV_Exports::MAX_CUSTOM_DATE_FORMAT_LENGTH,
 				],

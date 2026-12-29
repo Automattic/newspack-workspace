@@ -857,6 +857,40 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
+	 * A v2 block with a block restricted by Access Control in its item layout
+	 * renders afresh, since who is asking decides what it shows. The restricted
+	 * block may come from a synced pattern.
+	 *
+	 * @param bool $in_pattern Whether a synced pattern holds the restricted block.
+	 *
+	 * @testWith [false]
+	 *           [true]
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v2_with_restricted_block_renders_afresh( $in_pattern ) {
+		self::enable_v2();
+		self::create_posts( 3 );
+		$restricted = '<!-- wp:group {"newspackAccessControlMode":"custom","newspackAccessControlRules":{"registration":{"active":true}}} --><div class="wp-block-group"><!-- wp:post-title /--></div><!-- /wp:group -->';
+		if ( $in_pattern ) {
+			$pattern_id = self::factory()->post->create(
+				[
+					'post_type'    => 'wp_block',
+					'post_content' => wp_slash( $restricted ),
+				]
+			);
+			$restricted = '<!-- wp:block {"ref":' . $pattern_id . '} /-->';
+		}
+		$content = self::v2_block( [], $restricted );
+		$this->render_page( $content );
+		$newest = self::publish_newest_post();
+
+		$second = self::post_ids_per_block( self::render_again( $content ) );
+
+		$this->assertContains( $newest, $second[0] );
+	}
+
+	/**
 	 * Where v2 is not available, a block is cached under its original key: its hashed
 	 * attributes and its index on the page, holding only the markup.
 	 */

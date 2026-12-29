@@ -1,34 +1,12 @@
 /**
  * Internal dependencies
  */
-import { EMPTY_STATE_CLASS, getEmptyStateHeading } from './constants';
-
-describe( 'getEmptyStateHeading', () => {
-	afterEach( () => {
-		delete window.newspackNewslettersAdmin;
-	} );
-
-	// `wp_localize_script()` string-casts, so the wire values are `''` and `'1'`. Pinning
-	// booleans would keep this green while a tightening to `=== true` broke production.
-	it( 'is 1 when standalone, because the shell header holding the h1 is hidden', () => {
-		window.newspackNewslettersAdmin = { bundledMode: '' };
-		expect( getEmptyStateHeading() ).toBe( 1 );
-	} );
-
-	it( 'is 1 when the global is absent, as outside wp-admin', () => {
-		expect( getEmptyStateHeading() ).toBe( 1 );
-	} );
-
-	it( 'is 2 when bundled, because Page renders the h1 outside the hidden subtree', () => {
-		window.newspackNewslettersAdmin = { bundledMode: '1' };
-		expect( getEmptyStateHeading() ).toBe( 2 );
-	} );
-} );
+import { EMPTY_STATE_CLASS } from './constants';
 
 describe( 'every screen empty state carries the shell contract', () => {
 	// Read the sources rather than render them: both values fail silently. Losing the
-	// class un-hides the shell header and drops the width cap; losing the heading level
-	// leaves a standalone install with no h1. Neither throws.
+	// class drops the width cap; an h1 here would be a second one under the page
+	// header's. Neither throws.
 	const fs = require( 'fs' );
 	const path = require( 'path' );
 
@@ -66,9 +44,8 @@ describe( 'every screen empty state carries the shell contract', () => {
 		expect( source ).toMatch( /<EmptyState\.Root[^>]*\bclassName=\{ EMPTY_STATE_CLASS \}/ );
 	} );
 
-	it.each( sources )( '%s sets the heading level from the shell', ( _name, source ) => {
-		expect( source ).toMatch( /HeadingTag = getEmptyStateHeading\(\) === 1 \? 'h1' : 'h2'/ );
-		expect( source ).toMatch( /<EmptyState\.Title\b[^>]*\brender=\{ <HeadingTag \/> \}/ );
+	it.each( sources )( '%s leaves its empty state title at the default h2', ( _name, source ) => {
+		expect( source ).toContain( '<EmptyState.Title>' );
 	} );
 
 	// The trash term defaults to inert, so a screen that holds a count but never passes it

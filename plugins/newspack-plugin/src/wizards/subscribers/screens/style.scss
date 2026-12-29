@@ -221,6 +221,12 @@
 	margin-bottom: wp-vars.$grid-unit-20;
 }
 
+// A note above the Readers list. The list pulls itself up by one grid unit to
+// sit under the tabs, which would cover the note's lower edge.
+.newspack-subscribers__list-note {
+	margin-bottom: wp-vars.$grid-unit-20;
+}
+
 // Modal flow body: rely on the stack's gap for vertical rhythm, so reset the
 // default top/bottom margins on its direct children (paragraphs, controls).
 .newspack-subscribers__flow > * {

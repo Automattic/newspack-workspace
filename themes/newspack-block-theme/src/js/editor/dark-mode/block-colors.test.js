@@ -65,6 +65,14 @@ describe( 'updateDarkColors', () => {
 } );
 
 describe( 'isPinned', () => {
+	beforeEach( () => {
+		window.newspackBlockThemeDarkMode = { lightPalette: { 'base-2': '#f0f0f0' } };
+	} );
+
+	afterEach( () => {
+		delete window.newspackBlockThemeDarkMode;
+	} );
+
 	it.each( [
 		[ 'no colors', {}, false ],
 		[ 'a palette background already in the markup', { backgroundColor: 'base-2' }, false ],
@@ -73,6 +81,31 @@ describe( 'isPinned', () => {
 		[ 'a custom background', { style: { color: { background: '#fff8e1' } } }, true ],
 		[ 'a palette reference in the custom slot', { style: { color: { background: 'var:preset|color|base-2' } } }, false ],
 		[ 'a color from core default palette', { backgroundColor: 'pale-pink' }, true ],
+		[
+			'a palette color with a fallback',
+			{ style: { color: { background: 'var(--wp--preset--color--base-2, var(--other-theme-light, #f7f7f7))' } } },
+			false,
+		],
+		[
+			'a missing palette color that falls back to another',
+			{ style: { color: { background: 'var(--wp--preset--color--missing, var(--wp--preset--color--base-2, #f7f7f7))' } } },
+			false,
+		],
+		[
+			'a missing palette color with a see-through fallback',
+			{ style: { color: { background: 'var(--wp--preset--color--missing, transparent)' } } },
+			false,
+		],
+		[ 'the accent text color', { style: { color: { background: 'var(--wp--preset--color--accent-contrast, #ffffff)' } } }, false ],
+		[
+			'a core default color with a palette fallback',
+			{ style: { color: { background: 'var(--wp--preset--color--pale-pink, var(--wp--preset--color--base-2))' } } },
+			true,
+		],
+		[ 'a missing palette color with a solid fallback', { style: { color: { background: 'var(--wp--preset--color--missing, #f7f7f7)' } } }, true ],
+		[ 'a property with a see-through fallback', { style: { color: { background: 'var(--plugin-tint, transparent)' } } }, false ],
+		[ 'a property with a solid fallback', { style: { color: { background: 'var(--plugin-fill, #fff3c4)' } } }, true ],
+		[ 'a property without a fallback', { style: { color: { background: 'var(--plugin-fill)' } } }, true ],
 		[ 'a see-through background', { style: { color: { background: '#00000022' } } }, false ],
 		[ 'a see-through rgba background', { style: { color: { background: 'rgba(0, 0, 0, 0.1)' } } }, false ],
 		[ 'a mostly opaque rgba background', { style: { color: { background: 'rgb(0 0 0 / 80%)' } } }, true ],
@@ -94,7 +127,7 @@ describe( 'isPinned', () => {
 
 describe( 'isPinned on a footer', () => {
 	beforeEach( () => {
-		window.newspackBlockThemeDarkMode = { darkSlugs: [ 'contrast', 'accent' ] };
+		window.newspackBlockThemeDarkMode = { darkSlugs: [ 'contrast', 'accent' ], lightPalette: { contrast: '#1e1e1e' } };
 	} );
 
 	afterEach( () => {
@@ -103,6 +136,11 @@ describe( 'isPinned on a footer', () => {
 
 	it.each( [
 		[ 'a dark palette color', { className: 'is-footer', backgroundColor: 'contrast' }, true ],
+		[
+			'a dark palette color with a fallback',
+			{ className: 'is-footer', style: { color: { background: 'var(--wp--preset--color--contrast, #111)' } } },
+			true,
+		],
 		[ 'a dark palette reference', { className: 'alignfull is-footer', style: { color: { background: 'var:preset|color|accent' } } }, true ],
 		[ 'a light palette color', { className: 'is-footer', backgroundColor: 'base-2' }, false ],
 		[ 'a class that only starts the same', { className: 'is-footer-note', backgroundColor: 'contrast' }, false ],

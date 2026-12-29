@@ -392,8 +392,10 @@ class Premium_Newsletters {
 		foreach ( self::get_finite_one_time_purchase_rules() as $duration => $value ) {
 			$cutoff   = (int) Access_Rules::get_one_time_purchase_cutoff( $value, $now );
 			$position = isset( $positions[ $duration ] ) ? (int) $positions[ $duration ] : $cutoff;
-			// Month arithmetic can step the cutoff back near a month's end. Nothing
-			// lapses then, and the position waits for the cutoff to pass it again.
+			// A position ahead of the cutoff, for example after the site timezone changes,
+			// comes back to it: orders between the two grant access again until the
+			// cutoff reaches them, and their readers are owed a check then.
+			$position = min( $position, $cutoff );
 			if ( $cutoff > $position ) {
 				// The rule grants only to orders created after the cutoff, so an order
 				// created at the last position had lapsed already and one created a
@@ -1469,6 +1471,46 @@ class Premium_Newsletters {
 	}
 
 	/**
+	 * Read the queue as it is in the database.
+	 *
+	 * A run lasts as long as its ESP calls, and other requests add to the queue
+	 * meanwhile. The object cache keeps the copy this request loaded first, and
+	 * writing that copy back would erase what they added. The same goes for a
+	 * cached record that the option does not exist.
+	 *
+	 * @return array Queue entries; see normalize_queue_entry() for the shapes.
+	 */
+	private static function read_queue(): array {
+		wp_cache_delete( self::QUEUE_OPTION, 'options' );
+		$missing_options = wp_cache_get( 'notoptions', 'options' );
+		if ( isset( $missing_options[ self::QUEUE_OPTION ] ) ) {
+			wp_cache_delete( 'notoptions', 'options' );
+		}
+		return (array) get_option( self::QUEUE_OPTION, [] );
+	}
+
+	/**
+	 * Remove a reader's entry from the queue and return it.
+	 *
+	 * @param int $user_id User ID; 0 takes an invalid entry.
+	 *
+	 * @return array|null Normalized entry, or null when the reader has none; see
+	 *                    normalize_queue_entry().
+	 */
+	private static function take_from_queue( int $user_id ): ?array {
+		$queue = self::read_queue();
+		foreach ( $queue as $index => $queued_entry ) {
+			$entry = self::normalize_queue_entry( $queued_entry );
+			if ( $entry[0] === $user_id ) {
+				unset( $queue[ $index ] );
+				update_option( self::QUEUE_OPTION, array_values( $queue ), false );
+				return $entry;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Single-user form of add_users_to_queue().
 	 *
 	 * @param int    $user_id The ID of the user to schedule the access check for.
@@ -1520,7 +1562,7 @@ class Premium_Newsletters {
 			return;
 		}
 
-		$queue = get_option( self::QUEUE_OPTION, [] );
+		$queue = self::read_queue();
 
 		foreach ( $user_ids as $user_id ) {
 			// Find an existing entry for this user (handles legacy int entries too).
@@ -1643,7 +1685,7 @@ class Premium_Newsletters {
 	 * @return void
 	 */
 	public static function process_access_check_queue() {
-		self::process_queued_checks();
+		$checked_user_ids = self::process_queued_checks();
 		try {
 			self::enqueue_lapsed_one_time_purchases();
 		} catch ( \Throwable $e ) {
@@ -1660,30 +1702,37 @@ class Premium_Newsletters {
 				'error'
 			);
 		}
-		self::process_queued_checks();
+		// A list refused to a reader stays refused for the whole request, so a second
+		// check here could miss access they gained since their first.
+		self::process_queued_checks( $checked_user_ids );
 	}
 
 	/**
-	 * Process all pending access checks from the queue.
+	 * Check each reader who is in the queue when the pass starts.
+	 *
+	 * An entry leaves the queue just before its check, so a check queued during the
+	 * pass stays queued, even for a reader the pass already checked. A run that dies
+	 * loses only the check it was on.
 	 *
 	 * Each entry is processed in its own try/catch so a single bad entry (e.g. a
 	 * deleted list post referenced from the restriction rules) cannot abort the
-	 * rest of the batch. The queue is cleared after the loop completes; if a
-	 * transient ESP failure occurs check_access() leaves the renewal snapshot in
-	 * place so the next enqueue for that user still respects it.
+	 * rest of the batch. If a transient ESP failure occurs check_access() leaves the
+	 * renewal snapshot in place so the next enqueue for that user still respects it.
 	 *
-	 * @return void
+	 * @param int[] $skip_user_ids Readers whose entries stay in the queue.
+	 *
+	 * @return int[] The readers who were in the queue when the pass started, less the
+	 *               skipped ones.
 	 */
-	private static function process_queued_checks(): void {
-		$queue = get_option( self::QUEUE_OPTION, [] );
-		if ( empty( $queue ) ) {
-			return;
-		}
-		foreach ( $queue as $entry ) {
-			[ $user_id, $source, $lists ] = self::normalize_queue_entry( $entry );
-			if ( ! $user_id ) {
+	private static function process_queued_checks( array $skip_user_ids = [] ): array {
+		$user_ids = array_column( array_map( [ __CLASS__, 'normalize_queue_entry' ], self::read_queue() ), 0 );
+		$user_ids = array_diff( array_unique( $user_ids ), $skip_user_ids );
+		foreach ( $user_ids as $user_id ) {
+			$entry = self::take_from_queue( $user_id );
+			if ( ! $user_id || ! $entry ) {
 				continue;
 			}
+			[ , $source, $lists ] = $entry;
 			try {
 				self::check_access( $user_id, $source, $lists );
 			} catch ( \Throwable $e ) {
@@ -1697,7 +1746,7 @@ class Premium_Newsletters {
 				);
 			}
 		}
-		self::clear_queue();
+		return $user_ids;
 	}
 
 	/**
@@ -2035,7 +2084,7 @@ class Premium_Newsletters {
 	/**
 	 * Delete the queue option entirely.
 	 *
-	 * Called after each queue processing run and on plugin deactivation
+	 * Called when access control goes inactive and on plugin deactivation
 	 * (via the newspack_deactivation hook registered in init()).
 	 *
 	 * @return void

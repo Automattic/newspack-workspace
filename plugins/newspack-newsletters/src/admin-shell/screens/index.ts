@@ -26,7 +26,7 @@ export const screens: Record< string, ScreenEntry > = {
 	},
 	'newspack-newsletters-ads-list': {
 		component: AdsListScreen,
-		label: __( 'Newsletter Ads', 'newspack-newsletters' ),
+		label: __( 'Ads', 'newspack-newsletters' ),
 	},
 	'newspack-newsletters-advertisers-list': {
 		component: AdvertisersListScreen,

@@ -251,6 +251,7 @@ const CoreCard = ( {
 							label={ otherProps.title }
 							checked={ isActive }
 							onChange={ onToggle }
+							disabled={ disabled }
 						/>
 					) }
 					{ header && <div className="newspack-card--core__header-content">{ header }</div> }
@@ -263,6 +264,7 @@ const CoreCard = ( {
 							label={ otherProps.title }
 							checked={ isActive }
 							onChange={ onToggle }
+							disabled={ disabled }
 						/>
 					) }
 					{ hasActions && actions && (

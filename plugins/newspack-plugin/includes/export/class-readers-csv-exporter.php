@@ -28,7 +28,8 @@ require_once __DIR__ . '/class-subscription-rows-exporter.php';
  * print subscription's holder row, the owner's or the gift recipient's, and
  * drops a group's members, whose copies go to the holder.
  *
- * Paging is over readers, not rows. Step 1 resolves every matching reader ID,
+ * Paging is over readers, not rows. Step 1 resolves every matching reader ID
+ * (under "Print subscriptions only", only the holders of print subscriptions),
  * in the screen's order, a chunk at a time, and writes the list to a file
  * beside the CSV (see get_reader_ids_file_path()); each step then takes its
  * slice of that list.
@@ -164,6 +165,10 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 	 * hold every reader on a large site, and an `IN()` or `NOT IN()` clause
 	 * that size is slow to build and can pass the database's packet limit.
 	 *
+	 * "Print subscriptions only" narrows the set to the holders of print
+	 * subscriptions, so the run's length follows how many there are. Holders in
+	 * any status are kept: prepare_data_to_export() decides which rows they get.
+	 *
 	 * A chunk drops the readers the previous chunk returned. Offset paging
 	 * shifts when a reader registers mid-run, which would otherwise return the
 	 * last reader of one chunk again at the start of the next. Only the
@@ -176,6 +181,10 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 		// The index memoizes per request, as the screen's endpoints reset it.
 		Subscribers_Index::reset();
 		[ $include, $exclude ] = $this->filters()->resolve( $this->list_params );
+		if ( $this->is_print_only() ) {
+			$holders = Subscribers_Index::holder_ids( [ 'product_ids' => $this->get_run_print_product_ids() ], PHP_INT_MAX );
+			$include = null === $include ? array_diff( $holders, $exclude ) : array_intersect( $include, $holders );
+		}
 		if ( [] === $include ) {
 			return;
 		}
@@ -199,7 +208,7 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 			];
 		}
 
-		// resolve() has already taken the exclude set out of the include set.
+		// The exclude set is already out of the include set.
 		$included = null;
 		$excluded = [];
 		if ( null !== $include && count( $include ) <= static::READER_ID_INCLUDE_LIMIT ) {

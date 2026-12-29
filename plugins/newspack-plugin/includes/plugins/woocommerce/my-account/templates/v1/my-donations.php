@@ -114,6 +114,7 @@ if ( $giving_summary ) :
 				[
 					'subscription' => $subscription,
 					'title'        => $card_title,
+					'title_tag'    => 'h' . ( $heading_level + 1 ),
 					'meta'         => $meta,
 					'action_label' => __( 'Manage donation', 'newspack-plugin' ),
 					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, $user_id, html_entity_decode( wp_strip_all_tags( $card_title ), ENT_QUOTES, 'UTF-8' ) ),
@@ -143,6 +144,7 @@ if ( $giving_summary ) :
 				[
 					'subscription' => $lead_ended,
 					'title'        => $card_title,
+					'title_tag'    => 'h' . ( $heading_level + 1 ),
 					'action_label' => __( 'View donation', 'newspack-plugin' ),
 					'notice'       => My_Account_Subscriptions::get_card_notice( $lead_ended, $user_id, html_entity_decode( wp_strip_all_tags( $card_title ), ENT_QUOTES, 'UTF-8' ) ),
 				]

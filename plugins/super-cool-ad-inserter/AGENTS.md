@@ -56,6 +56,8 @@ The integration is entirely one-way: this plugin contains **zero** references to
 
 `.distignore`, `release.config.js` and the `release:archive` script are load-bearing for the live wp.org deploy. The workspace-root `.github/workflows/_release-wporg.yml` calls `release:archive` **without** `--if-present`, so removing it breaks the release rather than no-opping.
 
+The wp.org listing images (banner, icon, screenshots) can live in `.wordpress-org/`. A stable release mirrors that folder to the SVN `assets/` directory, so it must hold every image the listing should show. Without the folder, the images on wp.org stay as they are. To upload images between releases, run the "Deploy to WordPress.org (manual)" workflow with `images-only`.
+
 Genuinely dead: the `start`, `release` and `semantic-release` scripts in `package.json` (`start` runs `npm ci`, which is actively harmful in a pnpm workspace). Links to the retired standalone repo have been repointed at this monorepo; the `.pot` and `CHANGELOG.md` still carry old URLs because both are generated, and the `@link` in `inc/scaip-shortcode-inserter.php` is a historical issue reference.
 
 Unlike other absorbed plugins, `Automattic/super-cool-ad-inserter-plugin` is **frozen and removed from the legacy-sync mapping**. All work belongs in this copy; old PRs there are not being synced in.

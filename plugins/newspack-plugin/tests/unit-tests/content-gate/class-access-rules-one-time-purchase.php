@@ -636,43 +636,89 @@ class Newspack_Test_Access_Rules_One_Time_Purchase extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The months window is anchored on `now - N months` — one cutoff shared by
-	 * every order — rather than a per-order `purchase + N months` expiry. The two
-	 * readings only diverge on month-end anchors (PHP rolls "+1 month" from
-	 * January 31 forward through February 31 to March 3, while "-1 month" from
-	 * March 1 lands on February 1), where this anchor is the deny-biased one.
+	 * Month passes and when they end, as local dates in the site timezone.
+	 *
+	 * @return array[] Timezone, purchase date, months, end date.
 	 */
-	public function test_months_window_is_anchored_on_now_minus_duration() {
-		global $orders_database;
-		$twelve_months_ago = strtotime( '-12 months' );
-		$twelve_month_rule = $this->get_rule_value(
-			[
-				'duration_value' => 12,
-				'duration_unit'  => 'months',
-			]
-		);
-
-		$this->create_one_time_order( [ 'date_created' => gmdate( 'Y-m-d H:i:s', $twelve_months_ago ) ] );
-		$this->assertFalse(
-			Access_Rules::has_one_time_purchase( self::$purchaser_user_id, $twelve_month_rule ),
-			'An order created exactly 12 months ago should be outside the 12-month window.'
-		);
-
-		$orders_database = [];
-		Access_Rules::flush_one_time_purchase_memo();
-
-		$this->create_one_time_order( [ 'date_created' => gmdate( 'Y-m-d H:i:s', $twelve_months_ago + DAY_IN_SECONDS ) ] );
-		$this->assertTrue(
-			Access_Rules::has_one_time_purchase( self::$purchaser_user_id, $twelve_month_rule ),
-			'An order created a day inside the 12-month cutoff should grant access.'
-		);
+	public function data_month_pass_ends() {
+		return [
+			'the day exists N months later'           => [ 'UTC', '2027-03-15 12:00', 1, '2027-04-15 12:00' ],
+			'bought just after a shorter month'       => [ 'UTC', '2027-03-02 12:00', 1, '2027-04-02 12:00' ],
+			'bought just after a 30-day month'        => [ 'UTC', '2027-05-01 12:00', 1, '2027-06-01 12:00' ],
+			'January 31 ends with February'           => [ 'UTC', '2027-01-31 12:00', 1, '2027-03-01 00:00' ],
+			'November 30 ends with a leap February'   => [ 'UTC', '2027-11-30 12:00', 3, '2028-03-01 00:00' ],
+			'February 29 ends with a 28-day February' => [ 'UTC', '2028-02-29 12:00', 12, '2029-03-01 00:00' ],
+			'already the next month in UTC'           => [ 'America/New_York', '2027-02-28 22:00', 1, '2027-03-28 22:00' ],
+			'still the previous month in UTC'         => [ 'Australia/Sydney', '2027-03-01 05:00', 1, '2027-04-01 05:00' ],
+			'clocks change between purchase and end'  => [ 'America/New_York', '2027-03-01 12:00', 1, '2027-04-01 12:00' ],
+		];
 	}
 
 	/**
-	 * The site timezone doesn't shift the window: the cutoff and the order date
-	 * are both absolute Unix timestamps, never locally formatted dates.
+	 * A month pass lasts until the same local date and time N months later, or through
+	 * the last day of that month when it has no such date.
+	 *
+	 * @dataProvider data_month_pass_ends
+	 *
+	 * @param string $timezone  Site timezone.
+	 * @param string $purchased Local purchase date.
+	 * @param int    $months    Months of access.
+	 * @param string $ends      Local date access ends.
 	 */
-	public function test_window_is_independent_of_site_timezone() {
+	public function test_month_pass_lasts_until_the_same_date_or_the_end_of_the_month( $timezone, $purchased, $months, $ends ) {
+		update_option( 'timezone_string', $timezone );
+		$rule      = $this->get_rule_value(
+			[
+				'duration_value' => $months,
+				'duration_unit'  => 'months',
+			]
+		);
+		$purchased = ( new DateTimeImmutable( $purchased, wp_timezone() ) )->getTimestamp();
+		$ends      = ( new DateTimeImmutable( $ends, wp_timezone() ) )->getTimestamp();
+
+		// An order grants access while it was created after the cutoff.
+		for ( $now = $purchased; $now < $ends; $now += HOUR_IN_SECONDS ) {
+			$this->assertLessThan( $purchased, Access_Rules::get_one_time_purchase_cutoff( $rule, $now ), 'Access must hold at ' . wp_date( 'c', $now ) );
+		}
+		$this->assertLessThan( $purchased, Access_Rules::get_one_time_purchase_cutoff( $rule, $ends - 1 ) );
+		$this->assertGreaterThanOrEqual( $purchased, Access_Rules::get_one_time_purchase_cutoff( $rule, $ends ) );
+		$this->assertSame( $ends, Access_Rules::get_one_time_purchase_end( $rule, $purchased ) );
+	}
+
+	/**
+	 * The cutoff never steps back, so access that ended never resumes, and the end date
+	 * shown to readers is the moment the cutoff reaches the purchase. Both hold through
+	 * month ends and the hours that clock changes skip or repeat.
+	 */
+	public function test_month_cutoff_never_steps_back_and_agrees_with_the_end_date() {
+		$rule = $this->get_rule_value(
+			[
+				'duration_value' => 1,
+				'duration_unit'  => 'months',
+			]
+		);
+		// The clocks change at midnight in Santiago, which skips it, and in Havana, which repeats it.
+		foreach ( [ 'America/New_York', 'America/Santiago', 'America/Havana' ] as $timezone ) {
+			update_option( 'timezone_string', $timezone );
+			$previous = 0;
+			$last     = gmmktime( 0, 0, 0, 4, 1, 2028 );
+			for ( $moment = gmmktime( 0, 0, 0, 1, 1, 2027 ); $moment < $last; $moment += 30 * MINUTE_IN_SECONDS ) {
+				$cutoff = Access_Rules::get_one_time_purchase_cutoff( $rule, $moment );
+				$ends   = Access_Rules::get_one_time_purchase_end( $rule, $moment );
+				if ( $cutoff < $previous || Access_Rules::get_one_time_purchase_cutoff( $rule, $ends ) < $moment || Access_Rules::get_one_time_purchase_cutoff( $rule, $ends - 1 ) >= $moment ) {
+					$this->fail( 'The cutoff steps back, or disagrees with the end date, at ' . wp_date( 'c', $moment ) );
+				}
+				$previous = $cutoff;
+			}
+		}
+		$this->assertGreaterThan( 0, $previous );
+	}
+
+	/**
+	 * The site timezone doesn't shift a window in days: each day is 24 hours,
+	 * whatever the local date.
+	 */
+	public function test_days_window_is_independent_of_site_timezone() {
 		global $orders_database;
 		// UTC+14 — a timezone-sensitive comparison would shift the window by
 		// more than half a day, which the one-day durations below would expose.
@@ -699,9 +745,7 @@ class Newspack_Test_Access_Rules_One_Time_Purchase extends WP_UnitTestCase {
 
 	/**
 	 * A variation ID stored directly in the rule value grants access on both
-	 * duration paths. Variations aren't offered as product options (the rule
-	 * lists simple and variable products), and the sanitizer doesn't whitelist
-	 * IDs against them, so a value pointing at a variation is honored as written.
+	 * duration paths.
 	 */
 	public function test_variation_id_stored_in_rule_value_grants_access() {
 		$variation_id = 999;
@@ -727,6 +771,57 @@ class Newspack_Test_Access_Rules_One_Time_Purchase extends WP_UnitTestCase {
 		$this->assertTrue(
 			Access_Rules::has_one_time_purchase( self::$purchaser_user_id, array_merge( $variation_rule, [ 'duration_unit' => 'forever' ] ) ),
 			'A stored variation ID should grant lifetime access.'
+		);
+	}
+
+	/**
+	 * Create a variation post under a mock variable product.
+	 *
+	 * @param int    $parent_id The variable product's ID.
+	 * @param string $title     The variation's title.
+	 * @param string $status    The post status.
+	 * @return int The variation ID.
+	 */
+	private function create_variation_post( $parent_id, $title, $status = 'publish' ) {
+		return $this->factory->post->create(
+			[
+				'post_type'   => 'product_variation',
+				'post_parent' => $parent_id,
+				'post_title'  => $title,
+				'post_status' => $status,
+			]
+		);
+	}
+
+	/**
+	 * The picker lists a variable product's variations after it, so a gate can admit the
+	 * buyers of one variation only. A private variation is marked, since readers who bought
+	 * it before it was hidden still have access; a draft one was never for sale.
+	 *
+	 * A grouped product is not offered: orders record its children, never the group.
+	 */
+	public function test_product_options_list_variations_but_not_grouped_products() {
+		foreach ( [
+			950 => [ 'simple', 'Day pass' ],
+			951 => [ 'variable', 'Archive pass' ],
+			952 => [ 'grouped', 'Pass bundle' ],
+			953 => [ 'variable-subscription', 'Membership' ],
+		] as $id => [ $type, $name ] ) {
+			wc_create_mock_product( compact( 'id', 'type', 'name' ) );
+		}
+		$week_id    = $this->create_variation_post( 951, 'Archive pass - Week' );
+		$retired_id = $this->create_variation_post( 951, 'Archive pass - Month', 'private' );
+		$this->create_variation_post( 951, 'Archive pass - Year', 'draft' );
+		$this->create_variation_post( 953, 'Membership - Annual' );
+
+		$this->assertSame(
+			[
+				950         => 'Day pass',
+				951         => 'Archive pass',
+				$week_id    => 'Archive pass - Week',
+				$retired_id => 'Archive pass - Month [status: Private]',
+			],
+			array_column( Access_Rules::get_one_time_purchase_products_options(), 'label', 'value' )
 		);
 	}
 }

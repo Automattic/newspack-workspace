@@ -16,9 +16,10 @@ import { Divider, EditTitleLink, Router, TooltipBadge, useConfirmDialog } from '
 import { useWizardData } from '../../../../../packages/components/src/wizard/store/utils';
 import { useWizardApiFetch } from '../../../hooks/use-wizard-api-fetch';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../packages/components/src/wizard/store';
-import { getEditGateLayoutUrl, getGateStatus, getGateStatusBadgeIntent, getPriorityWarningLabel, getPriorityWarnings } from './utils';
+import { getEditGateLayoutUrl, getGateStatus, getGateStatusBadgeIntent, getPriorityWarnings } from './utils';
+import { getGateRuleWarnings } from './gate-rule-warnings';
 import { getGateSummarySections } from './gate-summary';
-import { useAccessRuleOptions } from './use-access-rule-options';
+import { useAccessRuleOptionLists } from './use-access-rule-options';
 import { AUDIENCE_CONTENT_GATES_WIZARD_SLUG } from './consts';
 
 const { useHistory } = Router;
@@ -37,7 +38,7 @@ export default function ContentGateSettings( {
 	isNewsletter?: boolean;
 } ) {
 	const history = useHistory();
-	const accessRuleOptions = useAccessRuleOptions();
+	const { options: accessRuleOptions, fetchedOptions } = useAccessRuleOptionLists();
 	const wizardData = useWizardData( slug ) as ContentGatesWizardData;
 	const gates = ( wizardData?.gates || [] ) as Gate[];
 	const siteMeter = wizardData?.config?.site_meter;
@@ -45,6 +46,7 @@ export default function ContentGateSettings( {
 	// Premium newsletter gates are left out: their screen has no priority modal to act on a
 	// warning, and they match lists by ID, which the overlap check doesn't model.
 	const priorityWarning = useMemo( () => ( isNewsletter ? undefined : getPriorityWarnings( gates )[ gate.id ] ), [ gates, gate.id, isNewsletter ] );
+	const ruleWarnings = getGateRuleWarnings( gate, fetchedOptions );
 	const { wizardApiFetch, isFetching, resetError } = useWizardApiFetch( slug );
 	const { addNotice, resetNotices } = useDispatch( WIZARD_STORE_NAMESPACE );
 	const { confirmDialog: deleteDialog, requestConfirm: requestDelete } = useConfirmDialog( {
@@ -261,7 +263,10 @@ export default function ContentGateSettings( {
 							<EditTitleLink href={ `#/edit/${ gate.id }` }>{ decodeEntities( gate.title ) || `#${ gate.id }` }</EditTitleLink>
 						</Card.Title>
 						<Badge intent={ getGateStatusBadgeIntent( gate.status ) }>{ getGateStatus( gate.status ) }</Badge>
-						{ priorityWarning && <TooltipBadge label={ getPriorityWarningLabel() } tooltip={ priorityWarning } intent="low" /> }
+						{ priorityWarning && <TooltipBadge label={ priorityWarning.label } tooltip={ priorityWarning.tooltip } intent="low" /> }
+						{ ruleWarnings.map( ( { label, tooltip } ) => (
+							<TooltipBadge key={ label } label={ label } tooltip={ tooltip } intent="low" />
+						) ) }
 					</Stack>
 					<DropdownMenu
 						className="newspack-content-gates__gate__actions"

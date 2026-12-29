@@ -155,6 +155,10 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 		if ( ! $item_block ) {
 			return new \WP_Error( 'newspack_content_blocks_loop_not_found', __( 'Content Loop not found.', 'newspack-content-blocks' ), [ 'status' => 404 ] );
 		}
+		$varies_by_reader = Caching::varies_by_reader( $block );
+		if ( $varies_by_reader ) {
+			$location_key = null;
+		}
 
 		$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( Content_Loop::PARENT_BLOCK );
 		$attributes = $block_type->prepare_attributes_for_render( $block['attrs'] ?? [] );
@@ -235,7 +239,12 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 				);
 			}
 		}
-		return self::with_cache_headers( rest_ensure_response( $data ), $request, Caching::get_cache_time() );
+		$response = rest_ensure_response( $data );
+		if ( $varies_by_reader ) {
+			$response->header( 'Cache-Control', 'private, no-store' );
+			return $response;
+		}
+		return self::with_cache_headers( $response, $request, Caching::get_cache_time() );
 	}
 
 	/**

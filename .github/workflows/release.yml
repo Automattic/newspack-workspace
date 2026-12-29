@@ -430,7 +430,7 @@ jobs:
         # would run against it. It is a no-op there today only because the tree
         # is clean, so finalize-package-versions.cjs commits nothing and the
         # push that follows has nothing to send. Skipping it leaves
-        # released-sha empty, which reaches nobody: all three wp.org deploy
+        # released-sha empty, which reaches nobody: all four wp.org deploy
         # jobs that read it are gated on release_needed themselves.
         id: sync
         if: ${{ github.ref_name == 'release' && steps.plan.outputs.release_needed == 'true' }}
@@ -509,6 +509,21 @@ jobs:
     with:
       plugin-name: newspack-newsletters
       plugin-path: plugins/newspack-newsletters
+      ref: ${{ needs.release.outputs.released-sha }}
+      released-tags: ${{ needs.release.outputs.released-tags }}
+      require-release: true
+    secrets:
+      WP_ORG_USERNAME: ${{ secrets.WP_ORG_USERNAME }}
+      WP_ORG_PASSWORD: ${{ secrets.WP_ORG_PASSWORD }}
+
+  release-wporg-botcreds-agent-access:
+    name: WP.org / botcreds-agent-access
+    if: github.ref == 'refs/heads/release' && needs.release.outputs.release_needed == 'true'
+    needs: release
+    uses: ./.github/workflows/_release-wporg.yml
+    with:
+      plugin-name: botcreds-agent-access
+      plugin-path: plugins/botcreds-agent-access
       ref: ${{ needs.release.outputs.released-sha }}
       released-tags: ${{ needs.release.outputs.released-tags }}
       require-release: true

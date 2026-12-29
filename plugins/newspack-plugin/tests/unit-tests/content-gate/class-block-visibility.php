@@ -1406,17 +1406,33 @@ class Newspack_Test_Block_Visibility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Render a block for a signed-out visitor at an address, carrying the
-	 * institutional-access cookie that lets their IP be checked.
-	 *
-	 * Later suites read the visitor's address, so it is put back as found even
-	 * when the render throws.
+	 * Render a block for a signed-out visitor at an address.
 	 *
 	 * @param array  $block Parsed block.
 	 * @param string $ip    The visitor's IP address.
 	 * @return string Rendered block content.
 	 */
 	private function render_for_signed_out_visitor_at( $block, $ip ) {
+		return $this->run_for_signed_out_visitor_at(
+			$ip,
+			function () use ( $block ) {
+				return Block_Visibility::filter_render_block( '<div>members</div>', $block );
+			}
+		);
+	}
+
+	/**
+	 * Run a callback as a signed-out visitor at an address, carrying the
+	 * institutional-access cookie that lets their IP be checked.
+	 *
+	 * Later suites read the visitor's address, so it is put back as found even
+	 * when the callback throws.
+	 *
+	 * @param string   $ip       The visitor's IP address.
+	 * @param callable $callback Callback to run.
+	 * @return mixed The callback's return value.
+	 */
+	private function run_for_signed_out_visitor_at( $ip, $callback ) {
 		// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		$original_remote_addr = $_SERVER['REMOTE_ADDR'] ?? null;
 		$_SERVER['REMOTE_ADDR'] = $ip;
@@ -1424,8 +1440,9 @@ class Newspack_Test_Block_Visibility extends WP_UnitTestCase {
 
 		wp_set_current_user( 0 );
 		Block_Visibility::reset_cache_for_tests();
+		\Newspack\Institution::reset_matching_cache();
 		try {
-			return Block_Visibility::filter_render_block( '<div>members</div>', $block );
+			return $callback();
 		} finally {
 			unset( $_COOKIE[ \Newspack\Content_Gate\IP_Access_Rule::COOKIE_NAME ] );
 			if ( null === $original_remote_addr ) {
@@ -1512,47 +1529,37 @@ class Newspack_Test_Block_Visibility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The strip answers the listing's stricter anonymous reader apart from the
-	 * article page's. A listing declines the anonymous bypass, so content one
-	 * keeps the other can drop, and the memo must not hand one the other's.
+	 * An excerpt holds no text from a block opened by the visitor's network. The
+	 * markup around it is cached for every reader, so an on-campus visitor has to
+	 * get the excerpt everyone else gets.
 	 */
-	public function test_strip_answers_a_listing_apart_from_the_article_page() {
-		$rule_id = 'anonymous_rule_' . uniqid();
-		\Newspack\Access_Rules::register_rule(
+	public function test_excerpt_is_the_same_on_and_off_campus() {
+		$rules   = $this->registration_and_institution_rules( $this->make_campus_institution(), true );
+		$block   = $this->make_block_with_rules( 'core/group', $rules );
+		$post_id = $this->factory->post->create(
 			[
-				'id'                 => $rule_id,
-				'name'               => 'Anonymous Rule',
-				'callback'           => '__return_true',
-				'supports_anonymous' => true,
+				'post_excerpt' => '',
+				'post_content' => '<!-- wp:paragraph --><p>PUBLICTEXT</p><!-- /wp:paragraph -->'
+					. '<!-- wp:group ' . wp_json_encode( $block['attrs'] ) . ' --><div class="wp-block-group">'
+					. '<!-- wp:paragraph --><p>CAMPUSTEXT</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
 			]
 		);
-		$markup = '<!-- wp:group ' . wp_json_encode(
-			[
-				'newspackAccessControlMode'  => 'custom',
-				'newspackAccessControlRules' => [
-					'custom_access' => [
-						'active'       => true,
-						'access_rules' => [
-							[
-								[
-									'slug'  => $rule_id,
-									'value' => [ 1 ],
-								],
-							],
-						],
-					],
-				],
-			]
-		) . ' --><div class="wp-block-group"><!-- wp:paragraph --><p>RULEONLY</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		// Block and excerpt in one request, so the excerpt can't reuse the access the
+		// article page just worked out for this visitor.
+		$visit = function () use ( $block, $post_id ) {
+			return [
+				Block_Visibility::filter_render_block( '<div>members</div>', $block ),
+				get_the_excerpt( $post_id ),
+			];
+		};
 
-		$article = Block_Visibility::strip_blocks_hidden_from_public( $markup );
-		$listing = \Newspack\Content_Gate::in_listing_context(
-			function () use ( $markup ) {
-				return Block_Visibility::strip_blocks_hidden_from_public( $markup );
-			}
-		);
+		list( $block_on_campus, $on_campus )   = $this->run_for_signed_out_visitor_at( '10.1.2.3', $visit );
+		list( $block_off_campus, $off_campus ) = $this->run_for_signed_out_visitor_at( '192.168.1.1', $visit );
 
-		$this->assertStringContainsString( 'RULEONLY', $article, 'The anonymous rule lets the article page keep the block, which is the premise of this test.' );
-		$this->assertStringNotContainsString( 'RULEONLY', $listing );
+		$this->assertSame( '<div>members</div>', $block_on_campus, 'The article page shows the block on campus.' );
+		$this->assertSame( '', $block_off_campus );
+		$this->assertStringContainsString( 'PUBLICTEXT', $on_campus );
+		$this->assertStringNotContainsString( 'CAMPUSTEXT', $on_campus );
+		$this->assertSame( $on_campus, $off_campus );
 	}
 }

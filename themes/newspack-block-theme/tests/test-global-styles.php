@@ -455,6 +455,72 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
+	 * In Arc, the corners of a Boxed section run parallel to those of an image inside it: the image's radius plus the section's padding.
+	 * A box with a single paragraph uses the padding alone, one step down. A box inside another box keeps the image's radius, and a full-width box is square.
+	 *
+	 * @dataProvider boxed_blocks
+	 *
+	 * @param string $block The block's name.
+	 */
+	public function test_arc_boxed_corners_follow_padding( $block ) {
+		$theme = WP_Theme_JSON_Resolver::get_theme_data();
+		$theme->merge( new WP_Theme_JSON( wp_json_file_decode( dirname( __DIR__ ) . '/styles/01-arc.json', [ 'associative' => true ] ), 'theme' ) );
+		$boxed = $theme->get_raw_data()['styles']['blocks'][ $block ]['variations']['section-boxed'];
+
+		foreach ( [ $boxed, $boxed['@mobile'] ] as $styles ) {
+			$padding = array_values( array_unique( $styles['spacing']['padding'] ) );
+			$this->assertCount( 1, $padding );
+			$this->assertStringContainsString( '--newspack--boxed-padding: ' . $padding[0] . ';', $styles['css'] );
+		}
+
+		$this->assertSame( 'var(--newspack--boxed-radius, var(--wp--custom--border--radius-large))', $boxed['border']['radius'] );
+		$this->assertArrayNotHasKey( 'border', $boxed['@mobile'], 'A radius set in Global Styles would be lost on phones.' );
+		$this->assertStringContainsString( '--newspack--boxed-radius: calc( var(--wp--custom--border--radius-large) + var(--newspack--boxed-padding) );', $boxed['css'] );
+		$this->assertMatchesRegularExpression( '/&:has\(> p:first-child\).*\{ --newspack--boxed-radius: var\(--newspack--boxed-padding\); \}&:is\(\.is-style-section-boxed \*\) \{ --newspack--boxed-radius: initial; \}&\.alignfull \{ --newspack--boxed-radius: 0px; \}$/', $boxed['css'], 'The exceptions are missing or out of order.' );
+	}
+
+	/**
+	 * A radius chosen for the Boxed style in Global Styles replaces Arc's on every screen size.
+	 */
+	public function test_arc_boxed_radius_from_global_styles_holds_on_phones() {
+		$theme  = WP_Theme_JSON_Resolver::get_theme_data();
+		$chosen = [
+			'version' => 3,
+			'styles'  => [ 'blocks' => [ 'core/group' => [ 'variations' => [ 'section-boxed' => [ 'border' => [ 'radius' => '8px' ] ] ] ] ] ],
+		];
+		$theme->merge( new WP_Theme_JSON( wp_json_file_decode( dirname( __DIR__ ) . '/styles/01-arc.json', [ 'associative' => true ] ), 'theme' ) );
+		$theme->merge( new WP_Theme_JSON( $chosen, 'custom' ) );
+		preg_match_all( '/\.wp-block-group\.is-style-section-boxed[^{]*\{[^}]*border-radius: ([^;}]+)/', $theme->get_stylesheet( [ 'styles' ], null, [ 'include_block_style_variations' => true ] ), $radii );
+
+		$this->assertSame( [ '8px' ], $radii[1] );
+	}
+
+	/**
+	 * WordPress drops the custom CSS when someone without the unfiltered_html capability saves Arc. Every box then keeps the image's radius.
+	 */
+	public function test_arc_boxed_corners_fall_back_without_custom_css() {
+		WP_Theme_JSON_Resolver::get_theme_data();
+		$saved = WP_Theme_JSON::remove_insecure_properties( wp_json_file_decode( dirname( __DIR__ ) . '/styles/01-arc.json', [ 'associative' => true ] ), 'custom' );
+		$boxed = $saved['styles']['blocks']['core/group']['variations']['section-boxed'];
+
+		$this->assertArrayNotHasKey( 'css', $boxed );
+		$this->assertSame( 'var(--newspack--boxed-radius, var(--wp--custom--border--radius-large))', $boxed['border']['radius'] );
+	}
+
+	/**
+	 * The blocks with the Boxed section style.
+	 *
+	 * @return array
+	 */
+	public function boxed_blocks(): array {
+		return [
+			'Group'   => [ 'core/group' ],
+			'Columns' => [ 'core/columns' ],
+			'Column'  => [ 'core/column' ],
+		];
+	}
+
+	/**
 	 * Arc turns pagination into circles, and into pills when a link to the next or previous page carries text.
 	 * By default, page links can still shrink, so a story split into many pages fits a phone.
 	 */

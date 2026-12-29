@@ -214,7 +214,37 @@ class Caching {
 		if ( Blocks::should_deduplicate_block( $attributes ) && Contextual_Query::has_shown_contextual_posts() ) {
 			return false;
 		}
-		return in_array( $block_data['blockName'], self::get_cacheable_blocks_names(), true );
+		return in_array( $block_data['blockName'], self::get_cacheable_blocks_names(), true ) && ! self::varies_by_reader( $block_data );
+	}
+
+	/**
+	 * Whether a block, or one inside it, is restricted by newspack-plugin's
+	 * Access Control, so its markup depends on who is asking. Follows synced
+	 * patterns, patterns and template parts.
+	 *
+	 * Posts a block lists don't count: their restricted blocks are left out for
+	 * every reader. See Blocks::the_listing_content().
+	 *
+	 * @param array $block_data Parsed block data.
+	 * @param int   $depth      Nesting depth of referenced content.
+	 * @return bool
+	 */
+	public static function varies_by_reader( array $block_data, int $depth = 0 ): bool {
+		if ( str_contains( (string) wp_json_encode( $block_data['attrs'] ?? [] ), '"newspackAccessControl' ) ) {
+			return true;
+		}
+		$inner_blocks = $block_data['innerBlocks'] ?? [];
+		$referenced   = $depth > 10 ? '' : Contextual_Query::get_referenced_content( $block_data );
+		if ( '' !== $referenced ) {
+			$inner_blocks = array_merge( $inner_blocks, parse_blocks( $referenced ) );
+			++$depth;
+		}
+		foreach ( $inner_blocks as $inner_block ) {
+			if ( self::varies_by_reader( $inner_block, $depth ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

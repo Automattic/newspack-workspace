@@ -44,6 +44,11 @@ describe( 'Newspack UI compiled rules', () => {
 		} );
 	} );
 
+	it( 'a closed dropdown menu takes no space on the page', () => {
+		expect( declarationsOf( '.newspack-ui .newspack-ui__dropdown__content', 'display' ) ).toEqual( [ 'none' ] );
+		expect( declarationsOf( '.newspack-ui .newspack-ui__dropdown.active .newspack-ui__dropdown__content', 'display' ) ).toEqual( [ 'block' ] );
+	} );
+
 	it( 'generic label and checkbox rules leave the switch to its own styles', () => {
 		const GENERIC =
 			/^\.newspack-ui (\.newspack-ui__input-card )?label(?=$|:)|label[^ ]*:has\(input\[type="?checkbox"?\]\)|^\.newspack-ui input\[type="?checkbox"?\]/;

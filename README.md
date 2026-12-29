@@ -119,6 +119,7 @@ These commands will automatically run in the repo folder you are currently in
 n watch # Runs npm watch on the project you are currently in
 n test-php # Runs phpunit tests on the project you are currently in
 n test-js # Runs js tests on the project you are currently in
+n test-js newspack-plugin src/content-gate # Runs only the matching tests of a named project; any Jest option works too
 ```
 
 Run composer commands inside one of the projects

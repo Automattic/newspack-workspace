@@ -151,12 +151,14 @@ class Promoted_Fields {
 				// bounds admits every reader holding a number. `list__in`,
 				// `date_range` and `default` deny on an empty value instead.
 				'empty_grants_access' => $empty_grants_access,
+				// A boolean rule has no value to leave empty, and a field with its own
+				// callback decides for itself. A blank text value would match a reader
+				// whose stored value is itself blank, which the built-in ESPs never store.
+				'empty_denies_access' => ! $empty_grants_access && ! $is_boolean && ! is_callable( $field->get_access_rule_callback() ),
 				// Narrower than the flag's own definition, which counts any empty
-				// value as unconfigured whichever way the rule then evaluates: a
-				// `list__in` field naming nothing denies every reader, saves without
-				// refusal, and reads as a blank condition in the gate summary. Only
-				// the granting ones are refused a save here. Closing the gap belongs
-				// with the rest of the unconfigured-rule warnings, in NPPD-2227.
+				// value as unconfigured whichever way the rule then evaluates. Only the
+				// granting ones are refused a save here; the denying ones save, and
+				// `empty_denies_access` has the editors and the gates list warn.
 				'requires_value'      => $empty_grants_access,
 				// A key the browser also writes, or the ESP's copy of an outgoing
 				// field fed from browser data, holds a value the browser can set,

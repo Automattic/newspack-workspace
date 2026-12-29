@@ -9,10 +9,12 @@
  * WP_CLI::add_command() registration is gated behind WP_CLI, so nothing here should
  * assume a CLI-only execution context.
  *
- * Member and manager writes go through update_members()/add_manager(), which fire
- * only the group cache-reset hook — no data events, ESP sync, or emails. WooCommerce
- * transactional emails are suppressed during runs that create subscriptions. Note
- * that activating created subscriptions still fires the standard
+ * Member and manager writes go through update_members()/add_manager(), which send
+ * no emails. On a Newspack Network site each member added is reported to the other
+ * sites as a seat. While an integration sends a Content Access field, each
+ * member added also gets a background ESP sync, so a large migration queues about one
+ * per member. WooCommerce transactional emails are suppressed during runs that create
+ * subscriptions. Activating created subscriptions fires the standard
  * `woocommerce_subscription_status_*` actions, which downstream ESP/network sync may
  * listen to; on a large migration prefer a low-traffic window.
  *
@@ -161,15 +163,18 @@ class Teams_Migration {
 	 * what the reader asked for; re-aligning it onto the migration product would
 	 * overwrite that end date and extend their access indefinitely.
 	 *
-	 * Three cases are skipped rather than migrated, and reported as errors in the
+	 * A team whose paid subscription is on hold is migrated in place too, unless it
+	 * already has a migrated group to update. The subscription stays on hold, and
+	 * its members get access when it is active again. While a payment retry is
+	 * scheduled they have the same access as the owner, which depends on each
+	 * gate's payment-recovery setting.
+	 *
+	 * Two cases are skipped rather than migrated, and reported as errors in the
 	 * summary: a paid team whose own product no published gate accepts, since
-	 * granting access would mean rewriting what the publisher charges; a $0 team
-	 * whose subscription holds no product a published gate accepts (often no line
-	 * items at all) when no --product-id is passed to re-align it, since its
-	 * members would join a group that grants them nothing; and a team whose paid
-	 * subscription is on hold for payment recovery and which has no migrated group
-	 * to update, since creating one would hand the owner permanent free access and
-	 * remove their reason to fix their payment method.
+	 * granting access would mean rewriting what the publisher charges; and a $0
+	 * team whose subscription holds no product a published gate accepts (often no
+	 * line items at all) when no --product-id is passed to re-align it, since its
+	 * members would join a group that grants them nothing.
 	 *
 	 * A team with nothing to reuse in which nobody has access today is skipped and
 	 * reported as SKIPPED, not as an error. That is the usual state of a team whose
@@ -189,8 +194,8 @@ class Teams_Migration {
 	 *
 	 * Pending team invitations are not re-sent. Their existing `join-team` links keep
 	 * working: once WooCommerce Teams is deactivated the plugin answers that route and
-	 * maps each link onto this migration's group subscription. The run lists the
-	 * pending invitees so the scale is on the record.
+	 * maps each link onto this migration's group subscription, while that subscription
+	 * is active. The run lists the pending invitees so the scale is on the record.
 	 *
 	 * Dry-run by default; pass --live to write.
 	 *
@@ -402,6 +407,7 @@ class Teams_Migration {
 		$ungated_free_skips    = 0; // $0 teams skipped because no gate accepts their subscription's products.
 		$invitation_rows       = []; // Pending-invitation rows: team → invitee email.
 		$invitation_teams_seen = []; // Teams whose invitees already have rows, so the skipped-team pass doesn't double-report.
+		$waiting_invitations   = 0; // Pending invitees whose links wait for their team's subscription to be active.
 		$progress              = \WP_CLI\Utils\make_progress_bar( 'Migrating teams', $total );
 
 		foreach ( $teams as $team_id ) {
@@ -475,15 +481,12 @@ class Teams_Migration {
 					if ( 'yes' === $existing_sub->get_meta( '_newspack_group_subscription_enabled' ) ) {
 						WP_CLI::line( sprintf( 'Team %d: subscription %d is already a group subscription — re-updating.', $team_id, $raw_sub_id ) );
 					}
+				} elseif ( $existing_sub && 'on-hold' === $existing_sub->get_status() && self::subscription_is_paid( $existing_sub ) ) {
+					// A paid subscription on hold can still recover, so the team migrates
+					// onto it. Only remembered here: a group the team was already migrated
+					// to comes first (see the lookup below).
+					$recovering_sub = $existing_sub;
 				} else {
-					// A paid subscription in payment recovery is not reusable, since reuse
-					// requires active. Remember it so the create branch can refuse to mint
-					// a free replacement; that decision has to wait until after the reuse
-					// lookup below, because a team already migrated on an earlier run has
-					// a group to re-update and the harm cannot arise for it.
-					if ( $existing_sub && 'on-hold' === $existing_sub->get_status() && self::subscription_is_paid( $existing_sub ) ) {
-						$recovering_sub = $existing_sub;
-					}
 					$status_label = $existing_sub ? $existing_sub->get_status() : 'not found';
 					WP_CLI::warning( sprintf( 'Team %d: linked subscription %d is not active (status: %s) — searching for the group subscription this team was previously migrated to.', $team_id, $raw_sub_id, $status_label ) );
 				}
@@ -495,7 +498,10 @@ class Teams_Migration {
 			// subscriptions. An owner who owns several teams therefore keeps one group
 			// subscription per team rather than merging them all into one.
 			if ( ! $subscription ) {
-				$reuse        = self::find_reusable_group_subscription( $team_id, $owner_id );
+				// Another team's group would give this team access through that team's
+				// payment, so its own on-hold subscription is the better match. An unmarked
+				// group with no team behind it can still be this team's earlier migration.
+				$reuse        = self::find_reusable_group_subscription( $team_id, $owner_id, (bool) $recovering_sub );
 				$reusable_sub = $reuse['subscription'];
 				// This team's own group exists but the publisher has turned group
 				// subscriptions off on it. Migrating would re-enable a flag they set
@@ -527,7 +533,7 @@ class Teams_Migration {
 							$linked_note = sprintf( ' It is currently linked to team %d ("%s") — check this is not a cross-team merge before running --live.', $linked_team_id, $linked_team ? $linked_team->post_title : '?' );
 						}
 						WP_CLI::warning( sprintf( 'Team %d ("%s"): no group subscription marked for this team; adopting unmarked group subscription %d owned by owner %d and marking it for this team.%s', $team_id, $team->post_title, $reusable_sub->get_id(), $owner_id, $linked_note ) );
-					} elseif ( $reuse['reused_without_access'] ) {
+					} elseif ( $reuse['reused_without_access'] && ( ! $recovering_sub || $reusable_sub->get_id() !== $recovering_sub->get_id() ) ) {
 						// Reusing the team's own group even though its status grants no
 						// access keeps one group per team; creating a second one would split
 						// the team's members across two groups. It is not reactivated here.
@@ -542,31 +548,13 @@ class Teams_Migration {
 				}
 			}
 
-			// Nothing was reusable and the team's own subscription is a paid one in
-			// payment recovery, so creating here would mint a new, active, $0 group
-			// subscription alongside it: the owner would get permanent free access
-			// and no reason to fix their card, turning a recoverable paying customer
-			// into a permanently free one. That is the harm LIVE_SUBSCRIPTION_STATUSES
-			// records as deliberately out of scope for migrate-manual-members
-			// (NPPD-2052 owns the dunning cohort). On_Hold_Duration expires an
-			// unrecovered subscription on its own, and a re-run picks the team up
-			// once it is active again or gone. Checked here rather than at the reuse
-			// lookup so a team that already has a group to re-update is unaffected.
+			// Migrate a team whose paid subscription is on hold onto that subscription.
+			// Members' access follows its status, so the group grants nothing the owner
+			// does not have and starts working when the payment recovers. Creating a $0
+			// subscription instead would give the owner permanent free access and no
+			// reason to fix their payment method.
 			if ( ! $subscription && $recovering_sub ) {
-				self::name_skipped_team_subscription( $recovering_sub, $team, $dry_run );
-				$errors[]  = sprintf( 'linked subscription %d is a paid subscription in payment recovery ("on-hold") and no migrated group exists for this team — skipped so the migration does not mint a free parallel subscription', $recovering_sub->get_id() );
-				$summary[] = self::summary_row( $team_id, 'ERROR', 0, 0, $group_limit, false, $errors );
-				WP_CLI::warning(
-					sprintf(
-						'Team %d ("%s"): linked subscription %d is a paid subscription (%s) on hold for payment recovery, and this team has no migrated group to update — skipping so the owner is not granted a free subscription mid-recovery. Re-run once it is active again, or once it has expired.',
-						$team_id,
-						$team->post_title,
-						$recovering_sub->get_id(),
-						self::format_subscription_total( $recovering_sub )
-					)
-				);
-				\WP_CLI\Utils\wp_clear_object_cache();
-				continue;
+				$subscription = $recovering_sub;
 			}
 
 			// Create a new subscription when none resolved above. This needs a
@@ -670,6 +658,7 @@ class Teams_Migration {
 							$own_list
 						)
 					);
+					self::name_skipped_team_subscription( $recovering_sub, $team, $dry_run );
 				} else {
 					++$ungated_free_skips;
 					// audit-subscription-products --map is no fix here: it re-points only
@@ -831,6 +820,9 @@ class Teams_Migration {
 			// each invitee's original email at click time, against the invitation rows
 			// this run leaves in place.
 			$invitation_teams_seen[ $team_id ] = true;
+			if ( $subscription && ! $subscription->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) ) {
+				$waiting_invitations += count( $pending_invitations[ $team_id ] ?? [] );
+			}
 			foreach ( $pending_invitations[ $team_id ] ?? [] as $invitee_email ) {
 				$invitation_rows[] = [
 					'team_id' => $team_id,
@@ -849,6 +841,10 @@ class Teams_Migration {
 				WP_CLI::success( $report );
 			} else {
 				WP_CLI::warning( $report . sprintf( ' %d issue(s) encountered — see errors below.', count( $errors ) ) );
+			}
+
+			if ( $recovering_sub && $subscription->get_id() === $recovering_sub->get_id() ) {
+				WP_CLI::line( sprintf( 'Team %d: paid subscription %d (%s) is on hold, so its group members get access when it is active again, or during payment retries where the gate allows it.', $team_id, $recovering_sub->get_id(), self::format_subscription_total( $recovering_sub ) ) );
 			}
 
 			foreach ( $errors as $err ) {
@@ -940,7 +936,7 @@ class Teams_Migration {
 		if ( ! empty( $invitation_rows ) ) {
 			WP_CLI::line( '' );
 			WP_CLI::line( sprintf( '=== PENDING TEAM INVITATIONS — %d total ===', count( $invitation_rows ) ) );
-			WP_CLI::line( 'These invitees keep their original invitation link: it resolves to a group subscription invite once WooCommerce Teams is deactivated. Nothing is emailed by this command.' );
+			WP_CLI::line( 'These invitees keep their original invitation link: it resolves to a group subscription invite once WooCommerce Teams is deactivated, while the subscription is active. Nothing is emailed by this command.' );
 			WP_CLI::line( '' );
 			\WP_CLI\Utils\format_items( 'table', $invitation_rows, [ 'team_id', 'sub', 'invitee' ] );
 		}
@@ -974,9 +970,12 @@ class Teams_Migration {
 				sprintf(
 					'Pending invitations: %d listed, %d whose existing links resolve after the flip. None were emailed.',
 					count( $invitation_rows ),
-					count( $invitation_rows ) - $unresolved
+					count( $invitation_rows ) - $unresolved - $waiting_invitations
 				)
 			);
+			if ( $waiting_invitations ) {
+				WP_CLI::warning( sprintf( '%d of them belong to teams whose group subscription is not active. Those links show an invalid-link notice until it is active again.', $waiting_invitations ) );
+			}
 			if ( $unresolved ) {
 				WP_CLI::warning( sprintf( '%d of them belong to teams with no group subscription (an em dash in the sub column). Those links resolve to nothing — contact those invitees directly, or re-run so their team migrates (a team marked SKIPPED needs --team-ids=<id> --include-ended-teams).', $unresolved ) );
 			}
@@ -2114,12 +2113,13 @@ class Teams_Migration {
 	/**
 	 * Give a skipped team's linked subscription the team's name.
 	 *
-	 * The team is not migrated, either because nobody has access or because its
-	 * paid subscription is on hold in payment recovery. When that subscription's
-	 * product has group subscriptions enabled, it still counts as a group and
-	 * lists in the members export under its Group Name, so it carries the team's
-	 * name there. Only the name is written, and only when the subscription has
-	 * none, so a name the publisher set survives. A dry run reports the write.
+	 * The team is not migrated, either because nobody has access or because no
+	 * published gate accepts the product of its on-hold subscription. When the
+	 * subscription's product has group subscriptions enabled, the subscription
+	 * still counts as a group and lists in the members export under its Group
+	 * Name, so it carries the team's name there. Only the name is written, and
+	 * only when the subscription has none, so a name the publisher set survives.
+	 * A dry run reports the write.
 	 * A run without --product-id stops a no-access team at an error before its
 	 * skip, so that team is named on the re-run the error asks for.
 	 *
@@ -2436,8 +2436,9 @@ class Teams_Migration {
 	 * team). The preview over-reports the merge rather than hiding one, so the live
 	 * outcome is always safe.
 	 *
-	 * @param int $team_id  The team post ID.
-	 * @param int $owner_id The team owner user ID.
+	 * @param int  $team_id            The team post ID.
+	 * @param int  $owner_id           The team owner user ID.
+	 * @param bool $skip_sibling_teams Whether the owner fallback passes over groups linked to another team.
 	 *
 	 * @return array {
 	 *     @type \WC_Subscription|null $subscription              The subscription to reuse, or null.
@@ -2446,7 +2447,7 @@ class Teams_Migration {
 	 *     @type int[]                 $disabled_marked_group_ids IDs of this team's marked groups that have group subscriptions disabled, populated only when no usable group resolved — the caller refuses the team. Empty otherwise, including when a usable group resolved alongside a disabled one.
 	 * }
 	 */
-	public static function find_reusable_group_subscription( $team_id, $owner_id ) {
+	public static function find_reusable_group_subscription( $team_id, $owner_id, $skip_sibling_teams = false ) {
 		$team_id  = absint( $team_id );
 		$owner_id = absint( $owner_id );
 		if ( ! $team_id || ! $owner_id || ! function_exists( 'wcs_get_users_subscriptions' ) ) {
@@ -2495,6 +2496,9 @@ class Teams_Migration {
 			// Remember the first unmarked group as the owner fallback. A group already
 			// marked for a different team is skipped so it is never merged into.
 			if ( null === $unmarked_group_sub && 0 === $marked_team_id && 'active' === $subscription->get_status() && self::has_own_group_enabled_meta( $subscription ) ) {
+				if ( $skip_sibling_teams && ! in_array( self::find_team_linked_to_subscription( $subscription->get_id() ), [ 0, $team_id ], true ) ) {
+					continue;
+				}
 				$unmarked_group_sub = $subscription;
 			}
 		}
@@ -2554,8 +2558,9 @@ class Teams_Migration {
 	/**
 	 * Find the team, if any, currently linked to a subscription.
 	 *
-	 * Used to name the other team in the owner-fallback warning, so an operator reading
-	 * a dry-run preview can tell a stale pre-marker group from a sibling team's live one.
+	 * Tells a stale pre-marker group from a sibling team's live one: the owner fallback
+	 * names the sibling in its warning, and a team with an on-hold subscription of its
+	 * own is kept out of the sibling's group.
 	 *
 	 * @param int $subscription_id The subscription ID.
 	 *

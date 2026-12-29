@@ -16,6 +16,7 @@ newspack_plugins=(
 	"newspack-network"
 	"newspack-story-budget"
 	"newspack-content-blocks"
+	"botcreds-agent-access"
 )
 
 newspack_themes=(

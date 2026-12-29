@@ -160,6 +160,68 @@ class Content_Gate_API {
 	];
 
 	/**
+	 * Add to a gate what the gates list needs to judge its priority warnings.
+	 *
+	 * The list warns when a gate's rank lets it decide against a gate below it on
+	 * content the two share, and it judges that from the gates' rules. Two things
+	 * the evaluators know are not in the rules: a rule on a term also covers the
+	 * terms under it, and a subscription to a product variation passes a rule that
+	 * names its parent product. Both are looked up here, for the wizard's responses
+	 * only, so front-end gate reads stay free of them.
+	 *
+	 * @param array|\WP_Error $gate A gate, as Content_Gate::get_gate() returns it.
+	 *
+	 * @return array|\WP_Error The gate with a `priority_hints` key, or the error unchanged.
+	 */
+	public static function add_priority_hints( array|\WP_Error $gate ): array|\WP_Error {
+		if ( ! is_array( $gate ) ) {
+			return $gate;
+		}
+
+		$term_descendants = [];
+		foreach ( $gate['content_rules'] ?? [] as $content_rule ) {
+			$taxonomy = get_taxonomy( $content_rule['slug'] ?? '' );
+			if ( ! $taxonomy || ! $taxonomy->hierarchical ) {
+				continue;
+			}
+			foreach ( array_map( 'intval', (array) ( $content_rule['value'] ?? [] ) ) as $term_id ) {
+				// The evaluator's own expansion, so the warning and the gate read a rule alike.
+				$descendants = array_values( array_diff( Content_Restriction_Control::expand_hierarchical_terms( [ $term_id ], $taxonomy ), [ $term_id ] ) );
+				if ( $descendants ) {
+					$term_descendants[ $taxonomy->name ][ $term_id ] = $descendants;
+				}
+			}
+		}
+
+		$product_parents = [];
+		foreach ( Access_Rules::normalize_rules( $gate['custom_access']['access_rules'] ?? [] ) as $group ) {
+			foreach ( $group as $access_rule ) {
+				$slug        = $access_rule['slug'] ?? '';
+				$value       = $access_rule['value'] ?? [];
+				$product_ids = [];
+				if ( 'subscription' === $slug ) {
+					$product_ids = $value;
+				} elseif ( 'one_time_purchase' === $slug ) {
+					$product_ids = $value['product_ids'] ?? [];
+				}
+				foreach ( array_map( 'intval', (array) $product_ids ) as $product_id ) {
+					$parent_id = 'product_variation' === get_post_type( $product_id ) ? (int) wp_get_post_parent_id( $product_id ) : 0;
+					if ( $parent_id ) {
+						$product_parents[ $product_id ] = $parent_id;
+					}
+				}
+			}
+		}
+
+		// Objects, so that empty maps reach the client as `{}` like filled ones.
+		$gate['priority_hints'] = [
+			'term_descendants' => (object) $term_descendants,
+			'product_parents'  => (object) $product_parents,
+		];
+		return $gate;
+	}
+
+	/**
 	 * The gate ID the route names.
 	 *
 	 * Read from the URL parameters rather than through `get_param()`, whose source

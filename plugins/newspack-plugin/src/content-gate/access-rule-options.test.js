@@ -9,6 +9,7 @@ import {
 	getAccessRuleOptionTokens,
 	getAccessRuleTokenFieldMessages,
 	getMissingOptionLabel,
+	getOptionsGrantingNobodyNotice,
 	getUnlistedAccessRuleValuesNotice,
 	hasUnlistedAccessRuleValues,
 	isAccessRuleOptionInput,
@@ -32,8 +33,8 @@ const MISSING_PRODUCT = getMissingOptionLabel( 'subscription' );
 
 /**
  * The rule these options belong to. "Active subscription" matches more than its option
- * list holds — a variation ID, for one — which is what admits an ID the list cannot
- * describe.
+ * list holds — a product that is no longer a subscription, for one — which is what admits
+ * an ID the list cannot describe.
  */
 const SUBSCRIPTION = { slug: 'subscription' };
 
@@ -49,8 +50,8 @@ describe( 'formatAccessRuleOptionLabel', () => {
 
 describe( 'getMissingOptionLabel', () => {
 	// "not listed" rather than "deleted": an option list holds what its picker can offer,
-	// while evaluation resolves more than that — a one-time purchase matches an order
-	// item's variation ID — so a value missing from the list is often still granting access.
+	// while evaluation resolves more than that — a one-time purchase matches past
+	// orders for a trashed product — so a value missing from the list can still grant access.
 	it( 'names the right kind of thing per rule', () => {
 		expect( getMissingOptionLabel( 'subscription' ) ).toBe( '(product not listed)' );
 		expect( getMissingOptionLabel( 'institution' ) ).toBe( '(institution not listed)' );
@@ -131,10 +132,10 @@ describe( 'resolveAccessRuleOptionTokens', () => {
 		] );
 	} );
 
-	it( 'accepts a bare ID no option describes, so a removed variation can be typed back', () => {
+	it( 'accepts a bare ID no option describes, so a removed product can be typed back', () => {
 		// Evaluation resolves more than the option list holds: an "Active subscription"
-		// rule matches a variation ID. Rejecting it would make the caution's advice
-		// impossible to act on.
+		// rule matches subscriptions to a product that has since changed type. Rejecting
+		// its ID would make the caution's advice impossible to act on.
 		expect( resolveAccessRuleOptionTokens( [ '999999' ], OPTIONS, SUBSCRIPTION ) ).toEqual( [ 999999 ] );
 	} );
 
@@ -247,9 +248,29 @@ describe( 'getUnlistedAccessRuleValuesNotice', () => {
 		expect( getUnlistedAccessRuleValuesNotice( 'something-else' ) ).toMatch( /an item that was deleted/ );
 	} );
 
-	it( 'always says that removing an entry widens the gate, whatever the rule', () => {
-		for ( const slug of [ 'subscription', 'institution', 'something-else' ] ) {
+	// An unlisted product can still let readers in. An unlisted institution can't: the picker
+	// lists every institution the site checks.
+	it( 'says what an unlisted entry does: still counts, or for an institution grants nobody', () => {
+		for ( const slug of [ 'subscription', 'something-else' ] ) {
 			expect( getUnlistedAccessRuleValuesNotice( slug ) ).toMatch( /widens who this gate lets in/ );
 		}
+		expect( getUnlistedAccessRuleValuesNotice( 'institution' ) ).toMatch( /grants access to nobody/ );
+	} );
+} );
+
+describe( 'options that grant access to nobody', () => {
+	const library = { value: 12, label: 'City Library' };
+	const ruleless = { value: 34, label: 'State University', grants_nobody: true };
+
+	it( 'marks the option in its label, and still resolves it from that label', () => {
+		const label = 'State University [grants access to nobody] (#34)';
+
+		expect( formatAccessRuleOptionLabel( ruleless ) ).toBe( label );
+		expect( resolveAccessRuleOptionTokens( [ label ], [ library, ruleless ], { slug: 'institution' } ) ).toEqual( [ 34 ] );
+	} );
+
+	it( 'explains the mark only while such an option is selected', () => {
+		expect( getOptionsGrantingNobodyNotice( [ library, ruleless ], [ 12, '34' ] ) ).toMatch( /no access rules/ );
+		expect( getOptionsGrantingNobodyNotice( [ library, ruleless ], [ 12 ] ) ).toBeUndefined();
 	} );
 } );

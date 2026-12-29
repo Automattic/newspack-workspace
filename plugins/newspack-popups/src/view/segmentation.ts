@@ -15,12 +15,22 @@ import {
 import { getCarriedSegmentIds } from './utils/carried-segments';
 
 /**
+ * Whether the prompt opted in to showing to readers blocked by a content gate.
+ *
+ * @param prompt Prompt element.
+ */
+const showsOnGatedViews = ( prompt: PromptElement ): boolean => prompt.hasAttribute( 'data-show-on-gated-views' );
+
+/**
  * Match reader to segments.
  */
-export const handleSegmentation = ( prompts: PromptElement[] ): void => {
+export const handleSegmentation = ( allPrompts: PromptElement[] ): void => {
 	const maybeDisplayPrompts = ( ras: NewspackReaderActivation | null = null ) => {
-		// Don't display prompts if the content is locked.
-		if ( document.body.classList.contains( 'newspack-content-locked' ) ) {
+		// When the reader's metered views run out, the gate locks the article in the browser
+		// and removes the prompts that didn't opt in to showing on gated content.
+		const isLocked = document.body.classList.contains( 'newspack-content-locked' );
+		const prompts = isLocked ? allPrompts.filter( prompt => prompt.isConnected && showsOnGatedViews( prompt ) ) : allPrompts;
+		if ( isLocked && ! prompts.length ) {
 			return;
 		}
 		const segments = newspack_popups_view?.segments || {};
@@ -108,7 +118,7 @@ export const handleSegmentation = ( prompts: PromptElement[] ): void => {
 
 					// Register the overlay in RAS.
 					if ( isOverlay && ras?.overlays ) {
-						if ( ! document.body.classList.contains( 'newspack-content-locked' ) ) {
+						if ( showsOnGatedViews( prompt ) || ! document.body.classList.contains( 'newspack-content-locked' ) ) {
 							prompt.overlayId = ras.overlays.add( `prompt_${ promptId }` );
 						}
 					}
