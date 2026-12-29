@@ -35,11 +35,11 @@
 	}
 
 	@include mixins.media-below( mobile ) {
-		width: 100%;
+		inline-size: 100%;
 
 		.newspack-ui__dropdown,
 		.newspack-ui__dropdown__toggle {
-			width: 100%;
+			inline-size: 100%;
 		}
 	}
 }
@@ -76,7 +76,7 @@
 	@include mixins.media-below( mobile ) {
 		&__more .newspack-ui__button,
 		&__empty .newspack-ui__button {
-			width: 100%;
+			inline-size: 100%;
 		}
 	}
 }
@@ -93,7 +93,7 @@
 		display: grid;
 		flex: 1 1 0;
 		gap: var(--newspack-ui-spacer-1);
-		min-width: 0;
+		min-inline-size: 0;
 		overflow-wrap: anywhere;
 
 		p {
@@ -103,7 +103,7 @@
 
 	&__section {
 		justify-self: start;
-		max-width: 100%;
+		max-inline-size: 100%;
 	}
 
 	&__title.newspack-ui__font--m {
@@ -140,9 +140,9 @@
 
 		img {
 			border-radius: 50%;
-			height: var(--newspack-my-account-saved-avatar-size);
+			block-size: var(--newspack-my-account-saved-avatar-size);
 			object-fit: cover;
-			width: var(--newspack-my-account-saved-avatar-size);
+			inline-size: var(--newspack-my-account-saved-avatar-size);
 
 			&:not(:last-child) {
 				margin-inline-end: calc(var(--newspack-my-account-saved-avatar-size) * -0.175);
@@ -186,13 +186,13 @@
 		align-self: start;
 		aspect-ratio: var(--newspack-my-account-saved-image-ratio);
 		flex: none;
-		width: var(--newspack-my-account-saved-image-width);
+		inline-size: var(--newspack-my-account-saved-image-width);
 
 		img {
 			display: block;
-			height: 100%;
+			block-size: 100%;
 			object-fit: cover;
-			width: 100%;
+			inline-size: 100%;
 		}
 	}
 }
@@ -216,7 +216,7 @@
 
 		&__image {
 			order: -1;
-			width: 100%;
+			inline-size: 100%;
 		}
 	}
 }

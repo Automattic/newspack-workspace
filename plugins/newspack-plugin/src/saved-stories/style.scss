@@ -18,11 +18,11 @@
 
 .sd-content a.sd-button.share-newspack-save-story svg,
 li.service.share-newspack-save-story .options-left svg {
-	height: 1.5em;
+	block-size: 1.5em;
 	margin-block: calc((23px - 1.5em) / 2);
 	margin-inline: -0.125em;
 	vertical-align: top;
-	width: 1.5em;
+	inline-size: 1.5em;
 }
 
 .sd-social-icon .sd-content a.sd-button.share-newspack-save-story svg {

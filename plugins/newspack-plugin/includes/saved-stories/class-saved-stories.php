@@ -163,16 +163,8 @@ final class Saved_Stories {
 	 * @return bool
 	 */
 	public static function has_any(): bool {
-		return ! empty(
-			\get_users(
-				[
-					'meta_key'    => self::get_meta_key(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- One row, on a settings screen.
-					'number'      => 1,
-					'fields'      => 'ID',
-					'count_total' => false,
-				]
-			)
-		);
+		global $wpdb;
+		return null !== $wpdb->get_var( $wpdb->prepare( "SELECT umeta_id FROM {$wpdb->usermeta} WHERE meta_key = %s LIMIT 1", self::get_meta_key() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One row, on a settings screen.
 	}
 
 	/**
@@ -512,9 +504,12 @@ final class Saved_Stories {
 	}
 
 	/**
-	 * The story's excerpt. A story behind a gate only gets one written by hand, never
-	 * one made from its text, whoever is reading. Blocks hidden from the public are
-	 * left out of the text for the same reason.
+	 * The story's excerpt: the one written by hand, or else one made from its text.
+	 *
+	 * An excerpt written by hand shows as it is, behind a gate too. One is made from the
+	 * text only when Content_Gate knows of no restriction on the story, whoever is reading,
+	 * and without the blocks hidden from the public. A paywall that doesn't report to
+	 * Content_Gate isn't taken into account.
 	 *
 	 * @param \WP_Post $post The story.
 	 * @return string
