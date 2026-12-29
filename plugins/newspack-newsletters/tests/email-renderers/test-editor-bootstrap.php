@@ -161,11 +161,6 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 			$corrections,
 			"the checkout button's element is painted; it carries no wp-element-button class"
 		);
-		$this->assertStringContainsString(
-			'.wp-element-button',
-			$corrections,
-			"the stock button's anchor is painted"
-		);
 
 		// The wrapper reset is what makes the line above load-bearing: it strips the
 		// renderer's paint off `.wp-block-button`, so anything the rules miss is left
@@ -173,21 +168,58 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 		$this->assertStringContainsString(
 			'.newspack-content-gate__gate .wp-block-button{',
 			$corrections,
-			'the wrapper is still reset, which is why both halves have to be named'
+			'the wrapper is still reset, which is why the buttons have to be painted'
 		);
 
 		// The checkout button picks no color of its own, so it reads the site's. The
 		// sign-in button beside it picks one, and keeps it through a preset class the
 		// canvas would otherwise be missing.
 		$this->assertMatchesRegularExpression(
-			'/\.wp-element-button,[^{]*\.wp-block-button__link\{[^}]*background-color:/',
+			'/:not\(\.is-style-outline\) \.wp-block-button__link:not\(\.has-text-color\.has-background\)\{background-color:/',
 			$corrections,
 			"the button rule carries a background, or the checkout button renders as the browser's own"
 		);
 		$this->assertMatchesRegularExpression(
-			'/\.newspack-content-gate__gate \.has-[a-z0-9-]+-background-color\{[^}]*!important/',
+			'/\.newspack-content-gate__gate\{.*\.has-[a-z0-9-]+-background-color\{[^}]*!important/s',
 			$corrections,
 			'the preset color classes are present and important, so a layout keeps the color it picked'
+		);
+
+		// The renderer inlines `color:inherit` on the anchor, so only an important
+		// color gives a button that picked none the site's.
+		$this->assertMatchesRegularExpression(
+			'/:not\(\.is-style-outline\) \.wp-block-button__link:not\(\.has-text-color\)\{color:[^}]+!important/',
+			$corrections,
+			"a button with no text color of its own takes the site's"
+		);
+		$this->assertMatchesRegularExpression(
+			'/\.is-style-outline \.wp-block-button__link\{border:1px solid;background-color:transparent/',
+			$corrections,
+			'an outline button keeps its border and is not filled in'
+		);
+
+		// The tiered paywalls lay their columns, prices and buttons out with flex.
+		$this->assertStringContainsString(
+			'.is-layout-flex){display:flex;',
+			$corrections,
+			'a flex layout is laid out as one, without a theme to say so'
+		);
+	}
+
+	/**
+	 * The email template's group renders as a table, and core's callback would open the
+	 * classic-theme inner container in a group nested inside it instead.
+	 */
+	public function test_inner_container_skips_a_group_rendered_as_a_table() {
+		$block = [ 'attrs' => [] ];
+		$table = "<table><tr><td>\n<div class=\"wp-block-group\"><p>Price</p></div>\n<ul></ul></div>\n</td></tr></table></div>";
+		$this->assertSame( $table, Editor_Bootstrap::restore_group_inner_container( $table, $block ) );
+
+		$group = '<div class="wp-block-group"><p>Price</p></div>';
+		$this->assertSame(
+			wp_restore_group_inner_container( $group, $block ),
+			Editor_Bootstrap::restore_group_inner_container( $group, $block ),
+			'a real group still goes through core'
 		);
 	}
 

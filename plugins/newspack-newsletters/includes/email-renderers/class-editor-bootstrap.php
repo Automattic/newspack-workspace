@@ -420,9 +420,30 @@ class Editor_Bootstrap {
 			// stylesheets nor its scripts. Both are spliced into the document once it
 			// is rendered; see add_gate_assets().
 			\add_filter( 'woocommerce_email_editor_preview_post_template_html', [ __CLASS__, 'add_gate_assets' ], 11 );
+
+			\remove_filter( 'render_block_core/group', 'wp_restore_group_inner_container' );
+			\add_filter( 'render_block_core/group', [ __CLASS__, 'restore_group_inner_container' ], 10, 2 );
 		}
 
 		return $template;
+	}
+
+	/**
+	 * Add the classic-theme inner container only to a block that rendered as a group.
+	 *
+	 * The package renders the email template's own group as a table. Core's callback
+	 * searches line by line, so it would skip that table, open the container in the
+	 * first group inside the gate, and close it in the wrong place, which breaks the
+	 * columns of a tiered paywall.
+	 *
+	 * @param string $block_content The rendered group block.
+	 * @param array  $block         The parsed block.
+	 * @return string
+	 */
+	public static function restore_group_inner_container( $block_content, $block ) {
+		return preg_match( '/^\s*<\w+\b[^>]*\bwp-block-group\b/', (string) $block_content )
+			? \wp_restore_group_inner_container( $block_content, $block )
+			: $block_content;
 	}
 
 	/**
@@ -631,50 +652,42 @@ class Editor_Bootstrap {
 			. 'color:inherit !important;'
 			. 'padding:0 !important}';
 
-		// Both halves of core's button element selector, scoped to the gate. A gate
-		// layout holds two kinds of button: the stock `wp:button`, whose anchor carries
-		// `wp-element-button`, and `newspack-blocks/checkout-button`, which renders a
-		// `<button>` carrying `wp-block-button__link` alone. Naming only the first left
-		// the checkout button with no styles at all, since the wrapper rule above takes
-		// away the paint the renderer put there.
-		$button_selector = '.newspack-content-gate__gate .wp-element-button,'
-			. '.newspack-content-gate__gate .wp-block-button__link';
-
-		// The preset color classes, which the canvas has none of. On a page these come
-		// from the global stylesheet and carry `!important`, which is what lets a block
-		// that picked a color out of the palette outrank the button rule below. Without
-		// them that rule would repaint a button whose color the layout had chosen.
-		$palette = \wp_get_global_settings( [ 'color', 'palette' ] );
-		$palette = $palette['theme'] ?? ( $palette['default'] ?? [] );
-		foreach ( is_array( $palette ) ? $palette : [] as $color ) {
-			if ( empty( $color['slug'] ) ) {
-				continue;
-			}
-			$slug = \sanitize_html_class( $color['slug'] );
-			$var  = 'var(--wp--preset--color--' . $slug . ')';
-			$css .= '.newspack-content-gate__gate .has-' . $slug . '-color{color:' . $var . ' !important}'
-				. '.newspack-content-gate__gate .has-' . $slug . '-background-color{background-color:' . $var . ' !important}'
-				. '.newspack-content-gate__gate .has-' . $slug . '-border-color{border-color:' . $var . ' !important}';
-		}
-
-		// The site's own button styles, on the elements that are the button here. They
-		// read the `--wp--*` variables that get_global_style_variables() stages, so a
-		// publisher's own button shape arrives with them. The colors come too: a gate
-		// layout's checkout button sets none of its own and is the primary call to
-		// action, so without them it falls back to the browser's grey default. A button
-		// that does pick its colors keeps them, through the preset classes above or the
-		// inline styles the renderer writes, both of which outrank this rule.
+		// Shape for every button; color only where the layout picked none. The classic
+		// theme keeps the publisher's button color on the block, not the element.
 		$button = \wp_get_global_styles( [ 'elements', 'button' ] );
-		$button = is_array( $button ) ? $button : [];
-		unset( $button[':hover'], $button[':focus'], $button[':active'], $button[':visited'] );
-		if ( ! empty( $button ) ) {
-			$generated = \wp_style_engine_get_styles( $button, [ 'selector' => $button_selector ] );
-			$css      .= (string) ( $generated['css'] ?? '' );
+		$block  = \wp_get_global_styles()['blocks']['core/button']['color'] ?? [];
+		$fill   = $block['background'] ?? $button['color']['background'] ?? '';
+		$text   = $block['text'] ?? $button['color']['text'] ?? '';
+		unset( $button['color'], $button['border']['width'] );
+		$gate    = '.newspack-content-gate__gate';
+		$link    = '.wp-block-button__link';
+		$solid   = "$gate .wp-block-button:not(.is-style-outline) $link";
+		$outline = "$gate .is-style-outline $link";
+
+		// The classic theme sets its corner radius in its own stylesheet, not theme.json.
+		$css .= "$gate $link{border-radius:5px}";
+		$css .= \wp_style_engine_get_styles( $button, [ 'selector' => "$gate $link" ] )['css'] ?? '';
+		$css .= "$gate $link{text-decoration:none !important}$solid{border:0}$outline{border:1px solid;background-color:transparent}";
+		if ( $fill && $text ) {
+			$css .= "$solid:not(.has-text-color.has-background){background-color:$fill}"
+				. "$solid:not(.has-text-color){color:$text !important}"
+				. "$outline:not(.has-text-color){color:$fill !important}";
 		}
 
-		// The renderer underlines the anchor, which on a page is a button and carries
-		// no underline. Separate from the block above so it outranks the inline rule.
-		$css .= $button_selector . '{text-decoration:none !important}';
+		// The layout a theme gives these blocks. `:where()` leaves a block's own gap
+		// or margin in charge. The renderer inlines `display:block` on the badge.
+		$space = 'var(--wp--preset--spacing--50,24px)';
+		$css  .= "body :where($gate .is-layout-flex){display:flex;flex-wrap:wrap;align-items:center;gap:$space}"
+			. "body :where($gate .is-layout-flex>*){margin:0}"
+			. "body :where($gate :is(.is-layout-constrained,.is-layout-flow)>*+*){margin-block-start:$space}"
+			// Matches the divider that block_styles.css draws 32px outside each column.
+			. "$gate .wp-block-columns.is-style-borders{gap:64px}"
+			. "$gate .align-items--baseline{align-items:baseline}"
+			. "$gate .is-style-checked{list-style-type:'\\2713\\a0\\a0'}"
+			. "$gate .newspack-ui__badge{display:inline-flex !important}";
+
+		// Core's palette and gradient classes, nested so they reach only the gate.
+		$css .= "$gate{" . \wp_get_global_stylesheet( [ 'presets' ] ) . '}';
 
 		// A publisher's theme.json feeds the rules above, so the same guard as
 		// get_global_style_variables(): a closing tag inside this would end the

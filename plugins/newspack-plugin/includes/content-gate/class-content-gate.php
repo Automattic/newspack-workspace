@@ -2302,6 +2302,11 @@ class Content_Gate {
 			Newspack_UI::colors_css_wrap();
 		}
 		self::enqueue_gate_style();
+		// The column dividers and gaps the tiered paywalls use, normally enqueued on
+		// `enqueue_block_assets`.
+		if ( method_exists( '\Newspack_Blocks', 'enqueue_block_styles_assets' ) ) {
+			\Newspack_Blocks::enqueue_block_styles_assets();
+		}
 		// A Responsive Container's show and hide rules. Printing the queue picks up what
 		// blocks enqueue as they render, and these are enqueued on `wp_enqueue_scripts`,
 		// so without this a layout holding that block shows its desktop and its mobile
