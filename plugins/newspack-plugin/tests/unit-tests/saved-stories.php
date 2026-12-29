@@ -321,10 +321,10 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 
 		$saved = $this->request( 'POST', "/$story", [ 'user_id' => $other ] )->get_data();
 		$this->assertTrue( $saved['saved'] );
-		$this->assertSame( $saved, $this->request( 'POST', "/$story" )->get_data() );
+		$this->assertSame( $saved['saved_at'], $this->request( 'POST', "/$story" )->get_data()['saved_at'] );
 		$this->assertEmpty( Saved_Stories::get_saved( $other ) );
 
-		$this->assertSame( $saved, $this->request( 'GET', "/$story" )->get_data() );
+		$this->assertTrue( $this->request( 'GET', "/$story" )->get_data()['saved'] );
 		$list = $this->request( 'GET' )->get_data();
 		$this->assertSame( 1, $list['total'] );
 		$this->assertStringContainsString( 'Ferry returns', $list['stories'][0]['html'] );
@@ -336,6 +336,23 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 
 		$this->request( 'POST', "/$story", [ 'saved_at' => 1234 ] );
 		$this->assertSame( [ $story => 1234 ], Saved_Stories::get_saved( $this->reader_id ) );
+	}
+
+	/**
+	 * A save says whether it added the story, so Undo never deletes an earlier one. A save
+	 * sent again because its answer was lost counts as the one that added it.
+	 */
+	public function test_api_tells_a_new_save_from_an_earlier_one() {
+		wp_set_current_user( $this->reader_id );
+		$story   = $this->create_story();
+		$created = fn( $params = [] ) => $this->request( 'POST', "/$story", $params )->get_data()['created'] ?? null;
+		$this->assertTrue( $created() );
+		$this->assertFalse( $created() );
+		$this->assertTrue( $created( [ 'tried_ago' => 30 ] ) );
+
+		Saved_Stories::remove( $this->reader_id, $story );
+		Saved_Stories::save( $this->reader_id, $story, time() - 100 );
+		$this->assertFalse( $created( [ 'tried_ago' => 30 ] ) );
 	}
 
 	/**

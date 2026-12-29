@@ -21,6 +21,8 @@ export interface SavedState {
 	id: number;
 	saved: boolean;
 	saved_at: number;
+	/** Whether the save added the story, rather than finding it saved before. */
+	created?: boolean;
 }
 
 /** Part of the reader's list. */
@@ -102,12 +104,13 @@ function getUrl( path: string, query: Record< string, string | number > = {} ): 
 /**
  * Save a story.
  *
- * @param id      The story's ID.
- * @param savedAt When it was first saved, for a story being put back.
+ * @param id       The story's ID.
+ * @param savedAt  When it was first saved, for a story being put back.
+ * @param triedAgo How many seconds ago this same save was first sent, when its answer never came.
  * @return The story's state.
  */
-export const saveStory = ( id: number, savedAt = 0 ): Promise< SavedState > =>
-	request( getUrl( `/${ id }`, savedAt ? { saved_at: savedAt } : {} ), 'POST' );
+export const saveStory = ( id: number, savedAt = 0, triedAgo = 0 ): Promise< SavedState > =>
+	request( getUrl( `/${ id }`, { ...( savedAt && { saved_at: savedAt } ), ...( triedAgo && { tried_ago: triedAgo } ) } ), 'POST' );
 
 /**
  * Remove a story.

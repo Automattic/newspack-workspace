@@ -88,8 +88,13 @@ final class Saved_Stories_API {
 					'callback'            => [ __CLASS__, 'save_story' ],
 					'permission_callback' => [ Reader_Data::class, 'permission_callback' ],
 					'args'                => [
-						'id'       => $id_arg,
-						'saved_at' => [
+						'id'        => $id_arg,
+						'saved_at'  => [
+							'type'    => 'integer',
+							'minimum' => 0,
+							'default' => 0,
+						],
+						'tried_ago' => [
 							'type'    => 'integer',
 							'minimum' => 0,
 							'default' => 0,
@@ -137,12 +142,26 @@ final class Saved_Stories_API {
 	 * Save a story. A story being put back sends when it was first saved, as
 	 * 'saved_at', to return to its place in the list.
 	 *
+	 * The response's 'created' says whether the save added the story, so the page offers
+	 * Undo only then. Signing in can reload the page before a save is answered. The page
+	 * then sends it again with 'tried_ago', the seconds since the first time, and a story
+	 * added since then counts as added by this save.
+	 *
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public static function save_story( \WP_REST_Request $request ) {
-		$saved_at = Saved_Stories::save( \get_current_user_id(), (int) $request['id'], (int) $request['saved_at'] );
-		return \is_wp_error( $saved_at ) ? $saved_at : self::get_state_response( (int) $request['id'], true, $saved_at );
+		$post_id      = (int) $request['id'];
+		$tried_ago    = (int) $request['tried_ago'];
+		$saved_before = Saved_Stories::get_saved( \get_current_user_id() )[ $post_id ] ?? 0;
+		$saved_at     = Saved_Stories::save( \get_current_user_id(), $post_id, (int) $request['saved_at'] );
+		if ( \is_wp_error( $saved_at ) ) {
+			return $saved_at;
+		}
+		$response = self::get_state_response( $post_id, true, $saved_at );
+		$created  = ! $saved_before || ( $tried_ago && $saved_before >= time() - $tried_ago );
+		$response->set_data( $response->get_data() + [ 'created' => $created ] );
+		return $response;
 	}
 
 	/**

@@ -6,7 +6,7 @@ jest.mock( '../reader-activation-auth/sign-in-page', () => ( { goToSignInPage: j
 const POST_ID = 41;
 const INTENT_KEY = 'newspack_save_story_intent';
 const LABELS = {
-	saved: 'Saved to My Account.',
+	saved: 'Added to Saved stories.',
 	removed: 'Removed from your saved stories.',
 	undo: 'Undo',
 	save_failed: 'Could not save.',
@@ -80,7 +80,9 @@ describe( 'Save button', () => {
 		document.cookie = 'np_auth_reader=; max-age=0; path=/';
 		goToSignInPage.mockClear();
 		isPageMode.mockReturnValue( false );
-		global.fetch = jest.fn( ( url, { method } = {} ) => reply( { id: POST_ID, saved: 'POST' === method, saved_at: 1234 } ) );
+		global.fetch = jest.fn( ( url, { method } = {} ) =>
+			reply( { id: POST_ID, saved: 'POST' === method, saved_at: 1234, created: 'POST' === method } )
+		);
 	} );
 
 	afterEach( () => {
@@ -100,7 +102,7 @@ describe( 'Save button', () => {
 		button().click();
 		expect( pressed() ).toBe( 'true' );
 		await flush();
-		expect( snackbars() ).toEqual( [ 'Saved to My Account. Undo' ] );
+		expect( snackbars() ).toEqual( [ 'Added to Saved stories. Undo' ] );
 		expect( document.activeElement ).toBe( button() );
 
 		undo().click();
@@ -111,6 +113,15 @@ describe( 'Save button', () => {
 			`POST https://example.test/wp-json/newspack/v1/saved-stories/${ POST_ID }`,
 			`DELETE https://example.test/wp-json/newspack/v1/saved-stories/${ POST_ID }`,
 		] );
+	} );
+
+	it( 'confirms a story that was saved before without offering Undo, which would delete it', async () => {
+		load();
+		global.fetch.mockImplementation( () => reply( { id: POST_ID, saved: true, saved_at: 1234, created: false } ) );
+		button().click();
+		await flush();
+		expect( pressed() ).toBe( 'true' );
+		expect( snackbars() ).toEqual( [ 'Added to Saved stories.' ] );
 	} );
 
 	it( 'puts a removed story back with its first saved date', async () => {
@@ -261,7 +272,7 @@ describe( 'Save button', () => {
 
 			overlays.pop();
 			await flush( 1000 );
-			expect( snackbars() ).toEqual( [ 'Saved to My Account. Undo' ] );
+			expect( snackbars() ).toEqual( [ 'Added to Saved stories. Undo' ] );
 			await flush( 2000 );
 			expect( storedIntent() ).toBeUndefined();
 		} );
@@ -273,9 +284,11 @@ describe( 'Save button', () => {
 			await signIn();
 			jest.clearAllTimers();
 
+			global.fetch.mockClear();
 			load( { isSaved: '1' } );
 			await flush( 1000 );
-			expect( snackbars() ).toEqual( [ 'Saved to My Account. Undo' ] );
+			expect( snackbars() ).toEqual( [ 'Added to Saved stories. Undo' ] );
+			expect( requests()[ 0 ] ).toMatch( /tried_ago=[1-9]/ );
 			await flush( 2000 );
 			expect( storedIntent() ).toBeUndefined();
 		} );
@@ -302,6 +315,15 @@ describe( 'Save button', () => {
 			expect( pressed() ).toBe( 'true' );
 		} );
 
+		it( 'offers no Undo after signing in when the story was saved before', async () => {
+			load( { signedIn: false } );
+			button().click();
+			global.fetch.mockImplementation( () => reply( { saved: true, saved_at: 1234, created: false } ) );
+			await signIn();
+			await flush( 1000 );
+			expect( snackbars() ).toEqual( [ 'Added to Saved stories.' ] );
+		} );
+
 		it( 'saves in the tab the emailed link opens, for the address it was sent to', async () => {
 			load( { signedIn: false } );
 			button().click();
@@ -312,7 +334,7 @@ describe( 'Save button', () => {
 			load();
 			await flush( 1000 );
 			expect( requests() ).toEqual( [ `POST https://example.test/wp-json/newspack/v1/saved-stories/${ POST_ID }` ] );
-			expect( snackbars() ).toEqual( [ 'Saved to My Account. Undo' ] );
+			expect( snackbars() ).toEqual( [ 'Added to Saved stories. Undo' ] );
 			await flush( 2000 );
 			expect( storedIntent() ).toBeUndefined();
 		} );

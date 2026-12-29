@@ -12,8 +12,18 @@
 import { domReady } from '../utils';
 import { getCookie } from '../reader-activation/utils';
 import { goToSignInPage, isPageMode } from '../reader-activation-auth/sign-in-page';
-import { getErrorMessage, getStory, removeStory, SavedStoriesError, saveStory } from './api';
-import { forgetAllIntents, forgetIntent, getIntent, identifyIntent, isFromThisTab, isIntentOf, onIntentTaken, rememberIntent } from './intent';
+import { getErrorMessage, getStory, removeStory, SavedStoriesError, saveStory, type SavedState } from './api';
+import {
+	forgetAllIntents,
+	forgetIntent,
+	getIntent,
+	identifyIntent,
+	isFromThisTab,
+	isIntentOf,
+	onIntentTaken,
+	rememberIntent,
+	tryIntent,
+} from './intent';
 import { onActivate, showError, showMessage } from './snackbar';
 
 import './style.scss';
@@ -81,18 +91,24 @@ function init( ras: NewspackReaderActivation ): void {
 	};
 
 	/**
+	 * Tell the reader the story is saved. Undo is only for a save that added it, since it would
+	 * otherwise delete an earlier save and its date.
+	 */
+	const announceSave = ( created: boolean ) => showMessage( labels.saved, created ? () => undo( false ) : undefined );
+
+	/**
 	 * Tell a reader who just signed in that the story is saved. The next page can still tell
 	 * them again for a moment, in case this one is about to reload.
 	 */
-	const announceAfterSignIn = () => {
-		showMessage( labels.saved, () => undo( false ) );
+	const announceAfterSignIn = ( created: boolean ) => {
+		announceSave( created );
 		setTimeout( () => forgetIntent( postId ), 2000 );
 	};
 
 	/**
 	 * Save or remove the story, showing the result at once and taking it back on failure.
 	 */
-	const setSaved = async ( saved: boolean, savedAt = 0 ): Promise< { savedAt: number } | null > => {
+	const setSaved = async ( saved: boolean, savedAt = 0, triedAgo = 0 ): Promise< SavedState | null > => {
 		if ( isBusy ) {
 			return null;
 		}
@@ -101,11 +117,11 @@ function init( ras: NewspackReaderActivation ): void {
 		hasActed = true;
 		show( saved );
 		try {
-			const state = await ( saved ? saveStory( postId, savedAt ) : removeStory( postId ) );
+			const state = await ( saved ? saveStory( postId, savedAt, triedAgo ) : removeStory( postId ) );
 			if ( isToggleQueued ) {
 				setTimeout( toggle );
 			}
-			return { savedAt: state.saved_at };
+			return state;
 		} catch ( error ) {
 			const reason = error instanceof SavedStoriesError ? error.reason : 'failed';
 			show( 'signed_out' === reason || 'account_changed' === reason ? false : previous );
@@ -152,9 +168,9 @@ function init( ras: NewspackReaderActivation ): void {
 				return;
 			}
 			if ( saved ) {
-				showMessage( labels.saved, () => undo( false ) );
+				announceSave( !! result.created );
 			} else {
-				showMessage( labels.removed, () => undo( true, result.savedAt ) );
+				showMessage( labels.removed, () => undo( true, result.saved_at ) );
 			}
 		} catch ( error ) {
 			handleFailure( error, saved );
@@ -175,10 +191,11 @@ function init( ras: NewspackReaderActivation ): void {
 			rememberIntent( postId, getEmail() );
 		}
 		try {
-			if ( ! ( await setSaved( true ) ) ) {
+			const result = await setSaved( true, 0, tryIntent( postId ) );
+			if ( ! result ) {
 				return;
 			}
-			whenModalsClose( announceAfterSignIn );
+			whenModalsClose( () => announceAfterSignIn( !! result.created ) );
 		} catch ( error ) {
 			if ( isLeaving ) {
 				return;

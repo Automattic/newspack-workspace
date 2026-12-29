@@ -17,6 +17,8 @@ interface Intent {
 	/** The address given to sign in with, once known. */
 	email: string;
 	time: number;
+	/** When the save was first sent, if it was. */
+	triedAt?: number;
 }
 
 type Intents = Record< string, Intent >;
@@ -102,6 +104,24 @@ export function identifyIntent( postId: number, email: string ): void {
 	if ( intents[ postId ] ) {
 		writeIntents( { ...intents, [ postId ]: { ...intents[ postId ], email, time: Date.now() } } );
 	}
+}
+
+/**
+ * Note that a save is being sent.
+ *
+ * @param postId The story's ID.
+ * @return How many seconds ago it was first sent, rounded up, or 0 for the first time.
+ */
+export function tryIntent( postId: number ): number {
+	const intents = readIntents();
+	const intent = intents[ postId ];
+	if ( intent?.triedAt ) {
+		return Math.ceil( ( Date.now() - intent.triedAt ) / 1000 ) + 1;
+	}
+	if ( intent ) {
+		writeIntents( { ...intents, [ postId ]: { ...intent, triedAt: Date.now() } } );
+	}
+	return 0;
 }
 
 /**
