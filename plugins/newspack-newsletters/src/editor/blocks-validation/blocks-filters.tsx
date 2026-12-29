@@ -44,16 +44,19 @@ const handleSideAlignment = ( warnings: string[], props: BlockValidationProps ) 
 
 const isCenterAligned = ( block: EditorBlock ) => block.attributes.verticalAlignment === 'center';
 
-const getWarnings = ( props: BlockValidationProps ) => {
+// The new renderer supports nested columns and groups, and aligns each column on its own. MJML can do neither.
+const isRenderedByMjml = () => ! window.newspack_email_editor_data?.is_woo_rendered_content;
+
+export const getWarnings = ( props: BlockValidationProps ) => {
 	let warnings: string[] = [];
 	switch ( props.name ) {
 		case 'core/group':
-			if ( props.attributes.__nestedGroupWarning ) {
+			if ( props.attributes.__nestedGroupWarning && isRenderedByMjml() ) {
 				warnings.push( __( 'Nested group', 'newspack-newsletters' ) );
 			}
 			break;
 
-		// `vertical-align='middle'` will only work if all columns are middle-aligned.
+		// In MJML, `vertical-align='middle'` will only work if all columns are middle-aligned.
 		// This is different in Gutenberg, because it uses flexbox layout (not available in email HTML).
 		//
 		// If a user chooses middle-alignment of a column, they will be prompted to
@@ -68,14 +71,14 @@ const getWarnings = ( props: BlockValidationProps ) => {
 				const { innerBlocks } = block;
 				const isAnyColumnCenterAligned = some( innerBlocks, isCenterAligned );
 				const areAllColumnsCenterAligned = every( innerBlocks, isCenterAligned );
-				if ( isAnyColumnCenterAligned && ! areAllColumnsCenterAligned ) {
+				if ( isAnyColumnCenterAligned && ! areAllColumnsCenterAligned && isRenderedByMjml() ) {
 					warnings.push( __( 'Unequal middle alignment. All or none of the columns should be middle-aligned.', 'newspack-newsletters' ) );
 				}
 			}
 			break;
 
 		case 'core/column':
-			if ( props.attributes.__nestedColumnWarning ) {
+			if ( props.attributes.__nestedColumnWarning && isRenderedByMjml() ) {
 				warnings.push( __( 'Nested columns', 'newspack-newsletters' ) );
 			}
 			break;
