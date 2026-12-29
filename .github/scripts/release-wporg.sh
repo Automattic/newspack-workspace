@@ -153,6 +153,16 @@ if [ "$header_version" != "$WP_ORG_PLUGIN_VERSION" ]; then
   exit 1
 fi
 
+# WordPress.org serves the tag that trunk's readme.txt names as stable. A
+# readme pinned to an older version would publish this release into SVN while
+# sites keep receiving the pinned one, so refuse anything but trunk or the
+# version going out.
+stable_tag=$( grep -m1 -iE '^[[:space:]]*Stable tag:' "release/$WP_ORG_PLUGIN_NAME/readme.txt" 2>/dev/null | sed -E 's/^[^:]*:[[:space:]]*//; s/[[:space:]]*$//' || true )
+if [ -n "$stable_tag" ] && [ "$stable_tag" != "trunk" ] && [ "$stable_tag" != "$WP_ORG_PLUGIN_VERSION" ]; then
+  echo "::error::release/$WP_ORG_PLUGIN_NAME/readme.txt has 'Stable tag: $stable_tag'. WordPress.org would keep serving $stable_tag instead of $WP_ORG_PLUGIN_VERSION. Set it to 'trunk'."
+  exit 1
+fi
+
 mkdir -p "$SVN_REPO_LOCAL_PATH" && cd "$SVN_REPO_LOCAL_PATH"
 
 # Nothing is published when this version is already tagged on WordPress.org.

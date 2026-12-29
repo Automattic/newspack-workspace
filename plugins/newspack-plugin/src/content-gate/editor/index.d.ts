@@ -27,6 +27,7 @@ type AccessRuleConfig = {
 	options?: AccessRuleOption[];
 	has_options: boolean;
 	empty_grants_access?: boolean;
+	empty_denies_access?: boolean;
 	requires_value?: boolean;
 	trusted_keys?: string[];
 	is_untrusted?: boolean;

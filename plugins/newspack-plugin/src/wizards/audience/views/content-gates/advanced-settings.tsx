@@ -151,6 +151,7 @@ const AdvancedSettings = ( { closeModal, showModal }: { closeModal: () => void; 
 
 	updateConfig.current = handleUpdateConfig;
 	const whoCanCommentLabel = __( 'Who can comment', 'newspack-plugin' );
+	const feedLockReason = window.newspackAudienceContentGates?.feed_restriction_lock_reason || '';
 	const feedMode: string = ( config?.restrict_feeds && ( config?.feed_restriction_mode || feedRestrictionModes[ 0 ]?.value ) ) || FEED_MODE_OFF;
 	return (
 		showModal && (
@@ -174,7 +175,7 @@ const AdvancedSettings = ( { closeModal, showModal }: { closeModal: () => void; 
 							__nextHasNoMarginBottom
 							isBlock
 							label={ __( 'Restricted articles in feeds', 'newspack-plugin' ) }
-							help={ getFeedModeHelp( feedMode ) }
+							help={ feedLockReason || getFeedModeHelp( feedMode ) }
 							value={ feedMode }
 							onChange={ value =>
 								setConfig(
@@ -185,7 +186,12 @@ const AdvancedSettings = ( { closeModal, showModal }: { closeModal: () => void; 
 							}
 						>
 							{ [ FEED_MODE_OFF, ...feedRestrictionModes.map( ( { value }: { value: string } ) => value ) ].map( mode => (
-								<ToggleGroupControlOption key={ mode } value={ mode } label={ getFeedModeLabel( mode ) ?? mode } />
+								<ToggleGroupControlOption
+									key={ mode }
+									value={ mode }
+									label={ getFeedModeLabel( mode ) ?? mode }
+									disabled={ !! feedLockReason }
+								/>
 							) ) }
 						</ToggleGroupControl>
 					) }
@@ -239,7 +245,7 @@ const AdvancedSettings = ( { closeModal, showModal }: { closeModal: () => void; 
 							__nextHasNoMarginBottom
 							label={ __( 'Bypass restrictions for newsletter links', 'newspack-plugin' ) }
 							help={ __(
-								'Inbound traffic from newsletters sent via Newspack Newsletters in the past 30 days can bypass Access Control restrictions for one hour.',
+								'A link in a newsletter sent in the past 30 days opens the article it points to for one hour. Articles behind paid access open only from premium newsletters.',
 								'newspack-plugin'
 							) }
 							checked={ config?.newsletter_link_bypass_enabled }

@@ -120,6 +120,8 @@ class Audience_Content_Gates extends Wizard {
 					// them: the stored value is what takes effect once Memberships is
 					// deactivated. See Content_Gate_Advanced_Settings::get_feed_restriction_mode().
 					'feeds_governed_by_memberships'       => Memberships::is_active(),
+					// Set when an integration decides what feeds show, which disables the feed control.
+					'feed_restriction_lock_reason'        => Content_Gate_Advanced_Settings::get_feed_restriction_lock_reason(),
 					// Drives the warning on every screen that edits gates, shown while
 					// Memberships is active.
 					'memberships_active'                  => Memberships::is_active(),

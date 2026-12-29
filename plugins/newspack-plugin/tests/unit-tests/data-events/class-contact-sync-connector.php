@@ -69,6 +69,7 @@ class Newspack_Test_Contact_Sync_Connector extends \WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		as_unschedule_all_actions( 'newspack_scheduled_esp_sync' );
+		as_unschedule_all_actions( Contact_Sync_Connector::GROUP_PRODUCT_SYNC_HOOK );
 		wp_unschedule_hook( 'newspack_scheduled_esp_sync' );
 		$queued_syncs = new \ReflectionProperty( Contact_Sync::class, 'queued_syncs' );
 		$queued_syncs->setAccessible( true );
@@ -429,5 +430,263 @@ class Newspack_Test_Contact_Sync_Connector extends \WP_UnitTestCase {
 		}
 
 		$this->assertSame( [ 'member@example.test' ], $this->get_queued_sync_emails() );
+	}
+
+	/**
+	 * User IDs with a pending background sync, a repeat for each extra sync.
+	 *
+	 * @return int[]
+	 */
+	private function get_scheduled_user_ids() {
+		return array_column( $this->get_scheduled_syncs(), 0 );
+	}
+
+	/**
+	 * Settings saves, as [ settings, fields sent, status, whose sync is scheduled ].
+	 *
+	 * @return array[]
+	 */
+	public function data_group_settings_saves() {
+		$group_field = [ 'Content Access Group' ];
+		return [
+			'turned off'                     => [ [ 'enabled' => false ], $group_field, 'active', [ 'owner', 'member' ] ],
+			'turned off, name not sent'      => [ [ 'enabled' => false ], [ 'Content Access' ], 'active', [ 'member' ] ],
+			'renamed'                        => [ [ 'name' => 'Newsroom' ], $group_field, 'active', [ 'owner', 'member' ] ],
+			'renamed, name not sent'         => [ [ 'name' => 'Newsroom' ], [ 'Content Access' ], 'active', [] ],
+			'renamed, cancelled'             => [ [ 'name' => 'Newsroom' ], $group_field, 'cancelled', [] ],
+			'limit changed'                  => [ [ 'limit' => 5 ], $group_field, 'active', [] ],
+			'turned off and renamed at once' => [
+				[
+					'enabled' => false,
+					'name'    => 'Newsroom',
+				],
+				$group_field,
+				'active',
+				[ 'owner', 'member' ],
+			],
+		];
+	}
+
+	/**
+	 * Turning a group on or off, or renaming it, syncs its owner and members once each,
+	 * as far as the fields sent can change.
+	 *
+	 * @dataProvider data_group_settings_saves
+	 *
+	 * @param array    $settings Settings saved.
+	 * @param string[] $fields   Outgoing field labels.
+	 * @param string   $status   Subscription status.
+	 * @param string[] $synced   Who is synced.
+	 */
+	public function test_group_settings_save_syncs_the_readers_it_affects( $settings, $fields, $status, $synced ) {
+		$this->register_connector( $fields );
+		$member_id    = self::factory()->user->create();
+		$subscription = $this->create_group( $member_id );
+		$subscription->set_status( $status );
+		$ids = [
+			'owner'  => $subscription->get_customer_id(),
+			'member' => $member_id,
+		];
+
+		Group_Subscription_Settings::update_subscription_settings( $subscription, $settings );
+
+		$this->assertEqualsCanonicalizing( array_map( fn( $who ) => $ids[ $who ], $synced ), $this->get_scheduled_user_ids() );
+	}
+
+	/**
+	 * A rename made while the previous one's sync is running schedules another, because
+	 * the running one may have read the old name. A pending one is enough by itself.
+	 */
+	public function test_rename_during_a_running_sync_schedules_another() {
+		$this->register_connector( [ 'Content Access Group' ] );
+		$subscription = $this->create_group( self::factory()->user->create() );
+
+		Group_Subscription_Settings::update_subscription_name( $subscription, 'First' );
+		Group_Subscription_Settings::update_subscription_name( $subscription, 'Second' );
+		$this->assertCount( 2, $this->get_scheduled_user_ids(), 'The owner and the member, once each.' );
+
+		foreach ( as_get_scheduled_actions( [ 'hook' => 'newspack_scheduled_esp_sync' ], 'ids' ) as $action_id ) {
+			\ActionScheduler_Store::instance()->log_execution( $action_id );
+		}
+		Group_Subscription_Settings::update_subscription_name( $subscription, 'Third' );
+
+		$this->assertCount( 2, $this->get_scheduled_user_ids() );
+	}
+
+	/**
+	 * Two syncs of a reader in one queue run each send the group's name at that moment,
+	 * even when no hook in the process announced the rename between them.
+	 */
+	public function test_repeated_sync_in_one_process_sends_the_current_group_name() {
+		$this->register_connector( [ 'Content Access Group' ] );
+		wc_create_mock_product(
+			[
+				'id'   => 9001,
+				'name' => 'Group plan',
+			]
+		);
+		$rule    = [
+			'slug'  => 'subscription',
+			'value' => [ 9001 ],
+		];
+		$gate_id = self::factory()->post->create( [ 'post_type' => \Newspack\Content_Gate::GATE_CPT ] );
+		update_post_meta(
+			$gate_id,
+			'custom_access',
+			[
+				'active'       => true,
+				'access_rules' => [ [ $rule ] ],
+			]
+		);
+		$member_id    = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$subscription = $this->create_inheriting_group( 9001, $member_id );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$sent    = [];
+		$capture = function ( $contact ) use ( &$sent ) {
+			$sent[] = $contact['metadata']['Content_Access_Group'] ?? null;
+			return $contact;
+		};
+		add_filter( 'newspack_esp_sync_contact', $capture );
+
+		foreach ( [ 'Before', 'After' ] as $name ) {
+			// Straight to the meta, so no hook resets the caches.
+			$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', $name );
+			\Newspack\Reader_Activation\Contact_Sync::scheduled_sync( $member_id, 'Test' );
+		}
+
+		remove_filter( 'newspack_esp_sync_contact', $capture );
+		$this->assertSame( [ 'Before', 'After' ], $sent );
+	}
+
+	/**
+	 * Deletion hooks.
+	 *
+	 * @return array[]
+	 */
+	public function data_deletion_hooks() {
+		return [
+			'from a site'    => [ 'delete_user' ],
+			'from a network' => [ 'wpmu_delete_user' ],
+		];
+	}
+
+	/**
+	 * Deleting a group's owner deletes the group, so its members are synced. A member of
+	 * a group that survives is not.
+	 *
+	 * @dataProvider data_deletion_hooks
+	 *
+	 * @param string $hook Deletion hook.
+	 */
+	public function test_owner_deletion_syncs_the_members_of_the_deleted_group( $hook ) {
+		$this->register_connector();
+		list( $member_id, $other_member_id ) = self::factory()->user->create_many( 2 );
+		$group    = $this->create_group( $member_id );
+		$owner_id = $group->get_customer_id();
+		$this->create_group( $other_member_id );
+		// Stands in for WCS's trash_users_subscriptions().
+		$wcs_delete = function () use ( $group ) {
+			global $subscriptions_database;
+			unset( $subscriptions_database[ $group->get_id() ] );
+		};
+		// The ESP snapshot reads the subscription as an order, which the mock can't stand in for.
+		remove_action( 'delete_user', [ Contact_Sync_Connector::class, 'store_user_data_before_deletion' ], 5 );
+		add_action( $hook, $wcs_delete, 10 );
+
+		do_action( $hook, $owner_id, null, get_userdata( $owner_id ) );
+
+		$this->assertSame( [ $member_id ], $this->get_scheduled_user_ids() );
+	}
+
+	/**
+	 * Create a group that is on or off as its product says.
+	 *
+	 * @param int $product_id Product ID.
+	 * @param int $member_id  Member user ID.
+	 *
+	 * @return \WC_Subscription
+	 */
+	private function create_inheriting_group( int $product_id, int $member_id ) {
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id' => self::factory()->user->create(),
+				'status'      => 'active',
+				'items'       => [ new \WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+			]
+		);
+		add_user_meta( $member_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $subscription->get_id() );
+		return $subscription;
+	}
+
+	/**
+	 * Run the pending look at a toggled product's groups, returning its arguments.
+	 *
+	 * @return array|null Null when none is pending.
+	 */
+	private function run_product_sync() {
+		$query   = [
+			'hook'   => Contact_Sync_Connector::GROUP_PRODUCT_SYNC_HOOK,
+			'status' => \ActionScheduler_Store::STATUS_PENDING,
+		];
+		$actions = as_get_scheduled_actions( $query );
+		as_unschedule_all_actions( Contact_Sync_Connector::GROUP_PRODUCT_SYNC_HOOK );
+		if ( ! $actions ) {
+			return null;
+		}
+		$args = reset( $actions )->get_args();
+		do_action_ref_array( Contact_Sync_Connector::GROUP_PRODUCT_SYNC_HOOK, $args );
+		return $args;
+	}
+
+	/**
+	 * Turning a product's groups on or off syncs the readers of the groups that follow
+	 * it, in the background. A group of another product, one with its own setting, and
+	 * a subscriber with no members are left alone.
+	 */
+	public function test_product_toggle_syncs_the_groups_that_follow_it() {
+		$this->register_connector( [ 'Content Access', 'Content Access Group' ] );
+		$product_id = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		$member_ids = self::factory()->user->create_many( 3 );
+		$following  = $this->create_inheriting_group( $product_id, $member_ids[0] );
+		$this->create_inheriting_group( $product_id + 1000, $member_ids[1] );
+		$this->create_inheriting_group( $product_id, $member_ids[2] )
+			->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		wcs_create_subscription(
+			[
+				'customer_id' => self::factory()->user->create(),
+				'status'      => 'active',
+				'items'       => [ new \WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+			]
+		);
+
+		$toggle = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled';
+		update_post_meta( $product_id, $toggle, 'no' );
+		$this->assertNull( $this->run_product_sync(), 'A first save that leaves groups off changes nothing.' );
+		update_post_meta( $product_id, $toggle, 'yes' );
+		$this->assertSame( [], $this->get_scheduled_user_ids(), 'Nothing is looked up in the request that saves the product.' );
+		$this->run_product_sync();
+
+		$this->assertEqualsCanonicalizing( [ $member_ids[0], $following->get_customer_id() ], $this->get_scheduled_user_ids() );
+	}
+
+	/**
+	 * A product with more groups than one run covers is worked through over several,
+	 * each starting where the last stopped.
+	 */
+	public function test_product_toggle_covers_every_group_over_several_runs() {
+		$this->register_connector();
+		$product_id = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		$member_ids = self::factory()->user->create_many( Contact_Sync_Connector::GROUPS_PER_RUN + 1 );
+		foreach ( $member_ids as $member_id ) {
+			$last_group = $this->create_inheriting_group( $product_id, $member_id );
+		}
+
+		do_action( 'newspack_group_subscription_product_toggled', $product_id );
+
+		$this->assertSame( [ $product_id, 0 ], $this->run_product_sync() );
+		$this->assertCount( Contact_Sync_Connector::GROUPS_PER_RUN, $this->get_scheduled_user_ids() );
+		$this->assertSame( [ $product_id, $last_group->get_id() - 1 ], $this->run_product_sync() );
+		$this->assertEqualsCanonicalizing( $member_ids, $this->get_scheduled_user_ids() );
+		$this->assertNull( $this->run_product_sync() );
 	}
 }

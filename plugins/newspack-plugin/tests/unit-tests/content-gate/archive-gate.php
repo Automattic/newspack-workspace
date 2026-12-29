@@ -11,6 +11,9 @@ use Newspack\Content_Gate;
 use Newspack\Content_Restriction_Control;
 use Newspack\Collections\Gate_Integration;
 use Newspack\Collections\Post_Type;
+use Newspack\Email_Verification_Prompt;
+use Newspack\Institution;
+use Newspack\Reader_Activation;
 
 /**
  * Tests for gating the Collections archive page.
@@ -104,6 +107,9 @@ class Test_Archive_Gate extends \WP_UnitTestCase {
 		remove_filter( 'newspack_content_gate_supported_archive_post_types', [ Gate_Integration::class, 'add_archive_support' ] );
 		$this->reset_restriction_cache();
 		$this->reset_gate_rendered();
+		Email_Verification_Prompt::reset_cache();
+		Institution::invalidate_cache();
+		Institution::reset_matching_cache();
 		wp_set_current_user( 0 );
 		parent::tear_down();
 	}
@@ -406,6 +412,19 @@ class Test_Archive_Gate extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A prompt set to show on gated views stays up, unless something else disabled prompts.
+	 */
+	public function test_disable_popups_spares_a_prompt_that_opted_in() {
+		$this->go_to_archive();
+		$opted_in_prompt = [ 'options' => [ 'show_on_gated_views' => true ] ];
+		$default_prompt  = [ 'options' => [ 'show_on_gated_views' => false ] ];
+
+		$this->assertFalse( apply_filters( 'newspack_popups_assess_has_disabled_popups', false, $opted_in_prompt ) );
+		$this->assertTrue( apply_filters( 'newspack_popups_assess_has_disabled_popups', false, $default_prompt ) );
+		$this->assertTrue( Content_Gate::disable_popups( true, $opted_in_prompt ), 'Another reason to disable prompts still holds.' );
+	}
+
+	/**
 	 * Campaigns stand down on a gated archive.
 	 */
 	public function test_disable_popups_on_gated_archive() {
@@ -413,5 +432,99 @@ class Test_Archive_Gate extends \WP_UnitTestCase {
 		$this->assertSame( $this->gate_id, Content_Restriction_Control::get_archive_gate()['gate_id'] ?? null, 'Setup: the archive is gated.' );
 
 		$this->assertTrue( Content_Gate::disable_popups( false ) );
+	}
+
+	/**
+	 * Turn the archive gate into a paid-access gate that admits an institution.
+	 *
+	 * @param array $institution_rules Institution rules: email_domain, ip_range.
+	 */
+	private function gate_archive_by_institution( array $institution_rules ) {
+		$institution_id = Institution::create( 'Example University', '', $institution_rules );
+		Institution::invalidate_cache();
+		Content_Gate::update_gate_settings(
+			$this->gate_id,
+			[
+				'registration'  => [ 'active' => false ],
+				'custom_access' => [
+					'active'       => true,
+					'access_rules' => [
+						[
+							[
+								'slug'  => 'institution',
+								'value' => [ $institution_id ],
+							],
+						],
+					],
+				],
+			]
+		);
+		$this->reset_restriction_cache();
+		Email_Verification_Prompt::reset_cache();
+	}
+
+	/**
+	 * Render the gate on the archive, as the archive template does.
+	 *
+	 * @param array $query_args Query args to add to the archive URL.
+	 *
+	 * @return string
+	 */
+	private function render_archive_gate( array $query_args = [] ) {
+		$this->reset_restriction_cache();
+		$this->go_to_archive( $query_args );
+		ob_start();
+		$this->assertTrue( Gate_Integration::maybe_render_archive_gate(), 'Setup: the archive is gated.' );
+		return ob_get_clean();
+	}
+
+	/**
+	 * Sign in a reader whose address is at example.test but isn't verified.
+	 */
+	private function sign_in_unverified_reader() {
+		$reader_id = self::factory()->user->create(
+			[
+				'role'       => 'subscriber',
+				'user_email' => 'student@example.test',
+			]
+		);
+		update_user_meta( $reader_id, Reader_Activation::READER, true );
+		wp_set_current_user( $reader_id );
+	}
+
+	/**
+	 * A logged-out reader is sent through the IP check for the archive itself. The
+	 * gate is page-cached, so the link carries none of the visitor's query args. A gate
+	 * with no IP range to match offers no check.
+	 */
+	public function test_archive_gate_links_to_the_ip_check() {
+		$this->gate_archive_by_institution( [ 'ip_range' => '10.0.0.0/8' ] );
+		$check_url = add_query_arg(
+			'institutional-access',
+			'1',
+			wp_make_link_relative( get_post_type_archive_link( Post_Type::get_post_type() ) )
+		);
+
+		$html = $this->render_archive_gate( [ 'fbclid' => 'visitor-click-id' ] );
+
+		$this->assertStringContainsString( 'href="' . esc_url( $check_url ) . '"', $html );
+
+		$this->gate_archive_by_institution( [ 'email_domain' => 'example.test' ] );
+		$this->assertStringNotContainsString( 'institutional-access', $this->render_archive_gate() );
+	}
+
+	/**
+	 * A reader who only has to verify their address is prompted to, in words that
+	 * fit a page rather than an article. Working that out leaves the reader gated.
+	 */
+	public function test_archive_gate_prompts_unverified_reader() {
+		$this->gate_archive_by_institution( [ 'email_domain' => 'example.test' ] );
+		$this->sign_in_unverified_reader();
+
+		$html = $this->render_archive_gate();
+
+		$this->assertStringContainsString( 'newspack-content-gate__verification-prompt', $html );
+		$this->assertStringContainsString( 'Your Example University email address gives you access to this page.', $html );
+		$this->assertSame( $this->gate_id, Content_Restriction_Control::get_archive_gate()['gate_id'] ?? null );
 	}
 }

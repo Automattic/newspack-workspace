@@ -122,8 +122,10 @@ export const sharesTheSiteMeter = ( gate: Gate, audience: MeterAudience ) => {
 // editor's visibility panel, which renders the same rules from the same registry.
 export {
 	getAccessRuleValueNotice,
+	getFreeTextAccessRuleHelp,
 	getUntrustedAccessRuleNotice,
 	isAccessRulePickerInert,
+	isDenyingEmptyAccessRuleValue,
 	isMalformedAccessRuleValue,
 	isUnconfiguredAccessRuleValue,
 	isUnconstrainedAccessRuleValue,

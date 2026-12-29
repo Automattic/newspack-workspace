@@ -98,3 +98,28 @@ describe( 'handleSegmentation A/B composition', () => {
 		expect( isVisible( second ) ).toBe( false );
 	} );
 } );
+
+describe( 'handleSegmentation on an article locked by its meter', () => {
+	afterEach( () => {
+		jest.useRealTimers();
+		document.body.className = '';
+		document.body.innerHTML = '';
+	} );
+
+	it( 'shows only prompts that opted in and are still on the page', () => {
+		jest.useFakeTimers();
+		global.newspack_popups_view = {};
+		document.body.className = 'newspack-content-locked';
+		const byDefault = makePrompt();
+		const optedIn = makePrompt();
+		const optedInButRemoved = makePrompt();
+		optedIn.setAttribute( 'data-show-on-gated-views', '' );
+		optedInButRemoved.setAttribute( 'data-show-on-gated-views', '' );
+		document.body.append( byDefault, optedIn );
+
+		handleSegmentation( [ byDefault, optedIn, optedInButRemoved ] );
+		jest.runAllTimers();
+
+		expect( [ byDefault, optedIn, optedInButRemoved ].map( isVisible ) ).toEqual( [ false, true, false ] );
+	} );
+} );

@@ -206,6 +206,50 @@ class TestContentGateReaderProducts extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Month passes near a month's end, as local dates in the site timezone.
+	 *
+	 * @return array[] Timezone, purchase date, months, end date.
+	 */
+	public function data_month_pass_ends() {
+		return [
+			'bought just after a shorter month'       => [ 'UTC', '2027-03-02 12:00', 1, '2027-04-02 12:00' ],
+			'January 31 ends with February'           => [ 'UTC', '2027-01-31 12:00', 1, '2027-03-01 00:00' ],
+			'February 29 ends with a 28-day February' => [ 'UTC', '2028-02-29 12:00', 12, '2029-03-01 00:00' ],
+			'already the next month in UTC'           => [ 'America/New_York', '2027-02-28 22:00', 1, '2027-03-28 22:00' ],
+		];
+	}
+
+	/**
+	 * A month pass bought on another site ends when newspack-plugin's rule would end it:
+	 * at the same local date N months later, or with the last day of that month.
+	 *
+	 * @dataProvider data_month_pass_ends
+	 *
+	 * @param string $timezone  Site timezone.
+	 * @param string $purchased Local purchase date.
+	 * @param int    $months    Months of access.
+	 * @param string $ends      Local date access ends.
+	 */
+	public function test_month_pass_lasts_until_the_same_date_or_the_end_of_the_month( $timezone, $purchased, $months, $ends ) {
+		update_option( 'timezone_string', $timezone );
+		$purchased  = ( new DateTimeImmutable( $purchased, wp_timezone() ) )->getTimestamp();
+		$ends       = ( new DateTimeImmutable( $ends, wp_timezone() ) )->getTimestamp();
+		// The public check always measures from the current time, so fixed dates need the private method.
+		$get_cutoff = new ReflectionMethod( Access::class, 'get_one_time_purchase_cutoff' );
+		$get_cutoff->setAccessible( true );
+		$rule = [
+			'duration_value' => $months,
+			'duration_unit'  => 'months',
+		];
+
+		for ( $now = $purchased; $now < $ends; $now += HOUR_IN_SECONDS ) {
+			$this->assertLessThan( $purchased, $get_cutoff->invoke( null, $rule, $now ), 'Access must hold at ' . wp_date( 'c', $now ) );
+		}
+		$this->assertLessThan( $purchased, $get_cutoff->invoke( null, $rule, $ends - 1 ) );
+		$this->assertGreaterThanOrEqual( $purchased, $get_cutoff->invoke( null, $rule, $ends ) );
+	}
+
+	/**
 	 * A paid order with no recorded date can't be placed in time, so it fails closed for
 	 * finite rules; a lifetime rule has no time to check and still passes.
 	 */

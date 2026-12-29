@@ -12,7 +12,7 @@ It is a **pnpm workspace** (`plugins/*`, `themes/*`, `packages/*`) with one lock
 
 | Path | Contents | In-container path |
 | --- | --- | --- |
-| `plugins/<name>/` | 12 product plugins | `/newspack-plugins/` |
+| `plugins/<name>/` | 13 product plugins | `/newspack-plugins/` |
 | `themes/<name>/` | `newspack-theme` (classic; style variations nested inside it) and `newspack-block-theme` (FSE) | `/newspack-themes/` |
 | `packages/<name>/` | `scripts`, `components`, `colors`, `icons`, `motion`, and the private, never published `playground` and `ui-shadcn` — note the directories are unprefixed, the npm packages are `newspack-<name>` | – |
 | `repos/plugins/<name>/`, `repos/themes/<name>/` | Checkouts that live outside the monorepo | `/newspack-repos` |
@@ -42,6 +42,7 @@ Each plugin/theme directory is standalone and can be zipped and installed on its
 | `newspack-content-blocks` | Content Loop and Carousel blocks; standalone, also used on WordPress.com |
 | `republication-tracker-tool` | Tracks republished content |
 | `super-cool-ad-inserter` | Programmatic ad insertion |
+| `botcreds-agent-access` | Scoped application passwords and REST access controls for AI agents |
 
 **`newspack-blocks` was retired after 4.38.x.** Its blocks moved to `newspack-content-blocks` (Content Loop and Carousel) and `newspack-plugin` (everything else). Block names, hooks, REST routes and CSS classes keep the `newspack-blocks` prefix, because published content and custom code depend on them: do not rename them.
 

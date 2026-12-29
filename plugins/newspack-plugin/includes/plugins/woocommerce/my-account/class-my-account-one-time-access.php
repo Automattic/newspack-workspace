@@ -14,12 +14,9 @@ defined( 'ABSPATH' ) || exit;
  * rule. Access Control keeps no membership records, so each entry is read from
  * the paid order and the duration the gates give its product.
  *
- * Status and end date follow the gate's own cutoff, which counts the duration
- * back from the current time (Access_Rules::get_one_time_purchase_cutoff()).
- * Counting months back is not the inverse of counting them forward from the
- * purchase: around the end of a month the two disagree by up to three days, so
- * an end date added on the calendar could show access as active while the gate
- * already denies it.
+ * Status and end date come from Access_Rules::get_one_time_purchase_end(), the
+ * exact inverse of the cutoff the gate applies, so a purchase never shows as
+ * active while the gate denies it.
  */
 class My_Account_One_Time_Access {
 	/**
@@ -347,7 +344,7 @@ class My_Account_One_Time_Access {
 	 *     @type \WC_Order_Item_Product $item       The order item.
 	 *     @type string                 $name       The order item's name.
 	 *     @type int                    $purchased  When the order was created.
-	 *     @type int|null               $ends       When access ends, or null when it does not.
+	 *     @type int|null               $ends       First moment without access, or null when it does not end.
 	 *     @type bool                   $is_active  Whether access is active.
 	 * }
 	 */
@@ -379,9 +376,9 @@ class My_Account_One_Time_Access {
 					if ( ! array_intersect( $item_ids, $rule['product_ids'] ) ) {
 						continue;
 					}
-					$rule_ends = self::get_end_timestamp( $purchased, $rule, $now );
+					$rule_ends = Access_Rules::get_one_time_purchase_end( $rule, $purchased );
 					$ends      = null === $rule_ends || null === $ends ? null : max( (int) $ends, $rule_ends );
-					$is_active = $is_active || null === $rule_ends || $purchased > Access_Rules::get_one_time_purchase_cutoff( $rule, $now );
+					$is_active = $is_active || null === $rule_ends || $rule_ends > $now;
 				}
 				if ( false === $ends ) {
 					continue;
@@ -406,43 +403,6 @@ class My_Account_One_Time_Access {
 
 		self::$entries_cache[ $user_id ] = array_merge( $active, $ended );
 		return self::$entries_cache[ $user_id ];
-	}
-
-	/**
-	 * When a purchase's access ends under a rule: the first moment the gate's cutoff
-	 * reaches the purchase.
-	 *
-	 * For months that moment falls within the four days before the purchase date
-	 * plus the months, at midnight or at the purchase's time of day. Counting back
-	 * can also let access back in for a few hours after the first refusal, so for
-	 * access the gate still grants at $now this is the next refusal instead.
-	 *
-	 * @param int   $purchased When the order was created.
-	 * @param array $rule      Sanitized rule value with a readable duration.
-	 * @param int   $now       Current timestamp.
-	 * @return int|null Timestamp, or null for access with no end.
-	 */
-	private static function get_end_timestamp( int $purchased, array $rule, int $now ): ?int {
-		if ( 'forever' === $rule['duration_unit'] ) {
-			return null;
-		}
-		$end = strtotime( sprintf( '+%d %s', $rule['duration_value'], $rule['duration_unit'] ), $purchased );
-		if ( 'days' === $rule['duration_unit'] ) {
-			return $end;
-		}
-		$time_of_day = $purchased - strtotime( 'midnight', $purchased );
-		$from        = $end - 4 * DAY_IN_SECONDS;
-		if ( $purchased > Access_Rules::get_one_time_purchase_cutoff( $rule, $now ) ) {
-			$from = max( $from, $now );
-		}
-		for ( $day = strtotime( 'midnight', $from ); $day < $end; $day = strtotime( '+1 day', $day ) ) {
-			foreach ( [ $day, $day + $time_of_day ] as $moment ) {
-				if ( Access_Rules::get_one_time_purchase_cutoff( $rule, $moment ) >= $purchased ) {
-					return $moment;
-				}
-			}
-		}
-		return $end;
 	}
 
 	/**
@@ -490,8 +450,9 @@ class My_Account_One_Time_Access {
 					if ( null === $entry['ends'] ) {
 						$meta = __( 'No end date', 'newspack-plugin' );
 					} else {
+						// Access is gone at `ends`, so the date shown is that of the second before.
 						/* translators: %s: date access from a one-time purchase ends */
-						$meta = sprintf( __( 'Ends: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $entry['ends'] ) );
+						$meta = sprintf( __( 'Ends: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $entry['ends'] - 1 ) );
 					}
 					My_Account_Subscriptions::render_card(
 						[

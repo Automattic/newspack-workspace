@@ -1571,6 +1571,8 @@ final class Reader_Activation {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			$auth_callback_url = isset( $_GET['redirect'] ) ? \esc_url_raw( \wp_unslash( $_GET['redirect'] ) ) : '#';
 		}
+		// Up to here the callback can only come from the `redirect` parameter, which a password reset has to hold on to.
+		$lost_password_url = '#' === $auth_callback_url ? \wp_lostpassword_url() : Password_Reset_Redirect::get_lost_password_url( $auth_callback_url );
 		if ( '#' === $auth_callback_url ) {
 			if ( Renewal::is_subscriptions_page() ) {
 				// If we are on the subscriptions page, set the auth callback URL to the subscriptions page.
@@ -1689,7 +1691,7 @@ final class Reader_Activation {
 					<button type="button" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--outline" data-action="pwd" data-send-code><?php echo \esc_html( $labels['otp'] ); ?></button>
 				</div>
 				<div class="newspack-ui__auth-links newspack-ui__spacing-top--3" data-action="pwd">
-					<a class="newspack-ui__link" href="<?php echo \esc_url( \wp_lostpassword_url() ); ?>"><?php echo \esc_html( $labels['forgot_password'] ); ?></a>
+					<a class="newspack-ui__link" href="<?php echo \esc_url( $lost_password_url ); ?>"><?php echo \esc_html( $labels['forgot_password'] ); ?></a>
 					<button type="button" class="newspack-ui__link" data-back data-back-target="signin"><?php esc_html_e( 'Use a different email', 'newspack-plugin' ); ?></button>
 				</div>
 				<div data-action="signin">

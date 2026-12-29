@@ -259,6 +259,12 @@ class Prompts extends Schema {
 							'required' => false,
 							'default'  => false,
 						],
+						'show_on_gated_views'            => [
+							'name'     => 'show_on_gated_views',
+							'type'     => 'boolean',
+							'required' => false,
+							'default'  => false,
+						],
 						'placement'                      => [
 							'name'     => 'placement',
 							'type'     => 'string',

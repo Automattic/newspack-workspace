@@ -37,6 +37,11 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 	const PAID_MARKER = 'PAIDBODY';
 
 	/**
+	 * Slug of the access rule open_the_gate_to_the_current_request() registers.
+	 */
+	const REQUEST_RULE = 'test_request_scoped';
+
+	/**
 	 * Marker inside a block the gate shows only to readers who pass it, sitting in
 	 * the free opening where a publisher would put a note for supporters.
 	 */
@@ -99,6 +104,11 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 	 * Teardown after tests.
 	 */
 	public function tear_down() {
+		$rules_reflection = new \ReflectionProperty( Access_Rules::class, 'rules' );
+		$rules_reflection->setAccessible( true );
+		$rules = $rules_reflection->getValue();
+		unset( $rules[ self::REQUEST_RULE ] );
+		$rules_reflection->setValue( null, $rules );
 		$this->reset_restriction_cache();
 		$this->reset_gate_render_state();
 		parent::tear_down();
@@ -118,7 +128,7 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 		// loudly, not leave that state bleeding between cases while the tests stay
 		// green. reset_restriction_cache() covers the Content_Restriction_Control
 		// maps, which are a separate set; the loop below is what clears these.
-		foreach ( [ 'restricted_content', 'pending_gates', 'withheld_teasers', 'withheld_instances' ] as $store ) {
+		foreach ( [ 'restricted_content', 'pending_gates', 'content_posts', 'withheld_teasers', 'withheld_instances' ] as $store ) {
 			$store_reflection = new \ReflectionProperty( Content_Gate::class, $store );
 			$store_reflection->setAccessible( true );
 			$store_reflection->setValue( null, [] );
@@ -1461,9 +1471,36 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 	 * has none.
 	 */
 	public function test_a_listing_verdict_and_the_article_page_answer_independently() {
+		$this->open_the_gate_to_the_current_request();
+		$listing_first_id = $this->create_restricted_post();
+		$article_first_id = $this->create_restricted_post();
+		$this->reset_restriction_cache();
+
+		// The header lists the article that the page below it then renders.
+		$teaser_then_article = Content_Gate::get_teaser_outside_article( get_post( $listing_first_id ) );
+		$article_after       = Content_Restriction_Control::is_post_restricted( false, $listing_first_id, 0 );
+
+		// And the other way round: the article page, then a listing under it.
+		$article_then_teaser = Content_Restriction_Control::is_post_restricted( false, $article_first_id, 0 );
+		$teaser_after        = Content_Gate::get_teaser_outside_article( get_post( $article_first_id ) );
+
+		$this->assertFalse( $article_then_teaser, 'The rule does grant access on the article page, which is the premise of this test.' );
+		$this->assertIsString( $teaser_then_article, 'A listing withholds the body from a visitor the rule would let through.' );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $teaser_then_article );
+		$this->assertFalse( $article_after, 'A listing that ran first does not answer the article page\'s question.' );
+		$this->assertIsString( $teaser_after, 'Nor does the article page answer the listing\'s.' );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $teaser_after );
+	}
+
+	/**
+	 * Let every visitor past the gate on a rule that reads their request, as the
+	 * institution rule does for a signed-out visitor on campus. tear_down()
+	 * unregisters the rule.
+	 */
+	private function open_the_gate_to_the_current_request() {
 		Access_Rules::register_rule(
 			[
-				'id'                 => 'nppd2172_request_scoped',
+				'id'                 => self::REQUEST_RULE,
 				'name'               => 'Request-scoped test rule',
 				'callback'           => '__return_true',
 				'supports_anonymous' => true,
@@ -1477,7 +1514,7 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 					'access_rules' => [
 						[
 							[
-								'slug'  => 'nppd2172_request_scoped',
+								'slug'  => self::REQUEST_RULE,
 								'value' => [ 1 ],
 							],
 						],
@@ -1485,30 +1522,135 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 				],
 			]
 		);
-		$listing_first_id = $this->create_restricted_post();
-		$article_first_id = $this->create_restricted_post();
+	}
+
+	/**
+	 * A listing inside a listed post doesn't decide the article's gate.
+	 *
+	 * The inner listing ends with wp_reset_postdata(), which sets the article up
+	 * again while the outer listing is still being built for the public. Deciding
+	 * there would wall out a visitor whose access comes from their request.
+	 */
+	public function test_a_nested_listing_does_not_decide_the_articles_gate() {
+		$this->open_the_gate_to_the_current_request();
+		$article_id = $this->create_restricted_post();
+		$listed_id  = $this->create_restricted_post();
 		$this->reset_restriction_cache();
+		$this->go_to( get_permalink( $article_id ) );
 
-		// The header lists the article that the page below it then renders.
-		$teaser_then_article = Content_Gate::get_teaser_outside_article( get_post( $listing_first_id ) );
-		$article_after       = Content_Restriction_Control::is_post_restricted( false, $listing_first_id, 0 );
+		$listing = Content_Gate::in_listing_context(
+			function () use ( $listed_id ) {
+				return $this->render_in_secondary_loop( $listed_id );
+			}
+		);
+		while ( have_posts() ) {
+			the_post();
+		}
+		$article = apply_filters( 'the_content', get_post( $article_id )->post_content );
 
-		// And the other way round: the article page, then a listing under it.
-		$article_then_teaser = Content_Restriction_Control::is_post_restricted( false, $article_first_id, 0 );
-		$teaser_after        = Content_Gate::get_teaser_outside_article( get_post( $article_first_id ) );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $listing );
+		$this->assertStringContainsString( self::PAID_MARKER, $article );
+	}
 
-		$rules_reflection = new \ReflectionProperty( Access_Rules::class, 'rules' );
-		$rules_reflection->setAccessible( true );
-		$registered = $rules_reflection->getValue();
-		unset( $registered['nppd2172_request_scoped'] );
-		$rules_reflection->setValue( null, $registered );
+	/**
+	 * A loop run while a post's body is filtered doesn't change which post the
+	 * body belongs to. wp_reset_postdata() sets up the page around the listing,
+	 * which has nothing to withhold.
+	 */
+	public function test_a_loop_inside_a_listed_body_leaves_it_withheld() {
+		$listed_id = $this->create_restricted_post();
+		$this->go_to( get_permalink( $this->factory->post->create( [ 'post_type' => 'page' ] ) ) );
+		$run_loop = function ( $content ) {
+			$loop = new \WP_Query( [ 'post_type' => 'page' ] );
+			$loop->the_post();
+			wp_reset_postdata();
+			return $content;
+		};
 
-		$this->assertFalse( $article_then_teaser, 'The rule does grant access on the article page, which is the premise of this test.' );
-		$this->assertIsString( $teaser_then_article, 'A listing withholds the body from a visitor the rule would let through.' );
-		$this->assertStringNotContainsString( self::PAID_MARKER, $teaser_then_article );
-		$this->assertFalse( $article_after, 'A listing that ran first does not answer the article page\'s question.' );
-		$this->assertIsString( $teaser_after, 'Nor does the article page answer the listing\'s.' );
-		$this->assertStringNotContainsString( self::PAID_MARKER, $teaser_after );
+		add_filter( 'the_content', $run_loop );
+		$rendered = $this->render_in_secondary_loop( $listed_id );
+		remove_filter( 'the_content', $run_loop );
+
+		$this->assertStringContainsString( self::FREE_MARKER, $rendered );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $rendered );
+	}
+
+	/**
+	 * Building the teaser renders the body, so code in the body can leave another
+	 * post set up before the content pass starts. The pass still answers for the
+	 * post in the loop, in a listing and on the article's own page.
+	 *
+	 * @testWith [true]
+	 *           [false]
+	 *
+	 * @param bool $is_listed Whether a listing renders the post, or its own page.
+	 */
+	public function test_a_body_that_moves_the_global_post_stays_withheld( $is_listed ) {
+		$page_id = $this->factory->post->create( [ 'post_type' => 'page' ] );
+		add_shortcode(
+			'test_move_post',
+			function () use ( $page_id ) {
+				$GLOBALS['post'] = get_post( $page_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+				return '';
+			}
+		);
+		$post_id = $this->create_restricted_post();
+		wp_update_post(
+			[
+				'ID'           => $post_id,
+				'post_content' => get_post( $post_id )->post_content . '[test_move_post]',
+			]
+		);
+		$this->go_to( get_permalink( $is_listed ? $page_id : $post_id ) );
+
+		if ( $is_listed ) {
+			$rendered = $this->render_in_secondary_loop( $post_id );
+		} else {
+			the_post();
+			$rendered = apply_filters( 'the_content', get_the_content() );
+		}
+		remove_shortcode( 'test_move_post' );
+
+		$this->assertStringContainsString( self::FREE_MARKER, $rendered );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $rendered );
+		$this->assertSame( $is_listed ? 0 : 1, substr_count( $rendered, 'newspack-content-gate__inline-gate' ) );
+	}
+
+	/**
+	 * A loop in the article's body can list the article and never reset the post.
+	 * The entry that card leaves is the public's, not the reader's.
+	 */
+	public function test_an_unreset_loop_listing_the_article_leaves_an_entitled_reader_the_whole_post() {
+		$article_id = $this->create_restricted_post();
+		$page_id    = $this->factory->post->create( [ 'post_type' => 'page' ] );
+		wp_set_current_user( $this->factory->user->create( [ 'role' => 'subscriber' ] ) );
+		$this->reset_restriction_cache();
+		$this->go_to( get_permalink( $article_id ) );
+		$cards    = '';
+		$run_loop = function ( $content ) use ( &$run_loop, &$cards, $article_id, $page_id ) {
+			remove_filter( 'the_content', $run_loop );
+			$loop = new \WP_Query(
+				[
+					'post_type' => [ 'post', 'page' ],
+					'post__in'  => [ $article_id, $page_id ],
+					'orderby'   => 'post__in',
+				]
+			);
+			while ( $loop->have_posts() ) {
+				$loop->the_post();
+				$cards .= apply_filters( 'the_content', get_the_content() );
+			}
+			return $content;
+		};
+
+		the_post();
+		add_filter( 'the_content', $run_loop );
+		$article = apply_filters( 'the_content', get_the_content() );
+		wp_set_current_user( 0 );
+
+		$this->assertStringContainsString( self::FREE_MARKER, $cards );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $cards, 'The card for the article shows what the public sees.' );
+		$this->assertStringContainsString( self::PAID_MARKER, $article );
 	}
 
 	/**

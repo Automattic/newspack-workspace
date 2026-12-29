@@ -234,4 +234,38 @@ class Test_Advanced_Settings extends \WP_UnitTestCase {
 
 		$this->assertEquals( $this->long_content, $filtered, 'Feed excerpt should be unmodified for an unrestricted post' );
 	}
+
+	/**
+	 * An integration that decides what feeds show can send the settings screen a
+	 * reason. Anything but a sentence leaves the setting editable.
+	 */
+	public function test_an_integration_can_declare_that_the_feed_setting_has_no_effect() {
+		$this->assertSame( '', $this->get_lock_reason_on_screen() );
+
+		$declared = 'Feeds always include full articles.';
+		$declare  = function () use ( &$declared ) {
+			return $declared;
+		};
+		add_filter( 'newspack_content_gate_feed_restriction_locked', $declare );
+		$this->assertSame( 'Feeds always include full articles.', $this->get_lock_reason_on_screen() );
+
+		$declared = true;
+		$this->assertSame( '', $this->get_lock_reason_on_screen() );
+	}
+
+	/**
+	 * Read the lock reason from the data the Access Control screen receives.
+	 *
+	 * @return string
+	 */
+	private function get_lock_reason_on_screen() {
+		// The page check and the script registration read the real request, which a test can't set.
+		wp_register_script( 'newspack-wizards', '', [], '1.0', true );
+		$wizard = $this->createPartialMock( \Newspack\Audience_Content_Gates::class, [ 'is_wizard_page' ] );
+		$wizard->method( 'is_wizard_page' )->willReturn( true );
+		$wizard->enqueue_scripts_and_styles();
+		preg_match( '/var newspackAudienceContentGates = (.*);/', wp_scripts()->get_data( 'newspack-wizards', 'data' ), $matches );
+		wp_deregister_script( 'newspack-wizards' );
+		return json_decode( $matches[1], true )['feed_restriction_lock_reason'];
+	}
 }

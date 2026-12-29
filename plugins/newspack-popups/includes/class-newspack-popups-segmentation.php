@@ -175,9 +175,9 @@ final class Newspack_Popups_Segmentation {
 
 		// Resolve an inbound account ID to carried segments and redirect the param
 		// away, along with a newsletter pass nothing else will consume. On `init`
-		// priority 1, ahead of newspack-plugin's newsletter-pass handler (`init`
-		// priority 2), which redirects the pass away and would leave this one
-		// nothing to verify the account against.
+		// priority 1, ahead of newspack-plugin's newsletter-pass handler (`wp`, or
+		// `init` priority 2 in older versions), which redirects the pass away and
+		// would leave this one nothing to verify the account against.
 		add_action( 'init', [ __CLASS__, 'handle_account_param' ], 1 );
 	}
 

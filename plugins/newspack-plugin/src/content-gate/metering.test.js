@@ -109,6 +109,36 @@ describe( 'content gate metering', () => {
 		expect( document.querySelector( '.newspack-content-gate__gate' ).previousElementSibling.textContent ).toBe( 'Teaser.' );
 	} );
 
+	it( 'removes prompts from a locked article, except the ones set to show on gated content', () => {
+		renderMeteredPage( SETTINGS );
+		document
+			.querySelector( '.entry-content' )
+			.insertAdjacentHTML(
+				'beforeend',
+				'<div id="page-position-marker_default" class="page-position-marker"></div><div id="page-position-marker_kept" class="page-position-marker"></div>'
+			);
+		document.body.insertAdjacentHTML(
+			'beforeend',
+			'<div id="default" class="newspack-popup"></div><div id="kept" class="newspack-popup" data-show-on-gated-views></div>'
+		);
+		const openOverlays = [ 'prompt_default', 'prompt_kept', 'auth-modal' ];
+		const ras = {
+			...createRAS( { 'metering-news': { content: [ 1, 2 ], expiration: Math.floor( Date.now() / 1000 ) + 400 * 86400 } } ),
+			overlays: {
+				get: () => openOverlays,
+				remove: overlay => openOverlays.splice( openOverlays.indexOf( overlay ), 1 ),
+			},
+		};
+
+		loadMeterCallback()( ras );
+
+		const ids = selector => [ ...document.querySelectorAll( selector ) ].map( element => element.id );
+		expect( ids( '.newspack-popup' ) ).toEqual( [ 'kept' ] );
+		expect( openOverlays ).toEqual( [ 'prompt_kept', 'auth-modal' ] );
+		// Without its marker, a scroll-triggered prompt would never be revealed.
+		expect( ids( '.entry-content .page-position-marker' ) ).toEqual( [ 'page-position-marker_kept' ] );
+	} );
+
 	describe( 'reset', () => {
 		const now = () => Math.floor( Date.now() / 1000 );
 

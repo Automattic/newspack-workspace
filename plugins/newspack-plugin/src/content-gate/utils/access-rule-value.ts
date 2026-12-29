@@ -24,6 +24,7 @@ export type AccessRuleShape = {
 	is_boolean?: boolean;
 	is_range?: boolean;
 	empty_grants_access?: boolean;
+	empty_denies_access?: boolean;
 	requires_value?: boolean;
 	options?: unknown[];
 	// Reader-data keys only the server writes; present only on the `reader_data` rule.
@@ -220,6 +221,32 @@ export const isUnconstrainedAccessRuleValue = ( config: AccessRuleShape | undefi
 export const isUnconfiguredAccessRuleValue = ( config: AccessRuleShape | undefined, value: unknown ) =>
 	Boolean( config?.requires_value ) && isEmptyValueForRule( config, value );
 
+/**
+ * Whether a rule matches no reader because it has no value: `institution` naming none, or
+ * an integration field with nothing chosen. The second saves without refusal, so a warning
+ * is all a publisher gets.
+ */
+export const isDenyingEmptyAccessRuleValue = ( config: AccessRuleShape | undefined, value: unknown ) =>
+	isEmptyValueForRule( config, value ) &&
+	( Boolean( config?.empty_denies_access ) || ( Boolean( config?.requires_value ) && ! config?.empty_grants_access ) );
+
+/**
+ * The help text under a free-text rule's field: what a blank value does, or how to enter
+ * several.
+ *
+ * @param config The rule's registry entry.
+ * @param value  The rule's stored value.
+ */
+export const getFreeTextAccessRuleHelp = ( config: AccessRuleShape | undefined, value: unknown ): string => {
+	if ( isUnconstrainedAccessRuleValue( config, value ) ) {
+		return __( 'Left empty, this rule grants access to everyone. Enter at least one value, or turn the rule off.', 'newspack-plugin' );
+	}
+	if ( isDenyingEmptyAccessRuleValue( config, value ) ) {
+		return __( 'Left empty, this rule matches no reader. Enter a value, or turn the rule off.', 'newspack-plugin' );
+	}
+	return __( 'Separate with commas.', 'newspack-plugin' );
+};
+
 const getUntrustedFieldNotice = () => __( 'The browser can also set this field’s value, so this rule matches no reader.', 'newspack-plugin' );
 
 /**
@@ -287,7 +314,7 @@ export const getAccessRuleValueNotice = ( config: AccessRuleShape | undefined, v
 					'newspack-plugin'
 			  );
 	}
-	if ( ! isUnconfiguredAccessRuleValue( config, value ) ) {
+	if ( ! isUnconfiguredAccessRuleValue( config, value ) && ! isDenyingEmptyAccessRuleValue( config, value ) ) {
 		return undefined;
 	}
 	// What an empty value does is the rule's own business, and the two answers are

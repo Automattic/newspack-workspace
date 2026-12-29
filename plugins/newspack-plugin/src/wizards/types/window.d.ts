@@ -8,6 +8,7 @@ declare global {
 	interface NewspackReadersExportConfig {
 		ajaxUrl: string;
 		action: string;
+		stopAction: string;
 		nonce: string;
 		maxCustomDateFormatLength: number;
 		// Delimiter key (what the form posts) => translated label.
@@ -168,6 +169,9 @@ declare global {
 			// controls inert until cutover. Same wp_localize_script() stringification
 			// as presave_checks_enabled above ('1'/''), so read it truthily.
 			feeds_governed_by_memberships?: boolean | string;
+			// Why the feed control has no effect, when an integration decides what feeds
+			// show. Empty when the publisher may choose.
+			feed_restriction_lock_reason?: string;
 			// '1' while WooCommerce Memberships is active, which shows the warning on
 			// every screen that edits gates. Only ever the wp_localize_script() string;
 			// nothing writes a boolean back.

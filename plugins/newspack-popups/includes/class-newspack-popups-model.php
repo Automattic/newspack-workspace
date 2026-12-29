@@ -248,6 +248,7 @@ final class Newspack_Popups_Model {
 					update_post_meta( $id, $key, $value );
 					break;
 				case 'manual_only':
+				case 'show_on_gated_views':
 					update_post_meta( $id, $key, wp_validate_boolean( $value ) );
 					break;
 				case 'post_types':
@@ -345,6 +346,7 @@ final class Newspack_Popups_Model {
 			'archive_insertion_is_repeating' => FILTER_VALIDATE_BOOLEAN,
 			'utm_suppression'                => FILTER_SANITIZE_FULL_SPECIAL_CHARS,
 			'additional_classes'             => FILTER_SANITIZE_FULL_SPECIAL_CHARS,
+			'show_on_gated_views'            => FILTER_VALIDATE_BOOLEAN,
 		];
 
 		$options = [];
@@ -519,6 +521,7 @@ final class Newspack_Popups_Model {
 			'overlay_size'                   => get_post_meta( $id, 'overlay_size', true ),
 			'no_overlay_background'          => get_post_meta( $id, 'no_overlay_background', true ),
 			'manual_only'                    => get_post_meta( $id, 'manual_only', true ),
+			'show_on_gated_views'            => get_post_meta( $id, 'show_on_gated_views', true ),
 			'placement'                      => get_post_meta( $id, 'placement', true ),
 			'trigger_type'                   => get_post_meta( $id, 'trigger_type', true ),
 			'trigger_delay'                  => get_post_meta( $id, 'trigger_delay', true ),
@@ -547,7 +550,7 @@ final class Newspack_Popups_Model {
 			ARRAY_FILTER_USE_BOTH
 		);
 
-		return wp_parse_args(
+		$popup_options = wp_parse_args(
 			$filtered_options,
 			[
 				'background_color'               => '#FFFFFF',
@@ -566,6 +569,7 @@ final class Newspack_Popups_Model {
 				'overlay_size'                   => 'medium',
 				'no_overlay_background'          => false,
 				'manual_only'                    => false,
+				'show_on_gated_views'            => false,
 				'placement'                      => 'inline',
 				'trigger_type'                   => 'time',
 				'trigger_delay'                  => 0,
@@ -581,6 +585,14 @@ final class Newspack_Popups_Model {
 				'excluded_tags'                  => [],
 			]
 		);
+
+		// A gate replaces the content these placements belong to. The editor shows the
+		// option as off for them, but keeps the saved value in case the placement changes back.
+		if ( in_array( $popup_options['placement'], [ 'inline', 'archives' ], true ) ) {
+			$popup_options['show_on_gated_views'] = false;
+		}
+
+		return $popup_options;
 	}
 
 	/**
@@ -1276,6 +1288,9 @@ final class Newspack_Popups_Model {
 				<?php if ( ! empty( $utm_suppression ) ) : ?>
 					data-suppression="<?php echo esc_attr( $utm_suppression ); ?>"
 				<?php endif; ?>
+				<?php if ( ! empty( $popup['options']['show_on_gated_views'] ) ) : ?>
+					data-show-on-gated-views
+				<?php endif; ?>
 				<?php if ( ! empty( $popup['ab_test_id'] ) ) : ?>
 					data-ab-test-id="<?php echo esc_attr( $popup['ab_test_id'] ); ?>"
 					data-ab-variant="<?php echo esc_attr( $popup['ab_variant'] ); ?>"
@@ -1451,6 +1466,9 @@ final class Newspack_Popups_Model {
 			data-frequency="<?php echo esc_attr( $frequency_config ); ?>"
 			<?php if ( ! empty( $utm_suppression ) ) : ?>
 				data-suppression="<?php echo esc_attr( $utm_suppression ); ?>"
+			<?php endif; ?>
+			<?php if ( ! empty( $popup['options']['show_on_gated_views'] ) ) : ?>
+				data-show-on-gated-views
 			<?php endif; ?>
 			<?php if ( ! empty( $popup['ab_test_id'] ) ) : ?>
 				data-ab-test-id="<?php echo esc_attr( $popup['ab_test_id'] ); ?>"

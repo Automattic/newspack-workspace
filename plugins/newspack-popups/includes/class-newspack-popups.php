@@ -44,6 +44,7 @@ final class Newspack_Popups {
 		'archive_insertion_is_repeating' => 'n_ar',
 		'utm_suppression'                => 'n_ut',
 		'additional_classes'             => 'n_acl',
+		'show_on_gated_views'            => 'n_gv',
 	];
 
 	/**
@@ -535,6 +536,19 @@ final class Newspack_Popups {
 			'post',
 			// Applies only to overlays. Inline prompts use the "manual" placement instead.
 			'manual_only',
+			[
+				'object_subtype' => self::NEWSPACK_POPUPS_CPT,
+				'show_in_rest'   => true,
+				'type'           => 'boolean',
+				'default'        => false,
+				'single'         => true,
+				'auth_callback'  => '__return_true',
+			]
+		);
+
+		\register_meta(
+			'post',
+			'show_on_gated_views',
 			[
 				'object_subtype' => self::NEWSPACK_POPUPS_CPT,
 				'show_in_rest'   => true,

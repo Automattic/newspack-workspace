@@ -205,6 +205,21 @@ trait Content_Gate_Layout {
 	}
 
 	/**
+	 * Whether a layout belongs to the gate that refused the reader the page being viewed.
+	 *
+	 * Tells that gate's layout from any other on the page (a preview, a second gate
+	 * rendered by a third party). Holds for a gated post and for a gated archive.
+	 *
+	 * @param int $gate_layout_id The gate layout ID.
+	 *
+	 * @return bool
+	 */
+	public static function is_refusing_layout( int $gate_layout_id ): bool {
+		$archive_gate = Content_Restriction_Control::get_archive_gate();
+		return $gate_layout_id === (int) ( $archive_gate['gate_layout_id'] ?? self::get_gate_layout_id() );
+	}
+
+	/**
 	 * Get the gate HTML that takes the place of an archive page's list.
 	 *
 	 * Always inline, whatever the layout's `style`: an overlay covers content the
@@ -365,13 +380,21 @@ trait Content_Gate_Layout {
 		// than tested for truth: a post that opens with the tag puts it at offset 0,
 		// and "0" is what an author means by "no free preview".
 		if ( $use_more_tag && false !== strpos( $content, '<!--more-->' ) ) {
-			$content = apply_filters( 'newspack_gate_content', explode( '<!--more-->', $content )[0] );
+			/**
+			 * Filters content rendered by a content gate: a gate's own layout, or the
+			 * article its teaser is cut from.
+			 *
+			 * @param string   $content The content.
+			 * @param \WP_Post $post    The article, passed only when rendering its teaser.
+			 */
+			$content = apply_filters( 'newspack_gate_content', explode( '<!--more-->', $content )[0], $post );
 		} else {
 			if ( 0 === $count ) {
 				return '';
 			}
 
-			$content = apply_filters( 'newspack_gate_content', $content );
+			/** This filter is documented in includes/content-gate/trait-content-gate-layout.php */
+			$content = apply_filters( 'newspack_gate_content', $content, $post );
 			// Split into paragraphs.
 			$content = explode( '</p>', $content );
 			// Extract the first $x paragraphs only.
