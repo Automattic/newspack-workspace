@@ -4121,8 +4121,8 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Where a signed-out recipient signs in before starting their gift: the homepage with
-	 * the Audience Management sign-in modal open, or My Account's sign-in page when the
-	 * modal isn't available. Either way they come back to the gift with its "Start gift"
+	 * the Audience Management sign-in modal open, the sign-in page when the publisher chose
+	 * it, or My Account's own form when neither is available. Either way they come back to the gift with its "Start gift"
 	 * confirmation open, since signing in starts nothing by itself. Neither address
 	 * carries the gift's key: once signed in, the recipient's own account is what lets
 	 * them start it.
@@ -4133,6 +4133,9 @@ final class Gift_Subscriptions {
 	public static function get_sign_in_url( \WC_Subscription $subscription ): string {
 		$account_url = \wc_get_account_endpoint_url( 'subscriptions' );
 		$return_url  = self::get_start_url( $subscription );
+		if ( Sign_In_Page::is_active() ) {
+			return Sign_In_Page::get_url( $return_url );
+		}
 		if ( self::is_sign_in_modal_available() ) {
 			return \add_query_arg( My_Account_Sign_In_Redirect::RETURN_PARAM, rawurlencode( $return_url ), \home_url( '/' ) ) . '#' . My_Account_Sign_In_Redirect::MODAL_HASH;
 		}

@@ -221,6 +221,22 @@ class Newspack_Test_Sign_In_Page_Routing extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An unverified reader sent to verify for one account URL gets a page that returns there,
+	 * not that URL itself, which would send them to verify again.
+	 */
+	public function test_verify_url_carries_where_to_return_to() {
+		$this->sign_in_unverified_reader();
+		$this->visit_account();
+		$return_url = My_Account::get_endpoint_url( 'edit-account' );
+
+		$verify_url = My_Account_Sign_In_Redirect::get_verify_url( $return_url );
+
+		$this->assertSame( My_Account::get_endpoint_url(), strtok( $verify_url, '?' ) );
+		wp_parse_str( (string) wp_parse_url( $verify_url, PHP_URL_QUERY ), $query );
+		$this->assertSame( $return_url, Sign_In_Page::get_return_url_from_query( $query ) );
+	}
+
+	/**
 	 * Ask for a sign-in link from a page, and return where the link sends the reader.
 	 *
 	 * @param string $page_url The page the form is on, which the auth form script posts as the redirect URL.

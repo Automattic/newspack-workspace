@@ -328,7 +328,7 @@ final class My_Account_Sign_In_Redirect {
 
 	/**
 	 * Get the homepage URL that opens the verify modal for a signed-in reader
-	 * who has to verify their email.
+	 * who has to verify their email, or the sign-in page where readers verify on it.
 	 *
 	 * @param string $return_url The account URL to return to once verified. Defaults to My Account.
 	 * @return string The URL, or '' when the reader does not verify in the modal or the return URL is not an account URL.
@@ -341,7 +341,7 @@ final class My_Account_Sign_In_Redirect {
 			return '';
 		}
 		if ( Sign_In_Page::is_active() ) {
-			return $return_url;
+			return My_Account::get_endpoint_url() === $return_url ? $return_url : Sign_In_Page::get_url( $return_url );
 		}
 		return self::build_modal_url( $return_url, self::VERIFY_MODAL_HASH );
 	}

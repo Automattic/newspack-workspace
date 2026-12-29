@@ -308,7 +308,7 @@ final class Sign_In_Page {
 			return '';
 		}
 		$url = \set_url_scheme( $url, $home['scheme'] ?? null );
-		if ( isset( $parts['query'] ) && self::is_account_url( $url ) ) {
+		if ( isset( $parts['query'] ) && self::is_account_url( $url ) && ! My_Account_Sign_In_Redirect::is_account_url( $url ) ) {
 			return '';
 		}
 		return $url;
