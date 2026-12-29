@@ -125,28 +125,35 @@ describe( 'SplitSection', () => {
 	} );
 
 	describe( 'when scrolling', () => {
-		const TALL = 'newspack-split-section__header--is-tall';
-		const setHeight = height => jest.spyOn( HTMLElement.prototype, 'offsetHeight', 'get' ).mockReturnValue( height );
+		const STICKY = 'newspack-split-section__header--is-sticky';
+		const setHeights = ( { section, header } ) =>
+			jest.spyOn( HTMLElement.prototype, 'offsetHeight', 'get' ).mockImplementation( function () {
+				return this.classList.contains( 'newspack-split-section' ) ? section : header;
+			} );
 
 		afterEach( () => jest.restoreAllMocks() );
 
-		it( 'scrolls with the page when the header does not fit below its offset', () => {
-			setHeight( window.innerHeight - 10 );
+		it.each( [
+			[ 'sticks when the section does not fit below the offset', { section: -10, header: -100 }, true ],
+			[ 'does not stick when the section fits below the offset', { section: -60, header: -100 }, false ],
+			[ 'does not stick when the header does not fit either', { section: 100, header: -10 }, false ],
+		] )( '%s', ( name, difference, expected ) => {
+			setHeights( { section: window.innerHeight + difference.section, header: window.innerHeight + difference.header } );
 			renderSection( { style: { top: '50px' } } );
-			expect( screen.getByTestId( 'header' ) ).toHaveClass( TALL );
+			expect( screen.getByTestId( 'header' ).classList.contains( STICKY ) ).toBe( expected );
 		} );
 
 		it( 'checks again when the window is resized', () => {
-			setHeight( 100 );
+			setHeights( { section: 200, header: 100 } );
 			renderSection();
-			expect( screen.getByTestId( 'header' ) ).not.toHaveClass( TALL );
-			setHeight( window.innerHeight + 1 );
+			expect( screen.getByTestId( 'header' ) ).not.toHaveClass( STICKY );
+			setHeights( { section: window.innerHeight + 1, header: 100 } );
 			fireEvent( window, new Event( 'resize' ) );
-			expect( screen.getByTestId( 'header' ) ).toHaveClass( TALL );
+			expect( screen.getByTestId( 'header' ) ).toHaveClass( STICKY );
 		} );
 
 		it( 'sits below the header of the page around it', () => {
-			setHeight( 90 );
+			setHeights( { section: 200, header: 90 } );
 			render(
 				<Page breadcrumbItems={ [ { label: 'Settings' } ] }>
 					<SplitSection.Root>

@@ -9,7 +9,7 @@
 			var(--newspack-page-content-gap, #{wp-vars.$grid-unit-60})
 		);
 
-		&:not(.newspack-split-section__header--is-tall) {
+		&.newspack-split-section__header--is-sticky {
 			position: sticky;
 		}
 	}
