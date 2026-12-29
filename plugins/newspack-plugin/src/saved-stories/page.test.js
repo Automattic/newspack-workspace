@@ -110,6 +110,28 @@ describe( 'Saved stories page', () => {
 		expect( get( 'more' ).hidden ).toBe( false );
 	} );
 
+	it( 'waits for every removal before loading more', async () => {
+		load(
+			[
+				[ 5, 5000 ],
+				[ 4, 4000 ],
+				[ 3, 3000 ],
+			],
+			5
+		);
+		const finish = [];
+		global.fetch.mockImplementation( () => new Promise( resolve => finish.push( () => resolve( reply( { saved_at: 1 } ) ) ) ) );
+		remove( 5 ).click();
+		remove( 4 ).click();
+		get( 'more' ).click();
+		finish[ 1 ]();
+		await flush();
+		expect( global.fetch ).toHaveBeenCalledTimes( 2 );
+		finish[ 0 ]();
+		await flush();
+		expect( global.fetch.mock.calls[ 2 ][ 0 ] ).toContain( 'offset=1' );
+	} );
+
 	it( 'says so when more stories cannot be loaded, and lets the reader try again', async () => {
 		load( [ [ 2, 2000 ] ], 2 );
 		global.fetch.mockImplementation( () => reply( {}, 500 ) );

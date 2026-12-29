@@ -29,6 +29,21 @@ function init( root: HTMLElement ): void {
 	let total = Number( root.dataset.total );
 	let changes: Promise< unknown > = Promise.resolve();
 
+	/**
+	 * Keep track of a removal or an Undo until it is through. Its failure is handled where it is sent.
+	 */
+	const track = ( change: Promise< unknown > ) => {
+		changes = Promise.all( [ changes, change.catch( () => {} ) ] );
+	};
+
+	const whenSettled = async () => {
+		let settled;
+		do {
+			settled = changes;
+			await settled;
+		} while ( settled !== changes );
+	};
+
 	const update = () => {
 		list.hidden = ! total;
 		empty.hidden = !! total;
@@ -71,7 +86,7 @@ function init( root: HTMLElement ): void {
 		setButtonLoading( more, true );
 		try {
 			// The server skips the stories shown here, so it has to know which were removed first.
-			await changes;
+			await whenSettled();
 			const result = await getStories( order, rows.children.length, perPage );
 			const template = document.createElement( 'template' );
 			template.innerHTML = result.stories.map( story => story.html ).join( '' );
@@ -103,13 +118,13 @@ function init( root: HTMLElement ): void {
 			empty.focus();
 		}
 		const change = removeStory( id );
-		changes = change.catch( () => {} );
+		track( change );
 		try {
 			const { saved_at: savedAt } = await change;
 			showMessage( labels.removed, async () => {
 				restoreRow( row, next );
 				const undo = saveStory( id, savedAt );
-				changes = undo.catch( () => {} );
+				track( undo );
 				try {
 					await undo;
 				} catch ( error ) {
