@@ -8,6 +8,7 @@ declare global {
 	interface NewspackReadersExportConfig {
 		ajaxUrl: string;
 		action: string;
+		stopAction: string;
 		nonce: string;
 		maxCustomDateFormatLength: number;
 		// Delimiter key (what the form posts) => translated label.

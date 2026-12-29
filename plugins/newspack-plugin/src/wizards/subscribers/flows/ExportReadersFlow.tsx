@@ -107,11 +107,14 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 	// While nothing is marked, the checkbox is also described by the warning that it exports an empty file.
 	const showPrintNotice = !! config?.printProducts && ! config.printProducts.hasAny;
 	const [ running, setRunning ] = useState( false );
+	const [ stopping, setStopping ] = useState( false );
+	const [ stopped, setStopped ] = useState( false );
 	const [ percentage, setPercentage ] = useState( 0 );
 	const [ error, setError ] = useState( '' );
 	const [ notice, setNotice ] = useState( '' );
 	// The last progress step read out, so each step updates the text but not every one is spoken.
 	const announced = useRef( 0 );
+	const stopController = useRef< AbortController | null >( null );
 	// The notice replaces the focused Export button, so focus moves to the notice itself,
 	// which reads it out as content. If focus has gone elsewhere by then, it's spoken instead.
 	const {
@@ -138,7 +141,10 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 		setRunning( true );
 		setPercentage( 0 );
 		setError( '' );
+		setStopped( false );
 		announced.current = 0;
+		const controller = new AbortController();
+		stopController.current = controller;
 		speak( progressText( 0 ) );
 		const failure = __( 'Export failed. Please try again.', 'newspack-plugin' );
 		try {
@@ -157,6 +163,7 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 					...( printOnly ? { print_only: 1 } : {} ),
 				} ),
 				onProgress,
+				stop: { signal: controller.signal, action: config.stopAction },
 			} );
 			// The response is a file attachment, so the page stays put.
 			window.location.href = result.url;
@@ -168,10 +175,28 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 				onClose();
 			}
 		} catch ( e ) {
-			setError( ( e as Error )?.message || failure );
+			if ( controller.signal.aborted ) {
+				setStopped( true );
+			} else {
+				setError( ( e as Error )?.message || failure );
+			}
+			setStopping( false );
 			setRunning( false );
 		}
 	};
+
+	const stop = () => {
+		setStopping( true );
+		speak( __( 'Stopping…', 'newspack-plugin' ) );
+		stopController.current?.abort();
+	};
+
+	let dismissLabel: string = __( 'Cancel', 'newspack-plugin' );
+	if ( running ) {
+		dismissLabel = __( 'Stop', 'newspack-plugin' );
+	} else if ( notice ) {
+		dismissLabel = __( 'Close', 'newspack-plugin' );
+	}
 
 	return (
 		<Modal
@@ -247,10 +272,23 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 						) }
 					</>
 				) }
-				{ running && <p>{ progressText( percentage ) }</p> }
+				{ running && <p>{ stopping ? __( 'Stopping…', 'newspack-plugin' ) : progressText( percentage ) }</p> }
+				{ /* In the progress line's place, beside the focused button, so it can't be scrolled out of view. */ }
+				{ stopped && (
+					<Notice status="info" isDismissible={ false }>
+						{ __( 'Export stopped. Nothing was downloaded.', 'newspack-plugin' ) }
+					</Notice>
+				) }
 				<HStack spacing={ 2 } justify="flex-end">
-					<Button variant={ notice ? 'primary' : 'tertiary' } size="compact" disabled={ running } onClick={ onClose }>
-						{ notice ? __( 'Close', 'newspack-plugin' ) : __( 'Cancel', 'newspack-plugin' ) }
+					{ /* One button for Stop and Cancel, so focus stays put when the run ends and the options come back. */ }
+					<Button
+						variant={ notice ? 'primary' : 'tertiary' }
+						size="compact"
+						disabled={ stopping }
+						accessibleWhenDisabled
+						onClick={ running ? stop : onClose }
+					>
+						{ dismissLabel }
 					</Button>
 					{ ! notice && (
 						<Button
