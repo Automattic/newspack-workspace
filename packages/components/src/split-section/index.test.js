@@ -1,7 +1,7 @@
 /**
  * External dependencies
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * Internal dependencies
@@ -150,6 +150,31 @@ describe( 'SplitSection', () => {
 			setHeights( { section: window.innerHeight + 1, header: 100 } );
 			fireEvent( window, new Event( 'resize' ) );
 			expect( screen.getByTestId( 'header' ) ).toHaveClass( STICKY );
+		} );
+
+		it( 'checks again when the section grows', () => {
+			const OriginalResizeObserver = window.ResizeObserver;
+			const observers = [];
+			window.ResizeObserver = class {
+				constructor( callback ) {
+					this.callback = callback;
+					this.elements = [];
+					observers.push( this );
+				}
+				observe( element ) {
+					this.elements.push( element );
+				}
+				disconnect() {}
+			};
+			try {
+				setHeights( { section: 200, header: 100 } );
+				renderSection();
+				setHeights( { section: window.innerHeight + 1, header: 100 } );
+				act( () => observers.filter( ( { elements } ) => elements.includes( screen.getByTestId( 'root' ) ) ).forEach( o => o.callback() ) );
+				expect( screen.getByTestId( 'header' ) ).toHaveClass( STICKY );
+			} finally {
+				window.ResizeObserver = OriginalResizeObserver;
+			}
 		} );
 
 		it( 'sits below the header of the page around it', () => {

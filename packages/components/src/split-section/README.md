@@ -79,8 +79,9 @@ The left column: a `SectionHeader` with `noMargin`, then any children.
 From 782px up, when a section is too long to be seen whole below the page
 header, the column stays in view while the fields scroll past, so the section's
 name is still visible. There is no prop for it. A section that fits scrolls with
-the page, and so does a column too tall to fit itself, so none of it is cut off. An ancestor with `overflow: hidden` or `auto`
-stops it from sticking; use `overflow: clip` where content has to be clipped.
+the page, and so does a column that is itself too tall for the window, so none
+of it is cut off. An ancestor with `overflow: hidden` or `auto` stops it from
+sticking; use `overflow: clip` where content has to be clipped.
 
 ### `SplitSection.Content`
 
