@@ -1395,8 +1395,8 @@ class Emails {
 			self::LEGACY_HTML_META,
 			wp_slash(
 				[
-					'html'   => $legacy_html,
-					'source' => self::get_source_hash( $post_id ),
+					'html'         => $legacy_html,
+					'content_hash' => md5( get_post_field( 'post_content', $post_id, 'raw' ) ),
 				]
 			)
 		);
@@ -1420,27 +1420,16 @@ class Emails {
 	/**
 	 * Get an email's legacy HTML, if the email has not been edited since it was replaced.
 	 *
+	 * The content is compared, not the HTML, because the new renderer's output differs slightly
+	 * on every render. An edited synced pattern goes unnoticed, as only its ID is in the content.
+	 *
 	 * @param int $post_id Email post ID.
 	 *
 	 * @return string The HTML, or an empty string if there is none or the email was edited.
 	 */
 	private static function get_unchanged_legacy_html( int $post_id ): string {
 		$legacy = get_post_meta( $post_id, self::LEGACY_HTML_META, true );
-		return is_array( $legacy ) && self::get_source_hash( $post_id ) === $legacy['source'] ? (string) $legacy['html'] : '';
-	}
-
-	/**
-	 * Get a hash of everything a publisher can edit in an email's design. The HTML can't be
-	 * compared instead, because the new renderer's output differs slightly on every render.
-	 *
-	 * @param int $post_id Email post ID.
-	 */
-	private static function get_source_hash( int $post_id ): string {
-		$source = [ get_post_field( 'post_content', $post_id, 'raw' ) ];
-		foreach ( [ 'font_body', 'font_header', 'background_color', 'text_color', 'custom_css' ] as $key ) {
-			$source[] = (string) get_post_meta( $post_id, $key, true );
-		}
-		return md5( implode( "\n", $source ) );
+		return is_array( $legacy ) && md5( get_post_field( 'post_content', $post_id, 'raw' ) ) === $legacy['content_hash'] ? (string) $legacy['html'] : '';
 	}
 
 	/**
@@ -1461,14 +1450,14 @@ class Emails {
 	 */
 	public static function render_emails_again(): void {
 		foreach ( self::get_saved_emails() as $email ) {
+			// The legacy HTML has the previous logo or colors, so it must not come back.
+			delete_post_meta( $email->ID, self::LEGACY_HTML_META );
 			$email_html = self::render_with_new_renderer( $email->ID );
 			if ( ! $email_html ) {
 				Logger::error( sprintf( 'Could not render email %s again. It keeps its previous design.', $email->ID ) );
 				continue;
 			}
 			update_post_meta( $email->ID, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
-			// The legacy HTML has the previous logo or colors, so it must not come back.
-			delete_post_meta( $email->ID, self::LEGACY_HTML_META );
 		}
 	}
 
