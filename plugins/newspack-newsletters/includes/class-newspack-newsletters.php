@@ -1050,7 +1050,7 @@ final class Newspack_Newsletters {
 		if ( \Newspack\Newsletters\Email_Renderers\Feature_Flag::is_enabled() ) {
 			return new \WP_Error(
 				'newspack_newsletters_mjml_disabled',
-				__( 'This site now uses a new email renderer. Reload the page to continue.', 'newspack-newsletters' ),
+				__( 'This site now uses a new email renderer. Reload the page, then save again.', 'newspack-newsletters' ),
 				[ 'status' => 409 ]
 			);
 		}

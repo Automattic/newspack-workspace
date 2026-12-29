@@ -736,6 +736,9 @@ final class Newspack_Newsletters_Campaign_Monitor extends \Newspack_Newsletters_
 	 * @param mixed $meta_key The meta key being updated.
 	 */
 	public function save( $meta_id, $post_id, $meta_key ) {
+		if ( Newspack_Newsletters::EMAIL_HTML_META !== $meta_key || ! Newspack_Newsletters::validate_newsletter_id( $post_id ) ) {
+			return $post_id;
+		}
 		$this->retrieve( $post_id );
 		return $post_id;
 	}

@@ -43,6 +43,9 @@ class Feature_Flag {
 		/**
 		 * Filters whether the WC email-editor renderer is enabled.
 		 *
+		 * Must return the same value on every request. Saved transactional emails are
+		 * updated for the whole site each time the value changes.
+		 *
 		 * @param boolean $enabled Whether enabled.
 		 */
 		return (bool) apply_filters( 'newspack_newsletters_use_woo_renderer', $enabled );

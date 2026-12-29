@@ -347,17 +347,53 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 	public function test_turning_the_renderer_off_keeps_later_changes() {
 		$post_id = $this->create_email();
 		$this->switch_renderer( '<p>new</p>' );
+		wp_update_post(
+			[
+				'ID'           => $post_id,
+				'post_content' => 'Edited',
+			]
+		);
 		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<p>edited</p>' );
 		$this->switch_renderer( null );
 		$this->assertSame( '<p>edited</p>', $this->get_html( $post_id ) );
 	}
 
 	/**
+	 * Saving an email renders it again, and the output is never quite the same. Without an
+	 * edit, that must not stop the email from going back to its legacy HTML.
+	 */
+	public function test_saving_without_an_edit_does_not_count_as_a_change() {
+		$post_id = $this->create_email();
+		$legacy  = $this->get_html( $post_id );
+		$this->switch_renderer( '<p class="wp-elements-1">new</p>' );
+		wp_update_post( [ 'ID' => $post_id ] );
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<p class="wp-elements-3">new</p>' );
+		$this->switch_renderer( null );
+		$this->assertSame( $legacy, $this->get_html( $post_id ) );
+	}
+
+	/**
+	 * The legacy HTML has the old branding, so it must not replace an email that was
+	 * updated for a new logo or color.
+	 */
+	public function test_turning_the_renderer_off_keeps_new_branding() {
+		$post_id = $this->create_email();
+		$this->switch_renderer( '<p>new</p>' );
+		Renderer_Controller::$html = '<p>new branding</p>';
+		$this->change_brand_color();
+		$this->end_request();
+		$this->switch_renderer( null );
+		$this->assertSame( '<p>new branding</p>', $this->get_html( $post_id ) );
+	}
+
+	/**
 	 * An email first created under the new renderer has legacy HTML too, from its template.
+	 * A reader's sign-in can create it before the first admin request switches the others.
 	 */
 	public function test_email_created_with_the_renderer_on_can_be_switched_back() {
+		Renderer_Controller::$html = '<p>new</p>';
+		$post_id                   = Emails::get_email_config_by_type( self::TYPE )['post_id'];
 		$this->switch_renderer( '<p>new</p>' );
-		$post_id = Emails::get_email_config_by_type( self::TYPE )['post_id'];
 		$this->assertSame( '<p>new</p>', $this->get_html( $post_id ) );
 		$this->switch_renderer( null );
 		$this->assertStringContainsString( '*AMOUNT*', $this->get_html( $post_id ) );
@@ -394,7 +430,7 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 	 */
 	public function test_color_change_after_turning_the_renderer_off_keeps_the_css() {
 		$post_id = $this->create_email();
-		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<p style="white-space:nowrap;color:white">new</p>' );
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( '<p style="white-space:nowrap;color:white;content:\'\\201C\'">new</p>' ) );
 		\Newspack_Newsletters::update_color_palette(
 			[
 				'primary-text'   => 'white',
@@ -411,6 +447,6 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 				'secondary_color_hex' => '#222222',
 			]
 		);
-		$this->assertStringContainsString( 'white-space:nowrap;color:black', $this->get_html( $post_id ) );
+		$this->assertStringContainsString( 'white-space:nowrap;color:black;content:\'\\201C\'', $this->get_html( $post_id ) );
 	}
 }

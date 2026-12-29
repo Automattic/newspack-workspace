@@ -1389,22 +1389,23 @@ class Emails {
 		if ( ! $legacy_html ) {
 			$legacy_html = get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true );
 		}
-		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $html ) );
+		// The copy goes first, so an interruption between the two can't lose the legacy HTML.
 		update_post_meta(
 			$post_id,
 			self::LEGACY_HTML_META,
 			wp_slash(
 				[
-					'html'        => $legacy_html,
-					'replaced_by' => md5( get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ) ),
+					'html'   => $legacy_html,
+					'source' => self::get_source_hash( $post_id ),
 				]
 			)
 		);
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $html ) );
 	}
 
 	/**
-	 * Put an email's legacy HTML back. An email that changed under the new renderer keeps
-	 * its current HTML, which can still be sent, until it is next saved.
+	 * Put an email's legacy HTML back. An email that was edited, or rendered again with a new
+	 * logo or brand color, keeps its current HTML until it is next saved. It can still be sent.
 	 *
 	 * @param int $post_id Email post ID.
 	 */
@@ -1417,16 +1418,29 @@ class Emails {
 	}
 
 	/**
-	 * Get an email's legacy HTML, if the email is still as the new renderer first made it.
+	 * Get an email's legacy HTML, if the email has not been edited since it was replaced.
 	 *
 	 * @param int $post_id Email post ID.
 	 *
-	 * @return string The HTML, or an empty string if there is none or the email has changed.
+	 * @return string The HTML, or an empty string if there is none or the email was edited.
 	 */
 	private static function get_unchanged_legacy_html( int $post_id ): string {
-		$legacy  = get_post_meta( $post_id, self::LEGACY_HTML_META, true );
-		$current = (string) get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true );
-		return is_array( $legacy ) && md5( $current ) === $legacy['replaced_by'] ? (string) $legacy['html'] : '';
+		$legacy = get_post_meta( $post_id, self::LEGACY_HTML_META, true );
+		return is_array( $legacy ) && self::get_source_hash( $post_id ) === $legacy['source'] ? (string) $legacy['html'] : '';
+	}
+
+	/**
+	 * Get a hash of everything a publisher can edit in an email's design. The HTML can't be
+	 * compared instead, because the new renderer's output differs slightly on every render.
+	 *
+	 * @param int $post_id Email post ID.
+	 */
+	private static function get_source_hash( int $post_id ): string {
+		$source = [ get_post_field( 'post_content', $post_id, 'raw' ) ];
+		foreach ( [ 'font_body', 'font_header', 'background_color', 'text_color', 'custom_css' ] as $key ) {
+			$source[] = (string) get_post_meta( $post_id, $key, true );
+		}
+		return md5( implode( "\n", $source ) );
 	}
 
 	/**
@@ -1453,6 +1467,8 @@ class Emails {
 				continue;
 			}
 			update_post_meta( $email->ID, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
+			// The legacy HTML has the previous logo or colors, so it must not come back.
+			delete_post_meta( $email->ID, self::LEGACY_HTML_META );
 		}
 	}
 
@@ -1720,7 +1736,7 @@ class Emails {
 				);
 				// The text colors are plain words, so swapping white for black also hits this CSS property.
 				$email_html = str_replace( 'black-space', 'white-space', $email_html );
-				update_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, $email_html );
+				update_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
 
 				wp_update_post( [ 'ID' => $template->ID ] );
 			}
