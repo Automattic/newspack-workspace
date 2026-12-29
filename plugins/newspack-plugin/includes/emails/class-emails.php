@@ -1306,7 +1306,7 @@ class Emails {
 				'font_header'                          => 'Arial, Helvetica, sans-serif',
 				// Made with MJML, so the new renderer replaces it below. Without it, an email whose
 				// first render never finishes would have no HTML and could not be sent.
-				\Newspack_Newsletters::EMAIL_HTML_META => wp_slash( $email_post_data['email_html'] ),
+				\Newspack_Newsletters::EMAIL_HTML_META => $email_post_data['email_html'],
 			];
 			$post_id                        = wp_insert_post( $email_post_data );
 			Logger::log( sprintf( 'Creating email of type %s (id: %s).', $type, $post_id ) );
@@ -1368,7 +1368,6 @@ class Emails {
 				continue;
 			}
 			update_post_meta( $email->ID, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
-			wp_update_post( [ 'ID' => $email->ID ] );
 		}
 	}
 
@@ -1389,16 +1388,40 @@ class Emails {
 	}
 
 	/**
-	 * Bring the theme's registered palette in line with the newsletters palette.
+	 * Get the brand colors a site shows with the given theme settings.
+	 *
+	 * @param mixed $theme_mods Theme mods.
+	 * @return string[] Colors by palette slug.
+	 */
+	private static function get_brand_palette( $theme_mods ): array {
+		// Custom colors stay saved while the theme is set to its default colors.
+		if ( ! is_array( $theme_mods ) || 'default' === ( $theme_mods['theme_colors'] ?? '' ) ) {
+			$theme_mods = [];
+		}
+		$primary   = $theme_mods['primary_color_hex'] ?? ( function_exists( 'newspack_get_primary_color' ) ? newspack_get_primary_color() : '#003da5' );
+		$secondary = $theme_mods['secondary_color_hex'] ?? ( function_exists( 'newspack_get_secondary_color' ) ? newspack_get_secondary_color() : '#666666' );
+		return [
+			'primary'             => $primary,
+			'primary-text'        => newspack_get_color_contrast( $primary ),
+			'primary-variation'   => newspack_adjust_brightness( $primary, -40 ),
+			'secondary'           => $secondary,
+			'secondary-text'      => newspack_get_color_contrast( $secondary ),
+			'secondary-variation' => newspack_adjust_brightness( $secondary, -40 ),
+		];
+	}
+
+	/**
+	 * Update the brand colors in the theme's registered palette.
 	 *
 	 * The theme registers its colors at the start of the request, before a color change is
 	 * saved. The new email renderer reads them, so without this an email rendered in the
 	 * same request keeps the previous brand color.
+	 *
+	 * @param string[] $colors Colors by palette slug.
 	 */
-	private static function refresh_theme_palette(): void {
+	private static function refresh_theme_palette( array $colors ): void {
 		$theme_palette = get_theme_support( 'editor-color-palette' );
-		$colors        = json_decode( (string) get_option( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_PALETTE_META, '{}' ), true );
-		if ( empty( $theme_palette[0] ) || ! is_array( $theme_palette[0] ) || ! is_array( $colors ) ) {
+		if ( empty( $theme_palette[0] ) || ! is_array( $theme_palette[0] ) ) {
 			return;
 		}
 		foreach ( $theme_palette[0] as $index => $color ) {
@@ -1549,6 +1572,16 @@ class Emails {
 			return;
 		}
 
+		if ( self::is_new_renderer_active() ) {
+			$palette = self::get_brand_palette( $updated_value );
+			if ( self::get_brand_palette( $previous_value ) !== $palette ) {
+				\Newspack_Newsletters::update_color_palette( $palette );
+				self::refresh_theme_palette( $palette );
+				self::schedule_render();
+			}
+			return;
+		}
+
 		// Check for theme mod color settings in case a non-newspack theme is installed.
 		if ( ! isset( $previous_value['primary_color_hex'], $updated_value['primary_color_hex'] ) ) {
 			return;
@@ -1575,12 +1608,6 @@ class Emails {
 
 			if ( ! $updated ) {
 				Logger::error( 'There was an error updating the newsletters color palette.' );
-			}
-
-			if ( self::is_new_renderer_active() ) {
-				self::refresh_theme_palette();
-				self::schedule_render();
-				return;
 			}
 
 			// Trigger an update of all email templates to regenerate HTML.
