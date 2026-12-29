@@ -254,7 +254,7 @@ final class Magic_Link {
 		 */
 		$hash_args = \apply_filters( 'newspack_magic_link_client_hash_args', $hash_args );
 
-		return ! empty( $hash_args ) ? \wp_hash( implode( '', $hash_args ) ) : null;
+		return ! empty( $hash_args ) ? \wp_hash( implode( '', $hash_args ), 'auth', 'sha256' ) : null;
 	}
 
 	/**
@@ -426,7 +426,7 @@ final class Magic_Link {
 		if ( ! empty( $secret ) ) {
 			return $secret;
 		}
-		$secret = wp_hash( $user->user_email );
+		$secret = wp_hash( $user->user_email, 'auth', 'sha256' );
 		\update_user_meta( $user->ID, self::USER_SECRET_META, $secret );
 		return $secret;
 	}

@@ -16,6 +16,33 @@ The block checks for author information in the following order:
 
 3. **Default WordPress Author** - Falls back to the standard WordPress post author when neither custom bylines nor CoAuthors Plus authors are available.
 
+## Sponsored posts
+
+With Newspack Sponsors active, a post with native sponsors shows them in the same block:
+
+- **Sponsors replace the authors** (the sponsor's or post's byline setting shows the sponsor only): "Sponsored by Acme", with no author names.
+- **Sponsors sit alongside the authors**: "By Jane Doe · Sponsored by Acme".
+
+The label ("Sponsored by") comes from each sponsor's settings, and every sponsor links to its site with `rel="sponsored nofollow"`. The block adds an `is-sponsored` class when it shows sponsors. Without Newspack Sponsors, or on an unsponsored post, the byline is unchanged.
+
+The sponsors come from the `newspack_byline_sponsors` filter, which Newspack Sponsors hooks, so neither plugin depends on the other. It receives `null` and the post ID, and returns `null` or:
+
+```php
+[
+	'show_authors' => false, // Whether the authors show alongside the sponsors.
+	'sponsors'     => [
+		[
+			'name'   => 'Acme',
+			'url'    => 'https://example.com',
+			'byline' => 'Sponsored by',
+			'logo'   => [ 'src' => 'https://example.com/logo.png', 'width' => 240, 'height' => 80 ], // Or null.
+		],
+	],
+]
+```
+
+The editor reads the same data from the read-only `newspack_byline_sponsors` field on the post's REST record, so it reflects the saved sponsorship.
+
 ## Block attributes
 
 | Attribute | Type | Default | Description |

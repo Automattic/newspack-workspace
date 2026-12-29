@@ -185,7 +185,7 @@ if ( 1 === $current_page ) {
 					<?php My_Account_UI_V1::render_status( 'expired', __( 'Expired', 'newspack-plugin' ) ); ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-date" data-title="<?php echo esc_attr_x( 'Ended', 'table heading', 'newspack-plugin' ); ?>">
-					<?php echo esc_html( My_Account_Donations::format_timestamp( (int) $previous_row['ends'] ) ); ?>
+					<?php echo esc_html( My_Account_Donations::format_timestamp( (int) $previous_row['ends'] - 1 ) ); ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-total" data-title="<?php echo esc_attr_x( 'Total', 'table heading', 'newspack-plugin' ); ?>">
 					<?php echo wp_kses( My_Account_One_Time_Access::get_formatted_total( $previous_row ), My_Account_Subscriptions::get_allowed_html() ); ?>

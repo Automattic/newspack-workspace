@@ -853,6 +853,10 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 		$this->assertStringContainsString( '--newspack-ui-radius-badge:calc(' . $expected . ' * 0.5);', $css );
 		$this->assertStringContainsString( '--newspack-ui-radius-surface:min(calc(' . $expected . ' * 1.5), 24px);', $css );
 		$this->assertStringContainsString( '--newspack-ui-radius-sheet:min(calc(' . $expected . ' * 2), 24px);', $css );
+		$this->assertStringContainsString( '--newspack-ui-border-radius-m:min(' . $expected . ', 6px);', $css );
+		$this->assertStringContainsString( '--newspack-ui-border-radius-s:min(' . $expected . ', 4px);', $css );
+		$this->assertStringContainsString( '--newspack-ui-border-radius-xs:min(' . $expected . ', 3px);', $css );
+		$this->assertStringContainsString( '--newspack-ui-border-radius-2xs:min(' . $expected . ', 2px);', $css );
 	}
 
 	/**

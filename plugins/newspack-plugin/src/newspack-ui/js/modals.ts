@@ -35,6 +35,7 @@ interface ModalFetchPayload {
 	nonce?: string;
 	method?: string;
 	body?: Record< string, unknown >;
+	params?: Record< string, string | number | boolean >;
 	next?: string;
 	snackbar?: string;
 }
@@ -539,9 +540,14 @@ domReady( function () {
 					}
 					e.preventDefault();
 					setButtonLoading( fetchButton, true );
-					fetch( fetchData.url, {
+					const isGet = 'GET' === ( fetchData.method || 'GET' ).toUpperCase();
+					const url = new URL( fetchData.url, window.location.href );
+					if ( isGet ) {
+						Object.entries( fetchData.params || {} ).forEach( ( [ key, value ] ) => url.searchParams.set( key, String( value ) ) );
+					}
+					fetch( url.href, {
 						method: fetchData.method,
-						body: JSON.stringify( fetchData.body || {} ),
+						body: isGet ? undefined : JSON.stringify( fetchData.body || {} ),
 						headers: {
 							'X-WP-Nonce': fetchData.nonce,
 						},

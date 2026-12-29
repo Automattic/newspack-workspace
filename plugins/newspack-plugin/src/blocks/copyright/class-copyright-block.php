@@ -87,7 +87,11 @@ final class Copyright_Block {
 		if ( '' !== $site_title ) {
 			if ( $attributes['linkSiteTitle'] ?? true ) {
 				// Multibranded Site filters this to the current brand's page.
-				$site_url   = apply_filters( 'newspack_site_title_url', home_url( '/' ) );
+				$site_url = apply_filters( 'newspack_site_title_url', home_url( '/' ) );
+				if ( ! is_string( $site_url ) || '' === $site_url ) {
+					// A brand's term link can be a WP_Error.
+					$site_url = home_url( '/' );
+				}
 				$site_title = sprintf( '<a href="%s" rel="home">%s</a>', esc_url( $site_url ), $site_title );
 			}
 			$inner .= sprintf(

@@ -144,7 +144,8 @@ final class Subscribers_Filters {
 	}
 
 	/**
-	 * The WP_User_Query args that list readers: the reader roles, the search, and the sort.
+	 * The WP_User_Query args that list readers: the reader roles, the search, the sort,
+	 * and the Newsletters filter.
 	 *
 	 * No paging, and no `include` or `exclude`: the caller pages, and adds the sets
 	 * resolve() returns.
@@ -153,7 +154,13 @@ final class Subscribers_Filters {
 	 * order_by_shown_name() to take over the sort. The caller hooks that method to
 	 * `pre_user_query` around its query.
 	 *
-	 * @param array $params The request's params. Reads `search`, `orderby` and `order`.
+	 * The Newsletters filter sets `newspack_newsletter_lists`, which
+	 * filter_by_newsletter() reads. That method is hooked here and stays hooked
+	 * for the rest of the request, so every query a caller builds from these
+	 * args is filtered, the export's one per chunk included. It leaves a query
+	 * without the var alone.
+	 *
+	 * @param array $params The request's params. Reads `search`, `orderby`, `order` and `newsletter`.
 	 *
 	 * @return array
 	 */
@@ -176,7 +183,66 @@ final class Subscribers_Filters {
 			$query_args['newspack_order_by_shown_name'] = true;
 		}
 
+		$newsletter_values = array_filter( (array) ( $params['newsletter'] ?? null ), 'is_scalar' );
+		$newsletter_values = array_values( array_unique( array_filter( array_map( 'sanitize_text_field', array_map( 'strval', $newsletter_values ) ), 'strlen' ) ) );
+		if ( $newsletter_values ) {
+			$query_args['newspack_newsletter_lists'] = $newsletter_values;
+			\add_action( 'pre_user_query', [ __CLASS__, 'filter_by_newsletter' ] );
+		}
+
 		return $query_args;
+	}
+
+	/**
+	 * Narrow a reader query to the readers whose stored newsletter signups
+	 * include any of the lists in its `newspack_newsletter_lists` var, or who have
+	 * none for Subscribers_Wizard::NO_NEWSLETTERS.
+	 *
+	 * The signups are the `newsletter_subscribed_lists` reader-data item, a JSON
+	 * list of list IDs in one user meta value, which is what the Newsletters
+	 * column reads. A list ID matches only as a whole value: between JSON
+	 * delimiters, and quoted, or bare where it is a number. So `12` never
+	 * matches `123`, and `1` never matches the key of `{"1":"12"}`, the keyed
+	 * form a stored list can take. Letter case follows the database's collation,
+	 * so two IDs that differ only by case count as one list.
+	 *
+	 * "No signups" is a missing row or a value that holds an empty list. A value
+	 * that is not a JSON list shows an empty Newsletters column and still counts
+	 * as signed up here; the reader-data writers only store lists.
+	 *
+	 * This filter is part of the reader query, not an ID set from resolve(): a
+	 * newsletter list often holds more readers than resolve()'s cap, and the
+	 * count has to stay right past it. It is a subquery on the one meta key, not
+	 * a `meta_query`: "no signups" is a missing row or an empty value, and
+	 * WP_Meta_Query joins all of a reader's meta rows to test that pair.
+	 *
+	 * @param \WP_User_Query $query The user query.
+	 */
+	public static function filter_by_newsletter( \WP_User_Query $query ): void {
+		$values = $query->get( 'newspack_newsletter_lists' );
+		if ( ! is_array( $values ) || ! $values ) {
+			return;
+		}
+		global $wpdb;
+
+		$list_patterns = [];
+		foreach ( array_diff( $values, [ Subscribers_Wizard::NO_NEWSLETTERS ] ) as $list_id ) {
+			$list_id = (string) $list_id;
+			// Saving the meta strips the backslashes wp_json_encode() adds, so the stored form has none.
+			$list_patterns[] = ctype_digit( $list_id ) ? '"' . $list_id . '"|' . $list_id : preg_quote( \wp_unslash( \wp_json_encode( $list_id ) ), null );
+		}
+
+		$signups    = $wpdb->prepare( "SELECT 1 FROM $wpdb->usermeta AS signups WHERE signups.user_id = $wpdb->users.ID AND signups.meta_key = %s", Reader_Data::get_meta_key_name( 'newsletter_subscribed_lists' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users, WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__usermeta -- Names the tables WP_User_Query already reads.
+		$conditions = [];
+		if ( in_array( Subscribers_Wizard::NO_NEWSLETTERS, $values, true ) ) {
+			$conditions[] = "NOT EXISTS ( $signups AND signups.meta_value NOT IN ( '', '[]', '{}', 'null' ) )";
+		}
+		if ( $list_patterns ) {
+			// A value follows `[`, `,` or `:` and comes before `,`, `]` or `}`; a key comes before `:`.
+			$conditions[] = "EXISTS ( $signups AND " . $wpdb->prepare( 'signups.meta_value REGEXP %s', '(\\[|,|:)(' . implode( '|', $list_patterns ) . ')(\\]|,|\\})' ) . ' )';
+		}
+
+		$query->query_where .= ' AND ( ' . implode( ' OR ', $conditions ) . ' )';
 	}
 
 	/**

@@ -18,6 +18,13 @@ defined( 'ABSPATH' ) || exit;
 class Wizards {
 
 	/**
+	 * Address of the Newspack Design System site.
+	 *
+	 * @var string
+	 */
+	const DESIGN_SYSTEM_URL = 'https://npds.space.fast/';
+
+	/**
 	 * Information about all of the wizards.
 	 * See `init` for structure of the data.
 	 *
@@ -34,6 +41,31 @@ class Wizards {
 		add_filter( 'custom_menu_order', '__return_true' );
 		// Fix menu order for wizards with parent menu items.
 		add_filter( 'menu_order', [ __CLASS__, 'menu_order' ], 11 );
+		// WordPress 7.2 reports an unregistered page as not found, earlier versions as access denied.
+		add_action( 'wp_admin_page_not_found', [ __CLASS__, 'redirect_components_demo' ] );
+		add_action( 'admin_page_access_denied', [ __CLASS__, 'redirect_components_demo' ] );
+	}
+
+	/**
+	 * Send old links to the removed Components Demo page to the Newspack Design System site.
+	 *
+	 * Core rejects an unregistered page before `admin_init` runs, so the hooks it
+	 * fires just before the error are the last chance to redirect.
+	 */
+	public static function redirect_components_demo() {
+		global $plugin_page;
+		if ( 'newspack-components-demo' !== $plugin_page || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		add_filter(
+			'allowed_redirect_hosts',
+			function ( $hosts ) {
+				$hosts[] = wp_parse_url( self::DESIGN_SYSTEM_URL, PHP_URL_HOST );
+				return $hosts;
+			}
+		);
+		wp_safe_redirect( self::DESIGN_SYSTEM_URL );
+		exit;
 	}
 
 	/**
@@ -41,7 +73,6 @@ class Wizards {
 	 */
 	public static function init_wizards() {
 		self::$wizards = [
-			'components-demo'         => new Components_Demo(),
 			// v2 Information Architecture.
 			'newspack-dashboard'      => new Newspack_Dashboard(),
 			'setup'                   => new Setup_Wizard(),

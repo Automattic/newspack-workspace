@@ -29,6 +29,13 @@ final class Site_Logo_Block {
 	private const EMAIL_REGISTRY = '\Newspack\Newsletters\Email_Renderers\Block_Renderer_Registry';
 
 	/**
+	 * The font family of the theme's top-level headings, by site and theme.
+	 *
+	 * @var string[]
+	 */
+	private static array $heading_fonts = [];
+
+	/**
 	 * Initializes the block.
 	 *
 	 * @return void
@@ -70,6 +77,7 @@ final class Site_Logo_Block {
 			'has_dark_mode' => Dark_Mode::is_enabled(),
 			'home_url'      => home_url( '/' ),
 			'site_name'     => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
+			'heading_font'  => self::get_heading_font(),
 			'logos'         => array_map( [ Site_Logos::class, 'get_image_data' ], Site_Logos::get_ids() ),
 		];
 	}
@@ -90,32 +98,105 @@ final class Site_Logo_Block {
 			'keep' !== ( $attributes['inDarkMode'] ?? 'switch' )
 		);
 		if ( '' === $images ) {
-			return '';
+			return self::render_site_title( $attributes );
 		}
 
 		if ( $attributes['isLink'] ?? true ) {
-			$link = '';
-			if ( '_blank' === ( $attributes['linkTarget'] ?? '' ) ) {
-				$link = sprintf(
-					' target="_blank" aria-label="%s"',
-					esc_attr(
-						sprintf(
-							/* translators: %s: Site name. */
-							__( '%s (opens in a new tab)', 'newspack-plugin' ),
-							Site_Logos::get_alt( Site_Logos::resolve( $slot ) )
-						)
-					)
-				);
-			}
-			if ( is_front_page() && ! is_paged() ) {
-				$link .= ' aria-current="page"';
-			}
-			/** This filter is documented in src/blocks/copyright/class-copyright-block.php */
-			$home_url = apply_filters( 'newspack_site_title_url', home_url( '/' ) );
-			$images   = sprintf( '<a href="%s" rel="home"%s>%s</a>', esc_url( $home_url ), $link, $images );
+			$images = self::link_home( $images, $attributes, Site_Logos::get_alt( Site_Logos::resolve( $slot ) ) );
 		}
 
 		return sprintf( '<div %s>%s</div>', get_block_wrapper_attributes(), $images );
+	}
+
+	/**
+	 * The site title in place of a logo that is not set, as core's Site Title block prints it, so the header of a
+	 * block theme is not left empty. Classic themes print the site title themselves.
+	 *
+	 * @param array $attributes The block attributes.
+	 *
+	 * @return string The block HTML. Empty when the theme is classic or the site has no title.
+	 */
+	private static function render_site_title( array $attributes ): string {
+		$name = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		if ( ! wp_is_block_theme() || '' === trim( $name ) ) {
+			return '';
+		}
+
+		// Core's Site Title block brings its styles and the theme's when it is on the page; this block may be the only title there.
+		wp_enqueue_style( 'wp-block-site-title' );
+
+		$title = esc_html( $name );
+		if ( $attributes['isLink'] ?? true ) {
+			$title = self::link_home( $title, $attributes, $name );
+		}
+
+		$font  = self::get_heading_font();
+		$extra = '' === $font ? [] : [ 'style' => safecss_filter_attr( 'font-family:' . $font ) ];
+
+		return sprintf( '<div %s><p class="wp-block-site-title">%s</p></div>', get_block_wrapper_attributes( $extra ), $title );
+	}
+
+	/**
+	 * Link the content of the block to the home page.
+	 *
+	 * @param string $content    The HTML to link.
+	 * @param array  $attributes The block attributes.
+	 * @param string $name       Name of the link, for the label of one that opens in a new tab.
+	 *
+	 * @return string
+	 */
+	private static function link_home( string $content, array $attributes, string $name ): string {
+		$link = '';
+		if ( '_blank' === ( $attributes['linkTarget'] ?? '' ) ) {
+			$link = sprintf(
+				' target="_blank" aria-label="%s"',
+				esc_attr(
+					sprintf(
+						/* translators: %s: Site name. */
+						__( '%s (opens in a new tab)', 'newspack-plugin' ),
+						$name
+					)
+				)
+			);
+		}
+		if ( is_front_page() && ! is_paged() ) {
+			$link .= ' aria-current="page"';
+		}
+		/** This filter is documented in src/blocks/copyright/class-copyright-block.php */
+		$home_url = apply_filters( 'newspack_site_title_url', home_url( '/' ) );
+		if ( ! is_string( $home_url ) || '' === $home_url ) {
+			// A brand's term link can be a WP_Error.
+			$home_url = home_url( '/' );
+		}
+		return sprintf( '<a href="%s" rel="home"%s>%s</a>', esc_url( $home_url ), $link, $content );
+	}
+
+	/**
+	 * The font family of the theme's top-level headings, from its global styles: core's Site Title block is one
+	 * by default.
+	 *
+	 * @return string A CSS value. Empty when the theme sets none.
+	 */
+	public static function get_heading_font(): string {
+		if ( ! wp_is_block_theme() ) {
+			return '';
+		}
+		$key = get_current_blog_id() . ':' . get_stylesheet();
+		if ( ! isset( self::$heading_fonts[ $key ] ) ) {
+			$font = '';
+			foreach ( [ 'h1', 'heading' ] as $element ) {
+				$value = wp_get_global_styles( [ 'elements', $element, 'typography', 'fontFamily' ] );
+				if ( is_string( $value ) && '' !== $value ) {
+					$styles = wp_style_engine_get_styles( [ 'typography' => [ 'fontFamily' => $value ] ] );
+					$font   = (string) ( $styles['declarations']['font-family'] ?? '' );
+				}
+				if ( '' !== $font ) {
+					break;
+				}
+			}
+			self::$heading_fonts[ $key ] = $font;
+		}
+		return self::$heading_fonts[ $key ];
 	}
 
 	/**

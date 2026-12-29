@@ -223,7 +223,7 @@
 				margin-bottom: 17px;
 				padding: 5px 14px 16px;
 				border: 2px solid var(--newspack-ui-color-text, #{np-colors.$neutral-900});
-				border-radius: 4px;
+				border-radius: min(4px, var(--newspack-ui-radius-control, 4px));
 				h2 {
 					font-size: 0.8em;
 					margin-top: 13px;

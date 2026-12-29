@@ -300,6 +300,7 @@ final class Newspack_Newsletters_Layouts {
 				'__SOCIAL_LINKS__',
 				'__BG_COLOR__',
 				'__TEXT_COLOR__',
+				'__SAMPLE_PORTRAIT_URL__',
 			],
 			array_keys( $extra )
 		);
@@ -314,6 +315,7 @@ final class Newspack_Newsletters_Layouts {
 				$social_links_block,
 				'#ffffff' === $bg_color ? '#fafafa' : $bg_color,
 				'#ffffff' === $bg_color ? '#000000' : $text_color,
+				esc_url( plugins_url( 'assets/sample-posts/portrait.jpg', NEWSPACK_NEWSLETTERS_PLUGIN_FILE . 'newspack-newsletters.php' ) ),
 			],
 			array_values( $extra )
 		);

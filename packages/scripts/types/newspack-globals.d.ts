@@ -222,6 +222,8 @@ interface NewspackNewslettersSignupModalConfig {
 	content?: string | null;
 	closeOnSuccess?: boolean;
 	signupMethod?: string;
+	/** Hide the auth modal and appear in its place, for an opener that reloads the page afterwards. */
+	replacesAuthModal?: boolean;
 }
 
 /**

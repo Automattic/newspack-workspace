@@ -1,39 +1,38 @@
 /**
- * Metering settings page: the shared free-view allowance, and the banner that
- * counts it down.
+ * Metering settings page: the shared free-view allowances, and the banners that
+ * count them down, one of each for signed-out and signed-in readers.
  */
 
 /**
  * WordPress dependencies.
  */
-import { __, _n, sprintf } from '@wordpress/i18n';
-import {
-	Notice,
-	__experimentalNumberControl as NumberControl, // eslint-disable-line @wordpress/no-unsafe-wp-apis
-	__experimentalToggleGroupControl as ToggleGroupControl, // eslint-disable-line @wordpress/no-unsafe-wp-apis
-	__experimentalToggleGroupControlOption as ToggleGroupControlOption, // eslint-disable-line @wordpress/no-unsafe-wp-apis
-} from '@wordpress/components';
+import { __ } from '@wordpress/i18n';
 import { EmptyState, Stack } from '@wordpress/ui';
 import { useDispatch } from '@wordpress/data';
-import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
+import { Fragment, useEffect, useMemo, useRef, useState } from '@wordpress/element';
 
 /**
  * Internal dependencies
  */
-import { Button, Divider, SplitSection, useConfirmDialog } from '../../../../../../packages/components/src';
+import { Button, Divider, useConfirmDialog } from '../../../../../../packages/components/src';
 import { countdown as countdownIcon } from '../../../../../../packages/icons';
 import { useWizardData } from '../../../../../../packages/components/src/wizard/store/utils';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../../packages/components/src/wizard/store';
 import { useWizardApiFetch } from '../../../../hooks/use-wizard-api-fetch';
 import { AUDIENCE_CONTENT_GATES_WIZARD_SLUG } from '../consts';
-import { getMeteringDescription, hasOwnMeter, isGateMetered, hasSharedMeteredPath, sharesTheSiteMeter, switchesMeteringOn } from '../utils';
-import CountdownBanner from './countdown-banner';
+import { getMeteringDescription, switchesMeteringOn } from '../utils';
+import AudienceMeter from './audience-meter';
+
+const AUDIENCES: MeterAudience[] = [ 'anonymous', 'registered' ];
 
 const DEFAULT_SITE_METER: SiteMeterConfig = {
 	anonymous_count: 1,
 	registered_count: 1,
-	period: 'month',
+	anonymous_period: 'month',
+	registered_period: 'month',
 };
+
+const DEFAULT_COUNTDOWN: Record< MeterAudience, MeteringCountdownConfig > = { anonymous: {}, registered: {} };
 
 const MeteringSettings = () => {
 	const wizardData = useWizardData( AUDIENCE_CONTENT_GATES_WIZARD_SLUG ) as ContentGatesWizardData;
@@ -43,7 +42,7 @@ const MeteringSettings = () => {
 	const savedSiteMeter = wizardData?.config?.site_meter;
 	const savedCountdown = wizardData?.config?.countdown_banner;
 	const [ siteMeter, setSiteMeter ] = useState< SiteMeterConfig >( savedSiteMeter || DEFAULT_SITE_METER );
-	const [ countdown, setCountdown ] = useState< MeteringCountdownConfig >( savedCountdown || ( {} as MeteringCountdownConfig ) );
+	const [ countdown, setCountdown ] = useState( savedCountdown || DEFAULT_COUNTDOWN );
 
 	const siteMeterDirty = useMemo(
 		() => Boolean( savedSiteMeter ) && JSON.stringify( siteMeter ) !== JSON.stringify( savedSiteMeter ),
@@ -65,13 +64,8 @@ const MeteringSettings = () => {
 	} );
 
 	const gates = wizardData?.gates || [];
-	const gatesWithOwnMeter = gates.filter( hasOwnMeter );
 	// Draft gates count too: a draft needs the allowance it will use once published.
 	const hasMetering = gates.some( switchesMeteringOn );
-	// Layout wording is written once at creation and never rewritten from here. Judged
-	// per path: a gate with one path pinned and one sharing still quotes the shared number.
-	const gatesQuotingTheAllowance = gates.filter( gate => hasSharedMeteredPath( gate, savedSiteMeter ) );
-	const gatesSharingTheAllowance = gates.filter( sharesTheSiteMeter );
 
 	const handleSave = async () => {
 		isSaving.current = true;
@@ -115,6 +109,10 @@ const MeteringSettings = () => {
 			return;
 		}
 
+		// The server can normalize an edit back to the stored value, which leaves the saved
+		// settings unchanged and so never reaches the effects below.
+		setSiteMeter( nextConfig.site_meter || siteMeter );
+		setCountdown( nextConfig.countdown_banner || countdown );
 		updateWizardSettings( {
 			slug: AUDIENCE_CONTENT_GATES_WIZARD_SLUG,
 			path: [ 'config' ],
@@ -188,29 +186,6 @@ const MeteringSettings = () => {
 		}
 	}, [ errorMessage ] );
 
-	const setCount = ( key: 'anonymous_count' | 'registered_count' ) => ( value: string | number | undefined ) =>
-		setSiteMeter( { ...siteMeter, [ key ]: Math.max( 0, Math.round( Number( value ) || 0 ) ) } );
-
-	const noneSignedOut = siteMeter.anonymous_count === 0;
-	const noneSignedIn = siteMeter.registered_count === 0;
-	let noFreeViewsWarning = null;
-	if ( noneSignedOut && noneSignedIn ) {
-		noFreeViewsWarning = __(
-			'No reader gets a free view, so every gate sharing this allowance gates everyone on their first view, the same as turning metering off.',
-			'newspack-plugin'
-		);
-	} else if ( noneSignedOut ) {
-		noFreeViewsWarning = __(
-			'Signed-out readers get 0 free views, so every gate sharing this allowance gates them on their first view, the same as turning metering off.',
-			'newspack-plugin'
-		);
-	} else if ( noneSignedIn ) {
-		noFreeViewsWarning = __(
-			'Signed-in readers get 0 free views, so every gate sharing this allowance gates them on their first view, the same as turning metering off.',
-			'newspack-plugin'
-		);
-	}
-
 	if ( ! hasMetering ) {
 		return (
 			<Stack direction="column" align="center">
@@ -236,86 +211,20 @@ const MeteringSettings = () => {
 	return (
 		<div className="newspack-content-gate__edit">
 			{ confirmDialog }
-			<SplitSection.Root>
-				<SplitSection.Header
-					title={ __( 'Free Views', 'newspack-plugin' ) }
-					description={ __( 'One allowance for the whole site, so moving between gated sections does not reset it.', 'newspack-plugin' ) }
-				>
-					{ gatesWithOwnMeter.length > 0 && (
-						<Notice status="warning" isDismissible={ false }>
-							{ sprintf(
-								// translators: %1$d is a number of gates, %2$s is a comma-separated list of gate names.
-								_n(
-									'%1$d gate ignores these settings for at least one audience: %2$s',
-									'%1$d gates ignore these settings for at least one audience: %2$s',
-									gatesWithOwnMeter.length,
-									'newspack-plugin'
-								),
-								gatesWithOwnMeter.length,
-								gatesWithOwnMeter.map( gate => gate.title ).join( ', ' )
-							) }
-						</Notice>
-					) }
-					{ gatesSharingTheAllowance.length > 0 && noFreeViewsWarning && (
-						<Notice status="warning" isDismissible={ false }>
-							{ noFreeViewsWarning }
-						</Notice>
-					) }
-					{ siteMeterDirty && gatesQuotingTheAllowance.length > 0 && (
-						<Notice status="info" isDismissible={ false }>
-							{ sprintf(
-								// translators: %s is a comma-separated list of gate names.
-								_n(
-									'Gates keep the wording they were created with. Check the layout for %s if it promises readers a number of free articles.',
-									'Gates keep the wording they were created with. Check the layouts for %s if they promise readers a number of free articles.',
-									gatesQuotingTheAllowance.length,
-									'newspack-plugin'
-								),
-								gatesQuotingTheAllowance.map( gate => gate.title ).join( ', ' )
-							) }
-						</Notice>
-					) }
-				</SplitSection.Header>
-				<SplitSection.Content>
-					<NumberControl
-						label={ __( 'Signed-out readers', 'newspack-plugin' ) }
-						help={ __( 'Free views before a gate applies.', 'newspack-plugin' ) }
-						min={ 0 }
-						value={ siteMeter.anonymous_count }
-						onChange={ setCount( 'anonymous_count' ) }
-						__next40pxDefaultSize
+			{ AUDIENCES.map( ( audience, index ) => (
+				<Fragment key={ audience }>
+					{ index > 0 && <Divider alignment="full-width" variant="tertiary" /> }
+					<AudienceMeter
+						audience={ audience }
+						gates={ gates }
+						siteMeter={ siteMeter }
+						savedSiteMeter={ savedSiteMeter }
+						onSiteMeterChange={ value => setSiteMeter( { ...siteMeter, ...value } ) }
+						countdown={ countdown[ audience ] }
+						onCountdownChange={ value => setCountdown( { ...countdown, [ audience ]: { ...countdown[ audience ], ...value } } ) }
 					/>
-					<NumberControl
-						label={ __( 'Signed-in readers', 'newspack-plugin' ) }
-						help={ __( 'Free views before a paywall appears.', 'newspack-plugin' ) }
-						min={ 0 }
-						value={ siteMeter.registered_count }
-						onChange={ setCount( 'registered_count' ) }
-						__next40pxDefaultSize
-					/>
-					<ToggleGroupControl
-						label={ __( 'Reset period', 'newspack-plugin' ) }
-						help={ __( 'How often free views reset.', 'newspack-plugin' ) }
-						value={ siteMeter.period }
-						onChange={ value => setSiteMeter( { ...siteMeter, period: value as SiteMeterConfig[ 'period' ] } ) }
-						isBlock
-						__next40pxDefaultSize
-					>
-						<ToggleGroupControlOption label={ __( 'Monthly', 'newspack-plugin' ) } value="month" />
-						<ToggleGroupControlOption label={ __( 'Weekly', 'newspack-plugin' ) } value="week" />
-					</ToggleGroupControl>
-				</SplitSection.Content>
-			</SplitSection.Root>
-			<Divider alignment="full-width" variant="tertiary" />
-			<CountdownBanner
-				countdown={ countdown }
-				onChange={ setCountdown }
-				hasActiveMetering={ gates.some( gate => gate.status === 'publish' && isGateMetered( gate, siteMeter ) ) }
-				meterCount={ siteMeter.registered_count || siteMeter.anonymous_count }
-				meterPeriod={ siteMeter.period }
-				meterAudience={ siteMeter.registered_count ? 'registered' : 'anonymous' }
-				otherAudienceMeters={ Boolean( siteMeter.registered_count && siteMeter.anonymous_count ) }
-			/>
+				</Fragment>
+			) ) }
 		</div>
 	);
 };

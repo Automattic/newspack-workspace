@@ -125,11 +125,12 @@ Event names + payload shapes and the registry API are committed to backwards com
 
 ### Sample preview images
 
-The `assets/sample-posts/` directory ships four placeholder photos used in layout previews (admin layouts list, editor layout picker):
+The `assets/sample-posts/` directory ships placeholder photos used in layouts and their previews (admin layouts list, editor layout picker):
 
 - `1.jpg` — [Bustling downtown San Francisco street scene](https://www.pexels.com/photo/bustling-downtown-san-francisco-street-scene-32490265/) by [Abhishek Navlakha](https://www.pexels.com/@abhinav/)
 - `2.jpg` — [Autonomous vehicle in San Francisco street scene](https://www.pexels.com/photo/autonomous-vehicle-in-san-francisco-street-scene-32461216/) by [Abhishek Navlakha](https://www.pexels.com/@abhinav/)
 - `3.jpg` — [Colorful gelato display in Las Vegas shop](https://www.pexels.com/photo/colorful-gelato-display-in-las-vegas-shop-33431371/) by [Abhishek Navlakha](https://www.pexels.com/@abhinav/)
 - `4.jpg` — [Vibrant organic salad at an outdoor lunch setting](https://www.pexels.com/photo/vibrant-organic-salad-at-an-outdoor-lunch-setting-32904717/) by [Abhishek Navlakha](https://www.pexels.com/@abhinav/)
+- `portrait.jpg` — [Man takes photo with camera](https://www.pexels.com/photo/man-takes-photo-with-camera-1996760/) by [Doğukan Benli](https://www.pexels.com/@dogukan/)
 
-All four are used under the [Pexels License](https://www.pexels.com/license/).
+All are used under the [Pexels License](https://www.pexels.com/license/).

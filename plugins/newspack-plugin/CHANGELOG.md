@@ -1,3 +1,17 @@
+## newspack [6.63.2](https://github.com/Automattic/newspack-workspace/compare/newspack@6.63.1...newspack@6.63.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **cap:** migrate linked guest authors; keep dry runs read-only ([#1691](https://github.com/Automattic/newspack-workspace/issues/1691)) ([51d14eb](https://github.com/Automattic/newspack-workspace/commit/51d14ebc890f1b7ef95ad5e15982badc80c49c77))
+
+## newspack [6.63.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.63.0...newspack@6.63.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **recaptcha:** check reCAPTCHA on the block checkout API ([#1482](https://github.com/Automattic/newspack-workspace/issues/1482)) ([0500776](https://github.com/Automattic/newspack-workspace/commit/050077687392b5678ad783d6e59267cfd817d3a8))
+
 # newspack [6.63.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.62.2...newspack@6.63.0) (2026-12-21)
 
 

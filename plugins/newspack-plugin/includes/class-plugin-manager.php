@@ -151,7 +151,7 @@ class Plugin_Manager {
 			],
 			'newspack-newsletters'        => [
 				'Name'        => \esc_html__( 'Newspack Newsletters', 'newspack-plugin' ),
-				'Description' => \esc_html__( 'Newsletter authoring using the Gutenberg editor.', 'newspack-plugin' ),
+				'Description' => \esc_html__( 'Write and send email newsletters from WordPress, with ActiveCampaign, Constant Contact, or Mailchimp.', 'newspack-plugin' ),
 				'Author'      => \esc_html__( 'Automattic', 'newspack-plugin' ),
 				'PluginURI'   => \esc_url( 'https://newspack.com' ),
 				'AuthorURI'   => \esc_url( 'https://automattic.com' ),

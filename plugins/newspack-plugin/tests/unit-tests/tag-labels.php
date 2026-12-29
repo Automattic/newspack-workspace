@@ -5,12 +5,33 @@
  * @package Newspack
  */
 
+use Newspack\Private_Tags;
 use Newspack\Tag_Labels;
+
+require_once __DIR__ . '/tags/traits/trait-private-tags-test-helper.php';
 
 /**
  * Class Test_Tag_Labels
  */
 class Test_Tag_Labels extends WP_UnitTestCase {
+	use Private_Tags_Test_Helper;
+
+	/**
+	 * Start each test from default Private Tags settings.
+	 */
+	public function set_up() {
+		parent::set_up();
+		$this->reset_private_tags_state();
+	}
+
+	/**
+	 * Private Tags caches its settings in a static, which outlives each test.
+	 */
+	public function tear_down() {
+		$this->reset_private_tags_state();
+		parent::tear_down();
+	}
+
 	/**
 	 * A single label in the shape the renderer consumes: a `flag` to print and a
 	 * `link` to wrap it in.
@@ -261,6 +282,221 @@ class Test_Tag_Labels extends WP_UnitTestCase {
 		self::assertSame(
 			'<span class="newspack-tag-labels tag-labels"><span class="newspack-tag-label tag-label flag">Empty link</span><a class="newspack-tag-label tag-label flag" href="https://example.com/tag/breaking/" rel="tag">Breaking</a></span><!-- .newspack-tag-labels -->',
 			Tag_Labels::generate_html( $labels )
+		);
+	}
+
+	/**
+	 * Create a tag with "Display as label" turned on.
+	 *
+	 * @param string      $name       Tag name.
+	 * @param bool        $is_private Whether to mark the tag private.
+	 * @param string|null $label_text Label text to store, or null to store none.
+	 *
+	 * @return WP_Term The tag.
+	 */
+	private function make_label_tag( $name, $is_private, $label_text = null ) {
+		$term_id = self::factory()->term->create(
+			[
+				'taxonomy' => 'post_tag',
+				'name'     => $name,
+			]
+		);
+		update_term_meta( $term_id, Tag_Labels::TAG_LABEL_META_KEY, true );
+		if ( null !== $label_text ) {
+			update_term_meta( $term_id, Tag_Labels::TAG_LABEL_FLAG_META_KEY, $label_text );
+		}
+		if ( $is_private ) {
+			update_term_meta( $term_id, Private_Tags::META_KEY, 1 );
+		}
+		return get_term( $term_id, 'post_tag' );
+	}
+
+	/**
+	 * Render the tag edit form fields for a tag.
+	 *
+	 * @param WP_Term $term Tag.
+	 *
+	 * @return string The fields' HTML.
+	 */
+	private function render_edit_fields( $term ) {
+		ob_start();
+		Tag_Labels::edit_term( $term );
+		return ob_get_clean();
+	}
+
+	/**
+	 * A public tag's label links to its archive.
+	 */
+	public function test_public_tag_label_links_to_archive() {
+		$term = $this->make_label_tag( 'Public news', false );
+
+		self::assertSame(
+			[
+				'flag' => 'Public news',
+				'link' => get_term_link( $term->term_id ),
+			],
+			Tag_Labels::get_tag_label_for_term( $term )
+		);
+	}
+
+	/**
+	 * A private tag's archive returns 404, so its label must not link there.
+	 */
+	public function test_private_tag_label_with_text_has_no_link() {
+		$term = $this->make_label_tag( 'breakingNews', true, 'BREAKING NEWS' );
+
+		self::assertSame(
+			[
+				'flag' => 'BREAKING NEWS',
+				'link' => '',
+			],
+			Tag_Labels::get_tag_label_for_term( $term )
+		);
+	}
+
+	/**
+	 * Label text an editor typed counts even when it repeats the tag's name.
+	 */
+	public function test_private_tag_label_text_matching_name_still_shows() {
+		$term = $this->make_label_tag( 'Breaking', true, 'Breaking' );
+
+		self::assertSame(
+			[
+				'flag' => 'Breaking',
+				'link' => '',
+			],
+			Tag_Labels::get_tag_label_for_term( $term )
+		);
+	}
+
+	/**
+	 * Without label text the label would fall back to the private tag's own
+	 * name, which private tags keep off the frontend.
+	 */
+	public function test_private_tag_without_label_text_shows_no_label() {
+		$term = $this->make_label_tag( 'internal-desk-tag', true );
+
+		self::assertNull( Tag_Labels::get_tag_label_for_term( $term ) );
+	}
+
+	/**
+	 * With Private Tags turned off, the tag's archive works again, so its label
+	 * behaves like any public tag's.
+	 */
+	public function test_private_tag_label_links_when_private_tags_disabled() {
+		add_filter( 'newspack_private_tags_enabled', '__return_false' );
+		$term = $this->make_label_tag( 'internal-desk-tag', true );
+
+		self::assertSame(
+			[
+				'flag' => 'internal-desk-tag',
+				'link' => get_term_link( $term->term_id ),
+			],
+			Tag_Labels::get_tag_label_for_term( $term )
+		);
+	}
+
+	/**
+	 * A site can keep private tag archives working. There the label has a
+	 * working archive to link to, so it behaves like any public tag's.
+	 */
+	public function test_private_tag_label_links_when_archives_are_kept() {
+		$this->set_private_tags_settings( [ 'all' => false ] );
+		$term = $this->make_label_tag( 'internal-desk-tag', true );
+
+		self::assertSame(
+			[
+				'flag' => 'internal-desk-tag',
+				'link' => get_term_link( $term->term_id ),
+			],
+			Tag_Labels::get_tag_label_for_term( $term )
+		);
+	}
+
+	/**
+	 * The archive setting alone decides: with only it on, the archive is still
+	 * hidden, so the label keeps the private-tag rule.
+	 */
+	public function test_private_tag_label_has_no_link_with_only_archives_setting_on() {
+		$this->set_private_tags_settings(
+			[
+				'all'      => false,
+				'archives' => true,
+			]
+		);
+		$term = $this->make_label_tag( 'breakingNews', true, 'BREAKING NEWS' );
+
+		self::assertSame(
+			[
+				'flag' => 'BREAKING NEWS',
+				'link' => '',
+			],
+			Tag_Labels::get_tag_label_for_term( $term )
+		);
+	}
+
+	/**
+	 * End to end on a post: the private tag's label renders without a link,
+	 * and a private tag without label text renders nothing.
+	 */
+	public function test_post_labels_render_private_tag_without_link() {
+		$labeled   = $this->make_label_tag( 'breakingNews', true, 'BREAKING NEWS' );
+		$unlabeled = $this->make_label_tag( 'internal-desk-tag', true );
+		$post_id   = self::factory()->post->create();
+		wp_set_post_terms( $post_id, [ $labeled->term_id, $unlabeled->term_id ], 'post_tag' );
+
+		self::assertSame(
+			'<span class="newspack-tag-labels tag-labels"><span class="newspack-tag-label tag-label flag">BREAKING NEWS</span></span><!-- .newspack-tag-labels -->',
+			Tag_Labels::generate_html( Tag_Labels::get_labels_for_post( $post_id ) )
+		);
+	}
+
+	/**
+	 * The edit form shows stored label text even when it matches the tag's name.
+	 * Showing it blank meant the next save deleted it, which now hides a private
+	 * tag's label.
+	 */
+	public function test_edit_form_shows_label_text_matching_name() {
+		$term = $this->make_label_tag( 'Breaking', true, 'Breaking' );
+
+		self::assertStringContainsString( 'value="Breaking"', $this->render_edit_fields( $term ) );
+	}
+
+	/**
+	 * The private-tag note on "Display as label" shows for a private tag and is
+	 * present but hidden for a public one, so the form can reveal it when the
+	 * "Private tag" box is ticked.
+	 */
+	public function test_edit_form_private_note_follows_private_status() {
+		$private_html = $this->render_edit_fields( $this->make_label_tag( 'Private one', true, 'Label' ) );
+		$public_html  = $this->render_edit_fields( $this->make_label_tag( 'Public one', false ) );
+
+		self::assertMatchesRegularExpression( '/<span class="newspack-label-private-note">/', $private_html );
+		self::assertMatchesRegularExpression( '/<span class="newspack-label-private-note" hidden>/', $public_html );
+	}
+
+	/**
+	 * With Private Tags turned off there is no "Private tag" box, so no note.
+	 */
+	public function test_edit_form_omits_private_note_when_private_tags_disabled() {
+		add_filter( 'newspack_private_tags_enabled', '__return_false' );
+
+		self::assertStringNotContainsString(
+			'newspack-label-private-note',
+			$this->render_edit_fields( $this->make_label_tag( 'Private one', true, 'Label' ) )
+		);
+	}
+
+	/**
+	 * Where private tag archives stay public, labels don't change for private
+	 * tags, so the note has nothing to explain.
+	 */
+	public function test_edit_form_omits_private_note_when_archives_are_kept() {
+		$this->set_private_tags_settings( [ 'all' => false ] );
+
+		self::assertStringNotContainsString(
+			'newspack-label-private-note',
+			$this->render_edit_fields( $this->make_label_tag( 'Private one', true, 'Label' ) )
 		);
 	}
 }

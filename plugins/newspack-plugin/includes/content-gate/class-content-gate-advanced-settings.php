@@ -186,7 +186,7 @@ class Content_Gate_Advanced_Settings {
 	 * Whether this feed response varies by reader, i.e. carries a gate bypass
 	 * grant that changes which items are in it.
 	 *
-	 * Covers every reader-varying access grant in this subsystem: both newsletter
+	 * Covers every reader-varying access grant in this subsystem: the newsletter
 	 * bypass cookies and the IP/institution grant. Cookie *presence* is enough —
 	 * an invalid cookie is not a leak, but it costs nothing to treat it as one,
 	 * and verifying would cost an HMAC.
@@ -200,13 +200,8 @@ class Content_Gate_Advanced_Settings {
 		if ( self::FEED_MODE_OFF === self::get_feed_restriction_mode( self::get_feed_filter_context() ) ) {
 			return false;
 		}
-		$bypass_cookies = [
-			Newsletters_Access::COOKIE_NAME,
-			Newsletters_Access::SINGLE_POST_COOKIE_NAME,
-			Content_Gate\IP_Access_Rule::COOKIE_NAME,
-		];
 		// phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		return ! empty( array_intersect( $bypass_cookies, array_keys( $_COOKIE ) ) );
+		return Newsletters_Access::has_bypass_cookie() || isset( $_COOKIE[ Content_Gate\IP_Access_Rule::COOKIE_NAME ] );
 	}
 
 	/**
@@ -387,6 +382,40 @@ class Content_Gate_Advanced_Settings {
 	public static function get_site_feed_restriction_mode(): string {
 		$settings = self::get_settings();
 		return empty( $settings['restrict_feeds'] ) ? self::FEED_MODE_OFF : $settings['feed_restriction_mode'];
+	}
+
+	/**
+	 * Why the site-wide feed restriction setting has no effect, if an integration
+	 * decides what feeds show.
+	 *
+	 * @return string The integration's reason, or an empty string when the setting applies.
+	 */
+	public static function get_feed_restriction_lock_reason(): string {
+		// Memberships governs feeds while it is active, and the screen says so. The
+		// setting stays editable there, because it takes effect after cutover.
+		if ( Memberships::is_active() ) {
+			return '';
+		}
+
+		/**
+		 * Filters whether an integration owns the site-wide feed restriction setting.
+		 *
+		 * An integration that lifts or replaces feed restriction for the whole
+		 * site should say so here, or the Access Control advanced settings offer
+		 * a choice that does nothing. The control is then shown disabled with the
+		 * reason below it.
+		 *
+		 * Declaring it changes only that screen. To change what feeds serve, use
+		 * `newspack_content_gate_feed_restriction_mode`. An override that covers
+		 * the feeds of the RSS module too should also declare itself on
+		 * `newspack_rss_feed_restriction_locked`, which the editor of a single
+		 * feed reads instead of this filter.
+		 *
+		 * @param false|string $locked False when the publisher may choose, or a
+		 *                             sentence naming what controls feeds and why.
+		 */
+		$locked = apply_filters( 'newspack_content_gate_feed_restriction_locked', false );
+		return is_string( $locked ) ? $locked : '';
 	}
 
 	/**

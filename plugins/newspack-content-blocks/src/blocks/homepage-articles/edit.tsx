@@ -8,6 +8,8 @@ import { postsBlockSelector, postsBlockDispatch, isBlogPrivate, shouldReflow, ge
 import { getBylineHTML, formatSponsorLogos, formatSponsorByline, getPostStatusLabel } from '../../shared/js/utils';
 import { preventPreviewNavigation } from '../../shared/js/inert-preview';
 import { PostTypesPanel, PostStatusesPanel } from '../../components/editor-panels';
+import { isContentLoopV2Available } from '../content-loop/is-available';
+import ConvertToV2Panel from './convert-to-v2';
 
 /**
  * External dependencies
@@ -762,6 +764,11 @@ class Edit extends Component< HomepageArticlesProps > {
 					{ showImage && <Toolbar controls={ blockControlsImages } /> }
 					{ showImage && <Toolbar controls={ blockControlsImageShape } /> }
 				</BlockControls>
+				{ isContentLoopV2Available() && (
+					<InspectorControls>
+						<ConvertToV2Panel clientId={ this.props.clientId } attributes={ attributes } />
+					</InspectorControls>
+				) }
 				<InspectorControls>{ this.renderInspectorControls() }</InspectorControls>
 				<InspectorControls group="styles">{ this.renderStylesInspectorControls() }</InspectorControls>
 				<div

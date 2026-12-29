@@ -118,6 +118,8 @@ interface Window {
 	newspack_reader_activation_labels: NewspackReaderActivationLabels;
 	/** GA4 gtag, when Site Kit / analytics is active. */
 	gtag?: ( ...args: unknown[] ) => void;
+	/** Per-prompt GA4 data printed by newspack-popups, keyed by prompt ID; absent when no prompt rendered. */
+	newspackPopupsData?: Record< string, Record< string, string | number > >;
 	grecaptcha?: NewspackGoogleRecaptchaApi;
 	newspack_grecaptcha?: NewspackGrecaptchaClient;
 	gform?: NewspackGravityFormsApi;

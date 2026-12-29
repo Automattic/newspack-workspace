@@ -277,23 +277,7 @@ class WC_Gateway_Stripe {
 	}
 }
 
-class WC_Stripe {
-	protected static $instance = null;
-	public $connect = null;
-	public static function get_instance() {
-		if ( is_null( self::$instance ) ) {
-			self::$instance = new self();
-			self::$instance->connect = self::$instance;
-		}
-		return self::$instance;
-	}
-	public function is_connected( $mode = 'live' ) {
-		return false;
-	}
-	public function is_connected_via_oauth( $mode = 'live' ) {
-		return false;
-	}
-}
+require_once __DIR__ . '/wc-stripe-mock.php';
 
 class WC_Stripe_Feature_Flags {
 	public static function is_upe_checkout_enabled() {
@@ -1550,11 +1534,20 @@ class WC_Order_Refund {
 	public function get_date_paid() {
 		return $this->get_date_created();
 	}
+	public function get_meta( $field_name ) {
+		return $this->data['meta'][ $field_name ] ?? '';
+	}
+	public function update_meta_data( $field_name, $value ) {
+		$this->data['meta'][ $field_name ] = $value;
+	}
 	public function get_amount() {
 		return (string) ( $this->data['amount'] ?? 0 );
 	}
-	public function get_meta( $field_name ) {
-		return '';
+	public function get_currency() {
+		return $this->data['currency'] ?? 'USD';
+	}
+	public function get_refunded_payment() {
+		return ! empty( $this->data['refunded_payment'] );
 	}
 }
 
@@ -1684,7 +1677,7 @@ class WC_Subscription {
 		if ( ! is_array( $statuses ) ) {
 			$statuses = [ $statuses ];
 		}
-		return in_array( $this->data['status'], $statuses, true );
+		return apply_filters( 'woocommerce_order_has_status', in_array( $this->data['status'], $statuses, true ), $this, $statuses );
 	}
 	public function get_date_created() {
 		return new WC_DateTime( $this->data['date_created'] ?? 'now' );
@@ -1799,6 +1792,7 @@ class WC_Subscription {
 	 * @throws Exception When the staged `can_update_to` forbids the transition.
 	 */
 	public function update_status( $status, $note = '' ) {
+		do_action( 'woocommerce_subscription_pre_update_status', $this->data['status'], $status, $this );
 		if ( ! $this->can_be_updated_to( $status ) ) {
 			throw new Exception( sprintf( 'Unable to change subscription status to "%s".', esc_html( $status ) ) );
 		}
@@ -1820,6 +1814,16 @@ class WC_Subscription {
 	}
 	public function get_billing_email() {
 		return $this->data['billing_email'] ?? '';
+	}
+	public function set_billing_email( $email ) {
+		$this->data['billing_email'] = (string) $email;
+	}
+	/**
+	 * Like the real WC_Subscription, so wc_get_orders() can tell a subscription
+	 * apart from an order when a test stages one in the order store.
+	 */
+	public function get_type() {
+		return 'shop_subscription';
 	}
 	public function get_currency() {
 		return $this->data['currency'] ?? '';
@@ -2960,6 +2964,9 @@ if ( ! function_exists( 'wcs_add_time' ) ) {
 		return strtotime( sprintf( '+%d %s', $number_of_periods, $period ), $from_timestamp );
 	}
 }
+function wc_get_price_decimals() {
+	return 2;
+}
 function wcs_get_canonical_product_id( $item ) {
 	if ( is_object( $item ) && method_exists( $item, 'get_product_id' ) ) {
 		// Real WCS: the variation ID is the canonical ID when present.
@@ -3088,6 +3095,14 @@ function wc_get_orders( $args ) {
 			$orders,
 			function( $order ) use ( $types ) {
 				return in_array( method_exists( $order, 'get_type' ) ? $order->get_type() : 'shop_order', $types, true );
+			}
+		);
+	}
+	if ( isset( $args['parent'] ) ) {
+		$orders = array_filter(
+			$orders,
+			function( $order ) use ( $args ) {
+				return method_exists( $order, 'get_parent_id' ) && (int) $order->get_parent_id() === (int) $args['parent'];
 			}
 		);
 	}
@@ -3345,7 +3360,7 @@ if ( ! class_exists( 'WC_Order_Factory' ) ) {
 }
 function wc_get_order( $order_id ) {
 	global $orders_database, $subscriptions_database;
-	// Real WC takes an order object as well as an ID.
+	// Real WC: an order object passes through as itself.
 	if ( is_object( $order_id ) ) {
 		return $order_id;
 	}

@@ -1,0 +1,216 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "newspack-blocks/content-loop",
+	"title": "Content Loop",
+	"category": "widgets",
+	"textdomain": "newspack-block-theme",
+	"allowedBlocks": [
+		"newspack-blocks/content-loop-item",
+		"newspack-blocks/content-loop-load-more",
+		"core/heading"
+	],
+	"attributes": {
+		"postType": {
+			"type": "array",
+			"default": [
+				"post"
+			],
+			"items": {
+				"type": "string"
+			}
+		},
+		"postsToShow": {
+			"type": "integer",
+			"default": 3
+		},
+		"authors": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "integer"
+			}
+		},
+		"categories": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "integer"
+			}
+		},
+		"categoryJoinType": {
+			"type": "string",
+			"default": "or",
+			"enum": [
+				"or",
+				"all"
+			]
+		},
+		"includeSubcategories": {
+			"type": "boolean",
+			"default": true
+		},
+		"tags": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "integer"
+			}
+		},
+		"customTaxonomies": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "object",
+				"properties": {
+					"slug": {
+						"type": "string"
+					},
+					"terms": {
+						"type": "array",
+						"items": {
+							"type": "integer"
+						}
+					}
+				}
+			}
+		},
+		"tagExclusions": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "integer"
+			}
+		},
+		"categoryExclusions": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "integer"
+			}
+		},
+		"customTaxonomyExclusions": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "object",
+				"properties": {
+					"slug": {
+						"type": "string"
+					},
+					"terms": {
+						"type": "array",
+						"items": {
+							"type": "integer"
+						}
+					}
+				}
+			}
+		},
+		"specificPosts": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "integer"
+			}
+		},
+		"specificMode": {
+			"type": "boolean",
+			"default": false
+		},
+		"contextualMode": {
+			"type": "boolean",
+			"default": false
+		},
+		"hideOnPaged": {
+			"type": "boolean",
+			"default": false
+		},
+		"stickyFirst": {
+			"type": "boolean",
+			"default": false
+		},
+		"includedPostStatuses": {
+			"type": "array",
+			"default": [
+				"publish"
+			],
+			"items": {
+				"type": "string"
+			}
+		},
+		"deduplicate": {
+			"type": "boolean",
+			"default": true
+		},
+		"moreButton": {
+			"type": "boolean",
+			"default": false
+		},
+		"infiniteScroll": {
+			"type": "boolean",
+			"default": false
+		},
+		"loopId": {
+			"type": "string",
+			"default": ""
+		}
+	},
+	"styles": [
+		{
+			"name": "default",
+			"label": "Default",
+			"isDefault": true
+		},
+		{
+			"name": "featured",
+			"label": "Featured first"
+		},
+		{
+			"name": "featured-image-end",
+			"label": "Featured first, image after"
+		},
+		{
+			"name": "lead-and-headlines",
+			"label": "Lead and headlines"
+		},
+		{
+			"name": "mosaic",
+			"label": "Mosaic"
+		},
+		{
+			"name": "alternating",
+			"label": "Alternating"
+		},
+		{
+			"name": "numbered",
+			"label": "Numbered"
+		},
+		{
+			"name": "ruled",
+			"label": "Ruled columns"
+		},
+		{
+			"name": "compact",
+			"label": "Compact list"
+		}
+	],
+	"supports": {
+		"align": [
+			"wide",
+			"full"
+		],
+		"color": {
+			"gradients": true,
+			"link": true
+		},
+		"spacing": {
+			"margin": true,
+			"padding": true,
+			"blockGap": true
+		},
+		"html": false,
+		"inserter": false,
+		"reusable": false
+	}
+}

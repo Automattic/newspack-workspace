@@ -485,7 +485,7 @@ class Newsletters_List_REST {
 		$sublist_id = get_post_meta( $post_id, 'send_sublist_id', true );
 		return [
 			'list'    => self::resolve_send_list_name( (string) $list_id ),
-			'sublist' => $sublist_id ? self::resolve_send_list_name( (string) $sublist_id ) : null,
+			'sublist' => $sublist_id ? self::resolve_send_list_name( (string) $sublist_id, (string) $list_id ) : null,
 		];
 	}
 
@@ -493,15 +493,32 @@ class Newsletters_List_REST {
 	 * A send list's name from the lists already stored on this site.
 	 *
 	 * Never asks the service provider: it reads the stored subscription lists
-	 * (`Subscription_Lists`), keyed by the ID a newsletter records.
+	 * (`Subscription_Lists`), keyed by the ID a newsletter records. A Mailchimp
+	 * group or tag is recorded by its bare ID, so it's matched together with its
+	 * audience. Other sublists aren't stored, and their ID can equal that of an
+	 * unrelated list, so they stay unnamed.
 	 *
-	 * @param string $id Send list or sublist ID.
+	 * @param string      $id          Send list or sublist ID.
+	 * @param string|null $audience_id Audience of the sublist, when resolving a sublist.
 	 * @return string|null The name, or null when the site doesn't store one.
 	 */
-	private static function resolve_send_list_name( string $id ): ?string {
+	private static function resolve_send_list_name( string $id, ?string $audience_id = null ): ?string {
 		foreach ( Subscription_Lists::get_all() as $list ) {
 			$name = (string) $list->get_remote_name();
-			if ( '' !== $name && in_array( $id, [ (string) $list->get_public_id(), (string) $list->get_remote_id() ], true ) ) {
+			if ( '' === $name ) {
+				continue;
+			}
+			if ( null === $audience_id ) {
+				if ( in_array( $id, [ (string) $list->get_public_id(), (string) $list->get_remote_id() ], true ) ) {
+					return $name;
+				}
+				continue;
+			}
+			if (
+				$list->is_configured_for_provider( 'mailchimp' )
+				&& (string) $list->mailchimp_get_sublist_id() === $id
+				&& (string) $list->mailchimp_get_audience_id() === $audience_id
+			) {
 				return $name;
 			}
 		}

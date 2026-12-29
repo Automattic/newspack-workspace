@@ -67,6 +67,7 @@ final class Order_Abilities {
 				'preflight'        => [ __CLASS__, 'refund_preflight' ],
 				'changes'          => fn( $input, $output ) => $output,
 				'execute_callback' => [ __CLASS__, 'execute_refund' ],
+				'recover'          => [ __CLASS__, 'recover_refund' ],
 			]
 		);
 	}
@@ -165,6 +166,28 @@ final class Order_Abilities {
 			'amount'         => (float) $plan['amount'],
 			'currency'       => $plan['currency'],
 			'gateway_refund' => $refund_payment,
+		];
+	}
+
+	/**
+	 * What a refund did before the site crashed.
+	 *
+	 * @param array $input    Input.
+	 * @param int   $log_id   The call's audit row.
+	 * @param array $progress What the call noted.
+	 * @return array|WP_Error|null
+	 */
+	public static function recover_refund( array $input, int $log_id, array $progress ) {
+		$refund = Money_Call::find_refund( $log_id, $progress );
+		if ( ! $refund || is_wp_error( $refund ) ) {
+			return $refund;
+		}
+		return [
+			'refund_id'      => (int) $refund->get_id(),
+			'order_id'       => (int) $input['order_id'],
+			'amount'         => (float) $refund->get_amount(),
+			'currency'       => (string) $refund->get_currency(),
+			'gateway_refund' => (bool) $progress['gateway_refund'],
 		];
 	}
 }

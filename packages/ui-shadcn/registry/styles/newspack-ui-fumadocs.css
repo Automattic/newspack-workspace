@@ -44,6 +44,13 @@
 
 #nd-sidebar [class*='rounded-[inherit]'] {
 	padding-inline-start: 0;
+	padding-block-start: var(--newspack-ui-spacer-5);
+}
+
+@media (min-width: 80rem) {
+	#nd-sidebar [class*='rounded-[inherit]'] {
+		padding-block-start: var(--newspack-ui-spacer-9);
+	}
 }
 
 #nd-sidebar-mobile {

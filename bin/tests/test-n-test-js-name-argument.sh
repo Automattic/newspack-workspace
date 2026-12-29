@@ -15,6 +15,9 @@
 # as a single argv entry: interpolated unquoted into `sh -c`, a value carrying a
 # space or a `;` would word-split or be read as shell syntax there.
 #
+# Everything after the name is for Jest, and reaches the container script the same
+# way: one argv entry each.
+#
 # Scope: this covers argument routing on the host only. The docker stub records
 # what it was handed and never runs it, so nothing here observes container-side
 # execution; the argv-entry assertion is what pins the quoting.
@@ -57,6 +60,15 @@ run_n() {
 	( cd "$WORK" && "$REPO_ROOT/n" "$@" ) >"$WORK/out" 2>&1
 	echo $? > "$WORK/status"
 }
+# Run from a directory of this checkout. This spec is about routing, so the guard
+# against testing another checkout's copy, which fires in a worktree, is off.
+run_n_in() {
+	local dir="$1"
+	shift
+	rm -f "$WORK/argv"
+	( cd "$REPO_ROOT/$dir" && NEWSPACK_TEST_ROOT_OK=1 "$REPO_ROOT/n" "$@" ) >"$WORK/out" 2>&1
+	echo $? > "$WORK/status"
+}
 
 # 1. The name is routed through to the container script.
 run_n test-js newspack-blocks
@@ -82,6 +94,20 @@ check "a name with a space stays one argv entry" "a b; echo INJECTED" \
 # check above is what actually pins the quoting.
 check "no part of the name was executed on the host" "no" \
 	"$(grep -q INJECTED "$WORK/out" && echo yes || echo no)"
+
+# 4. Everything after the name follows it, unsplit.
+run_n test-js newspack-plugin --maxWorkers=2 -t 'two words' src/content-gate
+check "arguments after the name reach the container script" \
+	"/var/scripts/test-js.sh|newspack-plugin|--maxWorkers=2|-t|two words|src/content-gate" \
+	"$(tail -6 "$WORK/argv" 2>/dev/null | paste -sd'|' -)"
+
+# 5. Inside a project the name is optional, so an argument naming no project is
+#    Jest's: an option, a path, or a bare pattern.
+for arg in --maxWorkers=2 src/content-gate metering; do
+	run_n_in plugins/newspack-plugin test-js "$arg"
+	check "inside a project, $arg goes to Jest" "newspack-plugin|$arg" \
+		"$(tail -2 "$WORK/argv" 2>/dev/null | paste -sd'|' -)"
+done
 
 if [[ $failures -gt 0 ]]; then
 	echo "$failures failure(s)"

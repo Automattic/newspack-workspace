@@ -50,6 +50,7 @@
 	},
 	"devDependencies": {
 		"@rushstack/eslint-patch": "^1.16.1",
+		"newspack-colors": "workspace:*",
 		"newspack-components": "workspace:*",
 		"newspack-motion": "workspace:*",
 		"newspack-scripts": "workspace:*"

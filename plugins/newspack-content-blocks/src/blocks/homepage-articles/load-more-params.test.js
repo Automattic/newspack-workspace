@@ -23,6 +23,14 @@ describe( 'getLoadMoreParams', () => {
 		} );
 	} );
 
+	it( 'leaves out the current post the block itself names', () => {
+		document.body.innerHTML = block( [ 11, 12 ], 5 ) + block( [ 21, 22 ], 7 );
+
+		const query = params( getLoadMoreParams( document.body.children[ 1 ] ) );
+
+		expect( query.exclude_ids ).toBe( '7,11,12' );
+	} );
+
 	it( 'keeps the exclusions within what the endpoint accepts however many posts other blocks show', () => {
 		const otherIds = Array.from( { length: MAX_EXCLUDE_IDS + 50 }, ( _, i ) => 1000 + i );
 		document.body.innerHTML = block( [ 1, 2, 3 ] ) + block( otherIds );

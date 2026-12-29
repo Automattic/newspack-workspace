@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Newspack\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-plugin\n"
-"POT-Creation-Date: 2026-12-21T09:32:57+00:00\n"
+"POT-Creation-Date: 2026-12-21T19:46:07+00:00\n"
 "PO-Revision-Date: 2024-08-30 08:45-0700\n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -59,7 +59,7 @@ msgid "The accessibility statement page could not be created."
 msgstr ""
 
 #: includes/advanced-settings/class-accessibility-statement-page.php:455
-#: includes/class-default-templates.php:229 includes/class-recaptcha.php:186
+#: includes/class-default-templates.php:229 includes/class-recaptcha.php:247
 #: includes/data-events/class-api.php:106 includes/emails/class-emails.php:1292
 #: includes/oauth/class-google-login.php:80
 #: includes/subscriber-commerce/class-subscriber-discounts-admin.php:172
@@ -510,14 +510,14 @@ msgid "Close window"
 msgstr ""
 
 #. translators: %s: Site name.
-#: includes/class-modal-checkout.php:3079
+#: includes/class-modal-checkout.php:3082
 #, php-format
 msgid ""
 "You're already a subscriber! You can only have one active subscription at a "
 "time. Thank you for supporting %s."
 msgstr ""
 
-#: includes/class-modal-checkout.php:3090
+#: includes/class-modal-checkout.php:3093
 msgid ""
 "You're already a subscriber! You can only have one subscription at a time. "
 "If you wish to renew an expired subscription, please sign in and visit the "
@@ -529,7 +529,7 @@ msgstr ""
 #. translators: 1: email address, 2: why the invitation was refused.
 #. translators: 1: criterion name, 2: comma-separated content gate names.
 #. translators: keep %1$s first: it repeats the button's visible label, which speech input matches on. 1: the control's visible label. 2: title of the content being moved.
-#: includes/class-modal-checkout.php:3284
+#: includes/class-modal-checkout.php:3287
 #: includes/modal-checkout/class-checkout-data.php:72
 #: includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-bulk-invite.php:255
 #: dist/audience-wizards.74b8718cd4421e41f9b5.js:141
@@ -542,7 +542,7 @@ msgstr ""
 msgid "%1$s: %2$s"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3467
+#: includes/class-modal-checkout.php:3470
 #: dist/audience-wizards.74b8718cd4421e41f9b5.js:377
 #: dist/audience-wizards.74b8718cd4421e41f9b5.js:424
 #: dist/audience-wizards.74b8718cd4421e41f9b5.js:433 dist/billboard.js:18
@@ -555,94 +555,94 @@ msgstr ""
 msgid "Update"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3784
+#: includes/class-modal-checkout.php:3787
 msgid "Billing details"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3785
+#: includes/class-modal-checkout.php:3788
 msgid "Shipping details"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3786
+#: includes/class-modal-checkout.php:3789
 msgid "Gift recipient"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3787
-#: includes/class-modal-checkout.php:3788
-#: includes/class-modal-checkout.php:3789
+#: includes/class-modal-checkout.php:3790
+#: includes/class-modal-checkout.php:3791
+#: includes/class-modal-checkout.php:3792
 #: includes/plugins/woocommerce-subscriptions/class-subscriptions-tiers.php:848
 #: includes/plugins/woocommerce-subscriptions/class-subscriptions-tiers.php:958
 msgid "Complete your transaction"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3790
+#: includes/class-modal-checkout.php:3793
 msgctxt ""
 "Title of the email step shown when a logged-out reader starts checkout. The "
 "same step signs in existing readers and registers new ones."
 msgid "Sign in or create an account to continue"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3795
+#: includes/class-modal-checkout.php:3798
 msgctxt "Login modal title when unregistered user attempts to checkout"
 msgid "Register to complete transaction"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3800
+#: includes/class-modal-checkout.php:3803
 msgid "Continue browsing"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3801
+#: includes/class-modal-checkout.php:3804
 msgid "This donation is a gift"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3806
+#: includes/class-modal-checkout.php:3809
 msgid "This purchase is a gift"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3808
+#: includes/class-modal-checkout.php:3811
 msgid "Complete transaction"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3809
+#: includes/class-modal-checkout.php:3812
 #: includes/plugins/woocommerce-subscriptions/class-subscriptions-tiers.php:849
 #: dist/audience-wizards.74b8718cd4421e41f9b5.js:454
 msgid "Purchase"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3810
+#: includes/class-modal-checkout.php:3813
 msgid "Edit billing information"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3811
+#: includes/class-modal-checkout.php:3814
 msgid "Transaction successful"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3812
+#: includes/class-modal-checkout.php:3815
 msgid ""
 "Your contribution directly funds our work. If you're moved to do so, you can "
 "opt to pay more than the standard rate."
 msgstr ""
 
-#: includes/class-modal-checkout.php:3813
+#: includes/class-modal-checkout.php:3816
 msgid "Thank you for your generosity! We couldn't do this without you!"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3814
+#: includes/class-modal-checkout.php:3817
 msgid "Increase your support"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3815
+#: includes/class-modal-checkout.php:3818
 #: src/modal-checkout/templates/form-coupon.php:29
 msgid "Apply"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3816
+#: includes/class-modal-checkout.php:3819
 msgid "We ran into a problem processing this request. Please try again."
 msgstr ""
 
 #. Translators: %s is the site name.
 #. Translators: %s is the name of the site.
-#: includes/class-modal-checkout.php:3954
+#: includes/class-modal-checkout.php:3957
 #: includes/reader-activation/class-reader-activation.php:3345
 #, php-format
 msgid ""
@@ -1229,7 +1229,7 @@ msgstr ""
 msgid "Updated"
 msgstr ""
 
-#: includes/class-recaptcha.php:171 dist/other-scripts/recaptcha.js:1
+#: includes/class-recaptcha.php:177 dist/other-scripts/recaptcha.js:1
 #: src/other-scripts/recaptcha/index.js:68
 msgid ""
 "There was an error connecting with reCAPTCHA. Please reload the page and try "
@@ -1237,7 +1237,7 @@ msgid ""
 msgstr ""
 
 #. translators: 1: Privacy Policy URL, 2: Terms of Service URL.
-#: includes/class-recaptcha.php:404
+#: includes/class-recaptcha.php:465
 #, php-format
 msgid ""
 "This site is protected by reCAPTCHA and the Google <a href=\"%1$s\" "
@@ -1245,22 +1245,22 @@ msgid ""
 "href=\"%2$s\" rel=\"external\" target=\"_blank\">Terms of Service</a> apply."
 msgstr ""
 
-#: includes/class-recaptcha.php:422
+#: includes/class-recaptcha.php:485
 msgid "Could not complete this request. Please try again later."
 msgstr ""
 
-#: includes/class-recaptcha.php:422
+#: includes/class-recaptcha.php:485
 msgid "Please complete the challenge to continue."
 msgstr ""
 
-#: includes/class-recaptcha.php:431
+#: includes/class-recaptcha.php:496
 msgid ""
 "We couldn't complete the reCAPTCHA check. Please try again. If you haven't "
 "accepted cookies or you use a content blocker, allow reCAPTCHA first."
 msgstr ""
 
 #. Translators: error message for reCaptcha.
-#: includes/class-recaptcha.php:484
+#: includes/class-recaptcha.php:549
 #, php-format
 msgid "Error: %s"
 msgstr ""
@@ -5463,7 +5463,7 @@ msgstr ""
 
 #: includes/optional-modules/class-rss.php:813
 #: includes/plugins/woocommerce-subscriptions/class-woocommerce-subscriptions.php:1269
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:791
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:792
 msgid "Daily"
 msgstr ""
 
@@ -6167,7 +6167,7 @@ msgid ""
 msgstr ""
 
 #: includes/plugins/woocommerce-subscriptions/class-woocommerce-subscriptions.php:1270
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:792
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:793
 #: dist/audience-wizards.74b8718cd4421e41f9b5.js:237
 #: dist/audience-wizards.74b8718cd4421e41f9b5.js:361
 #: dist/newsletters-wizards.9c1c96f1ca126cc57813.js:61
@@ -6175,7 +6175,7 @@ msgid "Weekly"
 msgstr ""
 
 #: includes/plugins/woocommerce-subscriptions/class-woocommerce-subscriptions.php:1271
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:793
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:794
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-base.php:118
 #: dist/audience-wizards.74b8718cd4421e41f9b5.js:237
 #: dist/audience-wizards.74b8718cd4421e41f9b5.js:361
@@ -6186,7 +6186,7 @@ msgid "Monthly"
 msgstr "Monatlich"
 
 #: includes/plugins/woocommerce-subscriptions/class-woocommerce-subscriptions.php:1272
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:794
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:795
 msgid "Yearly"
 msgstr ""
 
@@ -7077,41 +7077,42 @@ msgstr ""
 msgid "Transaction fee (%s)"
 msgstr ""
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:337
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:338
 #: includes/reader-activation/class-reader-activation.php:3071
 msgid "Please wait a moment before trying again."
 msgstr ""
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:379
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:380
+#: includes/plugins/woocommerce/class-woocommerce-store-api-checkout-protection.php:558
 msgid "Please wait a moment before trying to complete this transaction again."
 msgstr ""
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:390
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:391
 #: includes/plugins/woocommerce/my-account/class-woocommerce-my-account.php:359
 msgid "Please wait a moment before trying to add a new payment method."
 msgstr ""
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:447
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:448
 msgid ""
 "The card will be automatically saved to your active subscriptions and set as "
 "your default payment method."
 msgstr ""
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:642
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:643
 #: dist/newspack-wizards.6e11f457f17cf2c30a67.js:62
 msgid "Card"
 msgstr ""
 
 #. translators: 1: card brand, e.g. "Visa". 2: the card's last four digits.
 #. translators: 1: card brand (e.g. "Visa"), 2: the card's last four digits.
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:672
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:673
 #: dist/subscribers.js:19
 #: src/wizards/subscribers/components/PaymentMethodsList.jsx:100
 #, php-format
 msgid "%1$s ending in %2$s"
 msgstr ""
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:774
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:775
 #: includes/wizards/audience/class-audience-subscription-products.php:1949
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-base.php:117
 #: dist/audience-wizards.74b8718cd4421e41f9b5.js:443
@@ -7120,7 +7121,7 @@ msgstr ""
 msgid "One-time"
 msgstr "Einmal"
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:862
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:863
 #: includes/reader-activation/class-my-account.php:509
 #: includes/reader-activation/class-reader-activation.php:343
 #: src/blocks/my-account-button/class-my-account-button-block.php:75
@@ -7129,34 +7130,34 @@ msgstr "Einmal"
 msgid "My Account"
 msgstr ""
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:942
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:943
 msgid "Restart Donation"
 msgstr ""
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:942
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:943
 msgid "Restart Subscription"
 msgstr ""
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:950
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:951
 msgid "Donation Cancelled"
 msgstr ""
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:950
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:951
 #: includes/wizards/newspack/class-email-preview.php:227
 msgid "Subscription Cancelled"
 msgstr ""
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:954
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:955
 msgid "recurring donation"
 msgstr ""
 
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:954
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:955
 #: includes/wizards/newspack/class-email-preview.php:228
 msgid "subscription"
 msgstr ""
 
 #. Translators: %s is the user's billing first and last name – or company name.
-#: includes/plugins/woocommerce/class-woocommerce-connection.php:1209
+#: includes/plugins/woocommerce/class-woocommerce-connection.php:1210
 #, php-format
 msgid "%s's Team"
 msgstr ""
@@ -7369,6 +7370,10 @@ msgid ""
 "Flag this product as a donation. Donation products use donation-specific "
 "checkout, reporting, and Audience Management behaviors. For variable "
 "products, set on the parent and all variations inherit."
+msgstr ""
+
+#: includes/plugins/woocommerce/class-woocommerce-store-api-checkout-protection.php:141
+msgid "reCAPTCHA token for the checkout."
 msgstr ""
 
 #. translators: %s: product name

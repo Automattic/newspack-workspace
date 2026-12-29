@@ -39,6 +39,7 @@ class Newspack_UI_Theme_Style {
 		'--newspack-ui-surface-color-scheme'  => 'color-scheme',
 		'--newspack-ui-color-'                => 'color',
 		'--newspack-ui-radius-'               => 'length',
+		'--newspack-ui-border-radius-'        => 'length',
 		'--newspack-ui-font-family-'          => 'font-family',
 		'--newspack-ui-font-size-'            => 'length',
 		'--newspack-ui-line-height-'          => 'line-height',
@@ -1091,11 +1092,16 @@ class Newspack_UI_Theme_Style {
 		}
 
 		return [
-			'--newspack-ui-radius-button'  => $radius,
-			'--newspack-ui-radius-control' => 'min(' . $radius . ', 12px)',
-			'--newspack-ui-radius-badge'   => 'calc(' . $radius . ' * 0.5)',
-			'--newspack-ui-radius-surface' => 'min(calc(' . $radius . ' * 1.5), 24px)',
-			'--newspack-ui-radius-sheet'   => 'min(calc(' . $radius . ' * 2), 24px)',
+			'--newspack-ui-radius-button'     => $radius,
+			'--newspack-ui-radius-control'    => 'min(' . $radius . ', 12px)',
+			'--newspack-ui-radius-badge'      => 'calc(' . $radius . ' * 0.5)',
+			'--newspack-ui-radius-surface'    => 'min(calc(' . $radius . ' * 1.5), 24px)',
+			'--newspack-ui-radius-sheet'      => 'min(calc(' . $radius . ' * 2), 24px)',
+			// Newspack UI uses these small sizes as fixed values or floors, which would round a square style.
+			'--newspack-ui-border-radius-m'   => 'min(' . $radius . ', 6px)',
+			'--newspack-ui-border-radius-s'   => 'min(' . $radius . ', 4px)',
+			'--newspack-ui-border-radius-xs'  => 'min(' . $radius . ', 3px)',
+			'--newspack-ui-border-radius-2xs' => 'min(' . $radius . ', 2px)',
 		];
 	}
 

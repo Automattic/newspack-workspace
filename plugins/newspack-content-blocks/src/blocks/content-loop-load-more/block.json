@@ -1,0 +1,30 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "newspack-blocks/content-loop-load-more",
+	"title": "Load More",
+	"category": "newspack",
+	"description": "The button that loads the next posts of a Content Loop. Shown only when there are more posts.",
+	"textdomain": "newspack-content-blocks",
+	"parent": [
+		"newspack-blocks/content-loop"
+	],
+	"allowedBlocks": [
+		"core/buttons"
+	],
+	"usesContext": [
+		"newspack-blocks/loadMoreUrl",
+		"newspack-blocks/infiniteScroll"
+	],
+	"supports": {
+		"html": false,
+		"inserter": false,
+		"reusable": false,
+		"spacing": {
+			"margin": [
+				"top",
+				"bottom"
+			]
+		}
+	}
+}

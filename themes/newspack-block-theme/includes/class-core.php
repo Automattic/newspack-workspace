@@ -49,6 +49,30 @@ final class Core {
 		\add_filter( 'default_template_types', [ __CLASS__, 'register_newsletter_template_types' ] );
 		\add_filter( 'default_wp_template_part_areas', [ __CLASS__, 'register_template_part_areas' ] );
 		\add_action( 'init', [ __CLASS__, 'migrate_template_part_areas' ] );
+		\add_filter( 'frontpage_template_hierarchy', [ __CLASS__, 'frontpage_template_hierarchy' ] );
+	}
+
+	/**
+	 * Leaves the front page template out when the front page lists the latest posts.
+	 *
+	 * The front page template shows a page's content, so on a front page of latest posts
+	 * it would print the first post's body instead of the posts list in the home template.
+	 * Core runs this filter with file names for the front end and with slugs for the Site
+	 * Editor, so both are removed. A front page template edited in the Site Editor stays,
+	 * since the publisher may have adapted it for latest posts.
+	 *
+	 * @param string[] $templates Front page template candidates.
+	 * @return string[]
+	 */
+	public static function frontpage_template_hierarchy( $templates ) {
+		if ( 'posts' !== \get_option( 'show_on_front' ) ) {
+			return $templates;
+		}
+		$customized = \get_block_template( \get_stylesheet() . '//front-page' );
+		if ( $customized && 'custom' === $customized->source ) {
+			return $templates;
+		}
+		return array_values( array_diff( $templates, [ 'front-page.php', 'front-page' ] ) );
 	}
 
 	/**

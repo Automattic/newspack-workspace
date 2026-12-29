@@ -27,6 +27,7 @@ import {
 	getPresetSlug,
 	hasLightOnlyText,
 	hasLightOnlyTextGradient,
+	isDarkSurfacePin,
 	isPinned,
 	setDarkColor,
 	setLightBackground,
@@ -98,6 +99,7 @@ const ColorRowsNotice = ( {
 
 const ColorRows = ( { name, clientId, attributes, setAttributes, support }: RowsProps ) => {
 	const allowed = useSiteColorSettings( clientId, name );
+	const darkSlugs = useSelect( select => select( store ).getDarkSlugs(), [] );
 	const { colors, gradients, disableCustomColors, disableCustomGradients } = useMultipleOriginColorsAndGradients() as {
 		colors: Palette< 'colors' >;
 		gradients: Palette< 'gradients' >;
@@ -219,11 +221,12 @@ const ColorRows = ( { name, clientId, attributes, setAttributes, support }: Rows
 			) }
 			{ backgroundRows.length > 0 && (
 				<InspectorControls group="background">
-					{ ( isPinned( name, attributes ) || needsDarkTextGradient ) && (
+					{ ( ( isPinned( name, attributes, darkSlugs ) && ! isDarkSurfacePin( name, attributes, darkSlugs ) ) ||
+						needsDarkTextGradient ) && (
 						<ColorRowsNotice
 							className="is-first"
 							onUseDarkPalette={
-								canUseDarkPalette( name, attributes )
+								canUseDarkPalette( name, attributes, darkSlugs )
 									? ( { currentTarget } ) => {
 											// The notice goes away with its button, so focus goes to the first row after it.
 											currentTarget

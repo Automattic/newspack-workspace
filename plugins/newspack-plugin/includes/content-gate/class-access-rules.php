@@ -143,6 +143,11 @@ class Access_Rules {
 	 *                                        access to every reader. Defaults to false. Decides
 	 *                                        which way the editor and the save error describe an
 	 *                                        empty value, never whether it is allowed.
+	 *     @type bool     $empty_denies_access
+	 *                                        Optional. Whether an empty value matches no reader on
+	 *                                        a rule that can still be saved that way. Defaults to
+	 *                                        false. The editors and the gates list warn about it;
+	 *                                        nothing is refused.
 	 *     @type bool     $requires_value     Optional. Whether an empty value leaves the rule
 	 *                                        unconfigured rather than expressing a usable
 	 *                                        condition. Defaults to false. A rule that declares
@@ -205,6 +210,7 @@ class Access_Rules {
 				// `subscription` naming no product is neither — it still requires
 				// *an* active subscription.
 				'empty_grants_access' => false,
+				'empty_denies_access' => false,
 				'requires_value'      => false,
 			]
 		);
@@ -457,7 +463,7 @@ class Access_Rules {
 	 * @return bool True if a populated, anonymous-capable rule grants access.
 	 */
 	public static function evaluate_anonymous_rules( $access_rules ) {
-		// A listing teaser is built once and served to every reader for an hour, so
+		// Listing markup is built once and served to every reader from a cache, so
 		// a grant that reads the current request belongs to the visitor who warmed
 		// the cache, and would be spent on everyone served after them. The one
 		// anonymous-capable rule (`institution`) matches on IP once the visitor
@@ -748,12 +754,12 @@ class Access_Rules {
 	 * status.
 	 *
 	 * @param \WC_Product[] $products           The subscription products.
-	 * @param string[]      $variation_statuses Variation statuses to read. See `get_subscription_variation_posts()`.
+	 * @param string[]      $variation_statuses Variation statuses to read. See `get_variation_posts()`.
 	 *
 	 * @return array Array of [ 'label' => string, 'value' => int, 'ineligible'? => true ].
 	 */
 	private static function build_subscription_product_options( $products, $variation_statuses = [ 'publish', 'private' ] ) {
-		$variations_by_parent = self::get_subscription_variation_posts( $products, $variation_statuses );
+		$variations_by_parent = self::get_variation_posts( $products, $variation_statuses );
 		$options              = [];
 		foreach ( $products as $product ) {
 			$status     = $product->get_status();
@@ -800,7 +806,8 @@ class Access_Rules {
 	}
 
 	/**
-	 * Fetch the variation posts of the given variable subscriptions, keyed by parent ID.
+	 * Fetch the variation posts of the given variable products and variable subscriptions,
+	 * keyed by parent ID.
 	 *
 	 * The post row carries everything a label needs — WooCommerce stores a variation's
 	 * generated title in `post_title` and its attribute summary in `post_excerpt` — so this
@@ -811,20 +818,20 @@ class Access_Rules {
 	 *
 	 * Publish and private is the whole set WooCommerce itself reads a variable product's
 	 * children as, so it is every variation that can exist for a publisher to have sold.
-	 * Private earns its place: a reader can hold an active subscription to a tier the
-	 * publisher has since hidden, and the rule still has to be able to name it. The one
-	 * exception is a trashed parent, whose variations WooCommerce trashes with it; the
-	 * label-only entries pass `trash` to name those.
+	 * Private earns its place: a reader can hold a subscription to, or have bought, a
+	 * variation the publisher has since hidden, and the rule still has to be able to name
+	 * it. The one exception is a trashed parent, whose variations WooCommerce trashes with
+	 * it; the label-only entries pass `trash` to name those.
 	 *
-	 * @param \WC_Product[] $products The subscription products to collect variations for.
+	 * @param \WC_Product[] $products The products to collect variations for.
 	 * @param string[]      $statuses Variation post statuses to read.
 	 *
 	 * @return array<int, \WP_Post[]> Variation posts keyed by parent product ID.
 	 */
-	private static function get_subscription_variation_posts( $products, $statuses = [ 'publish', 'private' ] ) {
+	private static function get_variation_posts( $products, $statuses = [ 'publish', 'private' ] ) {
 		$parent_ids = [];
 		foreach ( $products as $product ) {
-			if ( $product->is_type( 'variable-subscription' ) ) {
+			if ( $product->is_type( [ 'variable', 'variable-subscription' ] ) ) {
 				$parent_ids[] = $product->get_id();
 			}
 		}
@@ -836,7 +843,7 @@ class Access_Rules {
 				'post_type'              => 'product_variation',
 				'post_parent__in'        => $parent_ids,
 				'post_status'            => $statuses,
-				'posts_per_page'         => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Variations of the subscription products already fetched; config-scale.
+				'posts_per_page'         => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Variations of the products already fetched, bounded by the catalog.
 				'orderby'                => [
 					'menu_order' => 'ASC',
 					'ID'         => 'ASC',
@@ -854,7 +861,7 @@ class Access_Rules {
 	}
 
 	/**
-	 * Build the option label for a subscription variation.
+	 * Build the option label for a variation.
 	 *
 	 * WooCommerce generates a variation's title as "Parent - Attribute" and names it that
 	 * way throughout its own admin, so that title is the label wherever it is usable. It is
@@ -878,7 +885,7 @@ class Access_Rules {
 	 * joining a name to its attributes carries no such role, so it is translatable —
 	 * WooCommerce makes its own equivalent filterable for the same reason.
 	 *
-	 * @param string   $parent_name The variable subscription parent's name.
+	 * @param string   $parent_name The parent product's name.
 	 * @param \WP_Post $variation   The variation post.
 	 *
 	 * @return string The option label.
@@ -890,7 +897,7 @@ class Access_Rules {
 			return $title;
 		}
 		return sprintf(
-			/* translators: 1: variable subscription name, e.g. "Membership". 2: the variation's attribute summary, e.g. "Term: Annual". */
+			/* translators: 1: variable product name, e.g. "Membership". 2: the variation's attribute summary, e.g. "Term: Annual". */
 			__( '%1$s - %2$s', 'newspack-plugin' ),
 			$parent_name,
 			$variation->post_excerpt
@@ -1012,32 +1019,50 @@ class Access_Rules {
 	/**
 	 * Get non-subscription (one-time) products eligible for the one-time purchase rule.
 	 *
+	 * Variations of a variable product are listed after their parent, because the rule
+	 * matches an order item's variation ID as well as its product ID: selecting the parent
+	 * admits buyers of any variation, selecting a variation admits its buyers only. This
+	 * describes this site's orders.
+	 *
+	 * Grouped products are left out: an order records the child products bought, never the
+	 * group, so a rule naming one would match nobody. The children are listed themselves.
+	 *
 	 * @return array Product options as label/value pairs.
 	 */
 	public static function get_one_time_purchase_products_options() {
 		// TODO (NPPD-2132): unlike the subscription and institution options (also
-		// full dumps, but inherently small), a shop's simple/variable catalog can be
-		// large, and this list is serialized into every block-editor payload. Move to
-		// a bounded/REST-searchable product picker; the memo only helps within a
-		// single request.
+		// full dumps, but inherently small), a shop's catalog can be large, more so
+		// with every variation listed, and this list is serialized into every
+		// block-editor payload. Move to a bounded/REST-searchable product picker;
+		// the memo only helps within a single request.
 		if ( null !== self::$one_time_purchase_products_options ) {
 			return self::$one_time_purchase_products_options;
 		}
 		if ( ! function_exists( 'wc_get_products' ) ) {
 			return [];
 		}
-		$products = \wc_get_products(
+		$products             = \wc_get_products(
 			[
 				'type'  => [ 'simple', 'variable' ],
 				'limit' => -1,
 			]
 		);
-		$options  = [];
+		$variations_by_parent = self::get_variation_posts( $products );
+		$options              = [];
 		foreach ( $products as $product ) {
 			$options[] = [
 				'label' => $product->get_name(),
 				'value' => $product->get_id(),
 			];
+			foreach ( $variations_by_parent[ $product->get_id() ] ?? [] as $variation ) {
+				$options[] = [
+					'label' => WooCommerce_Products::get_product_label_with_status(
+						self::get_variation_option_label( $product->get_name(), $variation ),
+						$variation->post_status
+					),
+					'value' => $variation->ID,
+				];
+			}
 		}
 		self::$one_time_purchase_products_options = $options;
 		return $options;
@@ -1162,17 +1187,16 @@ class Access_Rules {
 	/**
 	 * The point in time a one-time purchase rule's orders must postdate.
 	 *
-	 * One cutoff shared by every order, rather than a per-order expiry of
-	 * purchase + N. Month arithmetic follows strtotime()'s rollover semantics,
-	 * and rolling backwards from now is the conservative direction: "-1 month"
-	 * from Mar 1 lands on Feb 1, so a Jan 31 purchase stops granting once the
-	 * calendar month is up, whereas "+1 month" from Jan 31 rolls forward through
-	 * Feb 31 to Mar 3 and would grant three extra days. The two readings agree
-	 * except on month-end anchors, where this one is both deny-biased and closer
-	 * to what "N months from purchase" means on a calendar.
+	 * One cutoff shared by every order, so a single order query answers the rule.
+	 * Months are counted on the calendar in the site timezone. When the earlier month
+	 * has no such date, the cutoff is the end of that month, so a pass whose end date
+	 * doesn't exist lasts through the last day of the month.
+	 *
+	 * The cutoff must never step back as time passes, or access that ended would resume.
 	 *
 	 * Shared by the rule, its listing, and the premium newsletter lapse sweep so
-	 * they cannot drift.
+	 * they cannot drift. get_one_time_purchase_end() is its inverse, and
+	 * newspack-network's Content_Gate\Access carries a copy; change them together.
 	 *
 	 * @internal Public for Premium_Newsletters; not an API for other plugins.
 	 *
@@ -1185,10 +1209,74 @@ class Access_Rules {
 		if ( 'forever' === $value['duration_unit'] ) {
 			return null;
 		}
-		if ( in_array( $value['duration_unit'], [ 'days', 'months' ], true ) && $value['duration_value'] > 0 ) {
-			return strtotime( sprintf( '-%d %s', $value['duration_value'], $value['duration_unit'] ), $now ?? time() );
+		if ( ! in_array( $value['duration_unit'], [ 'days', 'months' ], true ) || $value['duration_value'] <= 0 ) {
+			return false;
 		}
-		return false;
+		$now = $now ?? time();
+		if ( 'days' === $value['duration_unit'] ) {
+			return $now - $value['duration_value'] * DAY_IN_SECONDS;
+		}
+		// Held inside the target day, because the cutoff itself is already denied.
+		[ $cutoff, $next_day ] = self::shift_by_months( $now, -$value['duration_value'] );
+		return min( $cutoff, $next_day - 1 );
+	}
+
+	/**
+	 * When a one-time purchase's access ends under a rule: the first moment
+	 * get_one_time_purchase_cutoff() reaches the purchase.
+	 *
+	 * For months that is the same local date and time N months later, or the end of that
+	 * month when it has no such date.
+	 *
+	 * @internal Public for My_Account_One_Time_Access; not an API for other plugins.
+	 *
+	 * @param array $value     Sanitized rule value.
+	 * @param int   $purchased When the order was created, as a Unix timestamp.
+	 * @return int|null|false Unix timestamp; null for lifetime access; false for a
+	 *                        misconfigured duration, which grants nothing.
+	 */
+	public static function get_one_time_purchase_end( $value, $purchased ) {
+		if ( 'forever' === $value['duration_unit'] ) {
+			return null;
+		}
+		if ( ! in_array( $value['duration_unit'], [ 'days', 'months' ], true ) || $value['duration_value'] <= 0 ) {
+			return false;
+		}
+		if ( 'days' === $value['duration_unit'] ) {
+			return $purchased + $value['duration_value'] * DAY_IN_SECONDS;
+		}
+		return self::shift_by_months( $purchased, $value['duration_value'] )[0];
+	}
+
+	/**
+	 * Move a timestamp by whole months on the site's calendar.
+	 *
+	 * Dates are worked out in UTC and each local midnight is built from its date, so a
+	 * clock change at midnight can't push a day boundary into the next day. The time of
+	 * day is the seconds elapsed since midnight: on a day when the clocks change it can
+	 * read up to an hour off, but later moments never land before earlier ones.
+	 *
+	 * @param int $timestamp Unix timestamp.
+	 * @param int $months    Months to move by; negative to move back.
+	 * @return int[] The moved timestamp, and the start of the day after the target day.
+	 *               When the target month has no such date, its last day is the target
+	 *               and both are the start of the day after it.
+	 */
+	private static function shift_by_months( $timestamp, $months ) {
+		$timezone     = wp_timezone();
+		$get_midnight = fn( $date ) => ( new \DateTimeImmutable( $date->format( 'Y-m-d' ) . ' 00:00:00', $timezone ) )->getTimestamp();
+		$local        = ( new \DateTimeImmutable( '@' . $timestamp ) )->setTimezone( $timezone );
+		// A thousand years at most, so the year stays in the range a date string can hold.
+		$months       = max( -12000, min( 12000, $months ) );
+		$target_month = ( new \DateTimeImmutable( $local->format( 'Y-m-01' ), new \DateTimeZone( 'UTC' ) ) )->modify( $months . ' months' );
+		$day          = (int) $local->format( 'j' );
+		$last_day     = (int) $target_month->format( 't' );
+		$target_day   = $target_month->modify( '+' . ( min( $day, $last_day ) - 1 ) . ' days' );
+		$next_day     = $get_midnight( $target_day->modify( '+1 day' ) );
+		if ( $day > $last_day ) {
+			return [ $next_day, $next_day ];
+		}
+		return [ min( $next_day, $get_midnight( $target_day ) + $timestamp - $get_midnight( $local ) ), $next_day ];
 	}
 
 	/**

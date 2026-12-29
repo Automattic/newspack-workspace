@@ -831,6 +831,40 @@ class Test_Promoted_Fields extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A list rule with nothing chosen matches nobody or everybody depending on its
+	 * operator, and the registered rule tells the editors which.
+	 */
+	public function test_empty_list_rule_registers_which_way_it_evaluates() {
+		$integration = new class( 'empty-test', 'Empty Test' ) extends Sample_Integration {
+			/**
+			 * Offer one inclusion and one exclusion list as access rules.
+			 *
+			 * @param \Newspack\Reader_Activation\Integrations\Incoming_Field $field The field.
+			 * @return \Newspack\Reader_Activation\Integrations\Incoming_Field
+			 */
+			protected function configure_incoming_field( $field ) {
+				return $field->set_name( $field->get_key() )->set_is_access_rule( true )->set_matching_function( $field->get_key() );
+			}
+		};
+		$this->reset_integrations();
+		Integrations::register( $integration );
+		Integrations::enable( 'empty-test' );
+		$integration->update_enabled_incoming_fields( [ 'list__in', 'list__not_in' ] );
+		Promoted_Fields::reset_cache();
+		Promoted_Fields::register();
+		$user_id = $this->factory->user->create();
+
+		foreach ( Promoted_Fields::get_promoted_fields() as $slug => $entry ) {
+			$grants = Access_Rules::evaluate_rule( $slug, [], $user_id );
+			$rule   = Access_Rules::get_rule( $slug );
+			$this->assertSame( 'list__not_in' === $entry['field']->get_key(), $grants );
+			$this->assertSame( $grants, $rule['empty_grants_access'] );
+			$this->assertSame( ! $grants, $rule['empty_denies_access'] );
+		}
+		$this->assertCount( 2, Promoted_Fields::get_promoted_fields() );
+	}
+
+	/**
 	 * A range rule fails for a stored value the server did not write, and matches
 	 * once the server writes the same value.
 	 */

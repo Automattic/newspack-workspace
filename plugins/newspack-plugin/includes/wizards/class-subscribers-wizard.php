@@ -61,6 +61,11 @@ class Subscribers_Wizard extends Wizard {
 	const NEVER_SUBSCRIBED = 'newspack-never-subscribed';
 
 	/**
+	 * The `newsletter` filter value for readers with no stored newsletter signups.
+	 */
+	const NO_NEWSLETTERS = 'newspack-no-newsletters';
+
+	/**
 	 * Subscription statuses the screen treats as no subscription at all. A failed
 	 * checkout trashes its pending subscription, and wcs_get_users_subscriptions()
 	 * still returns it. Subscribers_Index builds its SQL filters from this list too,
@@ -383,6 +388,8 @@ class Subscribers_Wizard extends Wizard {
 		// change, default card) live in their own class; they share this wizard's
 		// permission check so the whole surface has one capability gate.
 		Subscribers_Payments::register_routes( [ $this, 'api_permissions_check' ] );
+		// Account fixes (change email, move a subscription) share the same gate.
+		Subscribers_Accounts::register_routes( [ $this, 'api_permissions_check' ] );
 	}
 
 	/**
@@ -564,6 +571,15 @@ class Subscribers_Wizard extends Wizard {
 				// returns every name uncapped — the two are not a matched
 				// pair, and a site selling more than this many plans would
 				// offer options that a full selection cannot submit.
+				'maxItems'          => 100,
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			// Newsletter list IDs, as the Newsletters column reports them, and
+			// NO_NEWSLETTERS. See Subscribers_Filters::filter_by_newsletter().
+			'newsletter' => [
+				'type'              => 'array',
+				'items'             => [ 'type' => 'string' ],
 				'maxItems'          => 100,
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
@@ -1161,7 +1177,32 @@ class Subscribers_Wizard extends Wizard {
 			);
 		}
 
-		return rest_ensure_response( $this->add_support( [ $this->prepare_subscriber( $user, true ) ] )[0] );
+		$subscriber = $this->add_support( [ $this->prepare_subscriber( $user, true ) ] )[0];
+		// An empty account is most often a duplicate a reader created by signing
+		// in with an email that isn't on their subscription account, so its
+		// profile names the accounts it most likely duplicates.
+		$history_reason               = Subscribers_Accounts::history_reason( $user );
+		$subscriber['isEmptyAccount'] = null === $history_reason;
+		if ( ! $subscriber['isEmptyAccount'] ) {
+			$subscriber['historyReason'] = $history_reason;
+			$orders_url                  = self::orders_url( $user_id );
+			if ( $orders_url ) {
+				$subscriber['ordersUrl'] = $orders_url;
+			}
+		} else {
+			$subscriber['likelyAccounts'] = Subscribers_Accounts::likely_accounts( $user );
+			$merge_refusal                = Subscribers_Accounts::delete_refusal_summary( $user );
+			$subscriber['canMerge']       = ! $merge_refusal;
+			if ( $merge_refusal ) {
+				$subscriber['mergeRefusalReason'] = $merge_refusal['reason'];
+				$subscriber['mergeRefusal']       = $merge_refusal['message'];
+			}
+		}
+		$subscriber['canChangeEmail'] = Subscribers_Accounts::can_change_email( $user );
+		if ( $subscriber['canChangeEmail'] ) {
+			$subscriber['billingPlans'] = Subscribers_Accounts::billing_plans( $user );
+		}
+		return rest_ensure_response( $subscriber );
 	}
 
 	/**
@@ -1612,6 +1653,23 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
+	 * The admin URL of a customer's orders in WooCommerce, for whichever order
+	 * storage the site uses.
+	 *
+	 * @param int $user_id The customer's user ID.
+	 *
+	 * @return string|null The URL, or null without WooCommerce or the capability to edit orders.
+	 */
+	private static function orders_url( int $user_id ): ?string {
+		if ( ! function_exists( 'wc_get_orders' ) || ! current_user_can( 'edit_shop_orders' ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's capability for its order screens.
+			return null;
+		}
+		$hpos = class_exists( \Automattic\WooCommerce\Utilities\OrderUtil::class ) && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+		$args = $hpos ? [ 'page' => 'wc-orders' ] : [ 'post_type' => 'shop_order' ];
+		return esc_url_raw( add_query_arg( $args + [ '_customer_user' => $user_id ], admin_url( $hpos ? 'admin.php' : 'edit.php' ) ) );
+	}
+
+	/**
 	 * The Readers filter rules at this screen's cap, built on first use after each
 	 * reset. Built on demand, not in the constructor: has_plans() reads them on a
 	 * page load that runs no reset, and on a wizard made without its constructor
@@ -1694,6 +1752,8 @@ class Subscribers_Wizard extends Wizard {
 		];
 
 		if ( $detailed ) {
+			$subscriber['firstName'] = trim( $user->first_name );
+
 			// Profile-only, like the payment methods: the list shows one donation per reader,
 			// and scanning a reader's orders on every row would cost a query per row.
 			$donations                    = $this->one_time_donations( $user_id, $owned_subscriptions );
@@ -1816,6 +1876,9 @@ class Subscribers_Wizard extends Wizard {
 						// statuses, and offering an action the server will refuse
 						// with a 409 is worse than not offering it.
 						'canReactivate' => 'on-hold' === $subscription->get_status(),
+						// Whether "Move to another reader" applies, by the same rule
+						// the move endpoint enforces.
+						'canMove'       => Subscribers_Accounts::is_movable( $subscription ),
 						// Who bought this subscription for the reader, when they
 						// were given it rather than paying for it themselves.
 						'giftedBy'      => $this->gifted_by( $subscription, $user_id ),
@@ -2524,6 +2587,27 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
+	 * The lists the Newsletters filter offers: the site's subscription lists, in
+	 * the order the site keeps them.
+	 *
+	 * The same registry titles the Newsletters column, so every option names a
+	 * list the way a matching row does. Empty without the Newsletters plugin, and
+	 * the screen then offers no filter.
+	 *
+	 * @return array<array{id:string,title:string}>
+	 */
+	private function newsletter_filter_options(): array {
+		$options = [];
+		foreach ( $this->get_newsletter_list_titles() ?? [] as $list_id => $title ) {
+			$options[] = [
+				'id'    => (string) $list_id,
+				'title' => $title,
+			];
+		}
+		return $options;
+	}
+
+	/**
 	 * Map of newsletter list public ID → display title, from the site's own
 	 * subscription lists. Memoized for the request.
 	 *
@@ -2648,6 +2732,7 @@ class Subscribers_Wizard extends Wizard {
 			'avatarBatchCap'          => self::AVATAR_BATCH_CAP,
 			'tracksDonations'         => Donations::is_platform_wc() && function_exists( 'wc_get_orders' ),
 			'hasPlans'                => $this->has_plans(),
+			'newsletterLists'         => $this->newsletter_filter_options(),
 		];
 
 		// Only a user who may export needs the settings, and only they get a nonce.
@@ -2657,6 +2742,7 @@ class Subscribers_Wizard extends Wizard {
 				[
 					'ajaxUrl'                   => admin_url( 'admin-ajax.php' ),
 					'action'                    => CSV_Exports::AJAX_ACTION,
+					'stopAction'                => CSV_Exports::STOP_AJAX_ACTION,
 					'nonce'                     => wp_create_nonce( CSV_Exports::AJAX_NONCE_ACTION ),
 					'maxCustomDateFormatLength' => CSV_Exports::MAX_CUSTOM_DATE_FORMAT_LENGTH,
 				],

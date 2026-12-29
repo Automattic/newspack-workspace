@@ -32,12 +32,12 @@ class WooCommerce_Subscriptions {
 	const PRODUCT_TYPES_ENABLED_OPTION = 'newspack_subscriptions_enabled_product_types';
 
 	/**
-	 * Gift recipients read before WCS can clear them silently: by hook, then by the
-	 * hook's subscription or user ID, then by subscription ID.
+	 * Subscription readers read before WCS can clear them silently: by
+	 * get_readers_key(), then by subscription ID, as get_subscription_readers() returns them.
 	 *
-	 * @var array<string, array<int, array<int, int>>>
+	 * @var array<string, array<int, array{purchaser:int, recipient:int, members:int[]}>>
 	 */
-	private static $gift_recipients_before = [];
+	private static $readers_before = [];
 
 	/**
 	 * Initialize hooks and filters.
@@ -80,11 +80,14 @@ class WooCommerce_Subscriptions {
 		add_action( 'woocommerce_subscriptions_gifting_recipient_changed', [ __CLASS__, 'handle_gift_recipient_changed' ], 10, 3 );
 		add_action( 'newspack_group_subscription_settings_updated', [ __CLASS__, 'handle_group_settings_updated' ], 10, 2 );
 		// WCS also clears a gift's recipient without that hook, on the edit screen
-		// (priority 50) and in trash_users_subscriptions() (`delete_user`, priority 10).
+		// (priority 50) and when a user is deleted from a site or a network (priority 10),
+		// which also deletes the groups that user owns.
 		add_action( 'woocommerce_process_shop_order_meta', [ __CLASS__, 'remember_gift_recipients' ], 49 );
 		add_action( 'woocommerce_process_shop_order_meta', [ __CLASS__, 'announce_cleared_gift_recipients' ], 51 );
-		add_action( 'delete_user', [ __CLASS__, 'remember_gift_recipients' ], 9 );
-		add_action( 'delete_user', [ __CLASS__, 'announce_cleared_gift_recipients' ], 11 );
+		add_action( 'delete_user', [ __CLASS__, 'remember_deleted_user_readers' ], 9 );
+		add_action( 'delete_user', [ __CLASS__, 'announce_deleted_user_readers' ], 11 );
+		add_action( 'wpmu_delete_user', [ __CLASS__, 'remember_deleted_user_readers' ], 9 );
+		add_action( 'wpmu_delete_user', [ __CLASS__, 'announce_deleted_user_readers' ], 11 );
 	}
 
 	/**
@@ -965,6 +968,35 @@ class WooCommerce_Subscriptions {
 	}
 
 	/**
+	 * Whether a cart item is one WooCommerce Subscriptions is re-adding to take a
+	 * payment for a subscription the reader already has.
+	 *
+	 * `WCS_Cart_Renewal::setup_cart()` puts the subscription's own line items back
+	 * in the cart at their stored quantity and price — for a renewal, a resubscribe,
+	 * or the initial payment on a pending subscription — and that runs the add-to-cart
+	 * guards. Limits on what a reader may choose to buy don't belong there: none of
+	 * these is a choice, and a reader outside a limit the publisher has since changed
+	 * would be locked out of paying for the plan they already have.
+	 *
+	 * The keys are the `$cart_item_key` properties of the classes that set them.
+	 *
+	 * @param array $cart_item_data Cart item data.
+	 *
+	 * @return bool
+	 */
+	public static function is_payment_cart_item( $cart_item_data ): bool {
+		if ( ! is_array( $cart_item_data ) ) {
+			return false;
+		}
+		foreach ( [ 'subscription_renewal', 'subscription_resubscribe', 'subscription_initial_payment' ] as $key ) {
+			if ( ! empty( $cart_item_data[ $key ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Initialize WooCommerce Subscriptions Integration.
 	 */
 	public static function woocommerce_subscriptions_integration_init() {
@@ -980,9 +1012,11 @@ class WooCommerce_Subscriptions {
 		include_once __DIR__ . '/class-subscription-restarted-email.php';
 		include_once __DIR__ . '/class-subscription-update-emails.php';
 		include_once __DIR__ . '/class-zero-total-renewals.php';
+		include_once __DIR__ . '/class-name-your-price-payments.php';
 		include_once __DIR__ . '/class-subscription-reactivation.php';
 		include_once __DIR__ . '/class-complimentary-access.php';
 		include_once __DIR__ . '/class-complimentary-access-reports.php';
+		include_once __DIR__ . '/class-subscription-reader-creation.php';
 
 		On_Hold_Duration::init();
 		Renewal::init();
@@ -995,9 +1029,11 @@ class WooCommerce_Subscriptions {
 		Subscription_Restarted_Email::init();
 		Subscription_Update_Emails::init();
 		Zero_Total_Renewals::init();
+		Name_Your_Price_Payments::init();
 		Subscription_Reactivation::init();
 		Complimentary_Access::init();
 		Complimentary_Access_Reports::init();
+		Subscription_Reader_Creation::init();
 	}
 
 	/**
@@ -1266,38 +1302,132 @@ class WooCommerce_Subscriptions {
 	}
 
 	/**
-	 * Remember the recipients of the gifts an edit-screen save or a user deletion is
-	 * about to touch: the subscription saved, or every gift the user bought or received.
+	 * Remember the recipient of the gift an edit-screen save is about to touch.
 	 *
-	 * @param int $id Subscription ID, or the user's ID on `delete_user`.
+	 * @param int $subscription_id Subscription ID.
 	 */
-	public static function remember_gift_recipients( $id ): void {
-		if ( ! function_exists( 'wcs_get_users_subscriptions' ) ) {
-			return;
-		}
-		$subscriptions = 'delete_user' === current_action() ? \wcs_get_users_subscriptions( $id ) : [ \wcs_get_subscription( $id ) ];
-		foreach ( array_filter( $subscriptions ) as $subscription ) {
-			$recipient_id = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
-			if ( $recipient_id ) {
-				self::$gift_recipients_before[ current_action() ][ (int) $id ][ $subscription->get_id() ] = $recipient_id;
-			}
+	public static function remember_gift_recipients( $subscription_id ): void {
+		if ( function_exists( 'wcs_get_subscription' ) ) {
+			self::remember_readers( (int) $subscription_id, [ \wcs_get_subscription( $subscription_id ) ] );
 		}
 	}
 
 	/**
-	 * Announce each remembered gift that has since lost its recipient account.
+	 * Announce the edited gift's previous recipient if the save cleared them.
 	 *
-	 * @param int $id Subscription ID, or the user's ID on `delete_user`.
+	 * @param int $subscription_id Subscription ID.
 	 */
-	public static function announce_cleared_gift_recipients( $id ): void {
-		$recipients = self::$gift_recipients_before[ current_action() ][ (int) $id ] ?? [];
-		unset( self::$gift_recipients_before[ current_action() ][ (int) $id ] );
-		foreach ( $recipients as $subscription_id => $recipient_id ) {
-			$subscription = \wcs_get_subscription( $subscription_id );
-			if ( $subscription && ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
-				self::handle_gift_recipient_changed( $subscription, 0, $recipient_id );
+	public static function announce_cleared_gift_recipients( $subscription_id ): void {
+		self::announce_lost_readers( (int) $subscription_id );
+	}
+
+	/**
+	 * Remember who holds the subscriptions a user's deletion is about to touch: the
+	 * recipient of every gift they bought or received, and the members of every group
+	 * they own.
+	 *
+	 * @param int $user_id ID of the user being deleted.
+	 */
+	public static function remember_deleted_user_readers( $user_id ): void {
+		if ( ! function_exists( 'wcs_get_users_subscriptions' ) ) {
+			return;
+		}
+		self::for_each_site_deleting_user(
+			(int) $user_id,
+			fn() => self::remember_readers( (int) $user_id, \wcs_get_users_subscriptions( $user_id ), (int) $user_id )
+		);
+	}
+
+	/**
+	 * Announce the readers who lost a gift or a group to a user's deletion.
+	 *
+	 * @param int $user_id ID of the user being deleted.
+	 */
+	public static function announce_deleted_user_readers( $user_id ): void {
+		self::for_each_site_deleting_user( (int) $user_id, fn() => self::announce_lost_readers( (int) $user_id ) );
+	}
+
+	/**
+	 * Run a callback on each site the current deletion hook covers. `delete_user` is
+	 * about the current site. `wpmu_delete_user` is about all of the user's sites, and
+	 * WCS clears their subscriptions on each.
+	 *
+	 * @param int      $user_id  ID of the user being deleted.
+	 * @param callable $callback Callback.
+	 */
+	private static function for_each_site_deleting_user( int $user_id, callable $callback ): void {
+		if ( ! is_multisite() || 'wpmu_delete_user' !== current_action() ) {
+			$callback();
+			return;
+		}
+		foreach ( get_blogs_of_user( $user_id ) as $site ) {
+			switch_to_blog( $site->userblog_id );
+			// Members are cached by subscription ID, which two sites can share.
+			Group_Subscription::reset_cache();
+			$callback();
+			restore_current_blog();
+		}
+		Group_Subscription::reset_cache();
+	}
+
+	/**
+	 * Remember the readers of subscriptions WCS may be about to change without a hook.
+	 *
+	 * @param int   $id            ID the current hook is about.
+	 * @param array $subscriptions Subscriptions.
+	 * @param int   $owner_id      Owner whose groups' members are remembered too, 0 for none.
+	 */
+	private static function remember_readers( int $id, array $subscriptions, int $owner_id = 0 ): void {
+		$before = [];
+		foreach ( array_filter( $subscriptions ) as $subscription ) {
+			$readers = self::get_subscription_readers( $subscription );
+			if ( ! $owner_id || $readers['purchaser'] !== $owner_id ) {
+				$readers['members'] = [];
+			}
+			if ( $readers['recipient'] || $readers['members'] ) {
+				$before[ $subscription->get_id() ] = $readers;
 			}
 		}
+		self::$readers_before[ self::get_readers_key( $id ) ] = $before;
+	}
+
+	/**
+	 * Announce each remembered gift that has since lost its recipient account, and the
+	 * members of each remembered group that no longer exists.
+	 *
+	 * The members' own records of the group stay, so they are announced as a change of
+	 * their standing with no membership added or removed. `newspack_subscription_readers_changed`
+	 * needs a subscription to describe, and there is none left.
+	 *
+	 * @param int $id ID the current hook is about.
+	 */
+	private static function announce_lost_readers( int $id ): void {
+		$key    = self::get_readers_key( $id );
+		$before = self::$readers_before[ $key ] ?? [];
+		unset( self::$readers_before[ $key ] );
+		$member_ids = [];
+		foreach ( $before as $subscription_id => $readers ) {
+			$subscription = \wcs_get_subscription( $subscription_id );
+			if ( ! $subscription ) {
+				$member_ids = array_merge( $member_ids, $readers['members'] );
+			} elseif ( $readers['recipient'] && ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
+				self::handle_gift_recipient_changed( $subscription, 0, $readers['recipient'] );
+			}
+		}
+		foreach ( array_unique( $member_ids ) as $member_id ) {
+			Group_Subscription::announce_memberships_changed( $member_id, [], [] );
+		}
+	}
+
+	/**
+	 * Key the readers remembered for the current hook and site.
+	 *
+	 * @param int $id ID the current hook is about.
+	 *
+	 * @return string
+	 */
+	private static function get_readers_key( int $id ): string {
+		return implode( ':', [ current_action(), get_current_blog_id(), $id ] );
 	}
 
 	/**
@@ -1305,22 +1435,26 @@ class WooCommerce_Subscriptions {
 	 *
 	 * @param int[]            $user_ids        User IDs.
 	 * @param \WC_Subscription $subscription    The subscription.
-	 * @param bool             $is_group_toggle Whether a group was turned on or off.
+	 * @param bool             $is_group_toggle Whether a group was turned on or off. False for a
+	 *                                          gift's recipient changing or a subscription moving
+	 *                                          to another customer.
 	 */
-	private static function announce_readers_changed( array $user_ids, $subscription, bool $is_group_toggle = false ): void {
+	public static function announce_readers_changed( array $user_ids, $subscription, bool $is_group_toggle = false ): void {
 		$user_ids = array_values( array_unique( array_filter( array_map( 'intval', $user_ids ), fn( $user_id ) => $user_id > 0 ) ) );
 		if ( empty( $user_ids ) ) {
 			return;
 		}
 		/**
 		 * Fires when who holds a subscription changes in a way no subscription status
-		 * event reports: a gift's recipient changes or is cleared, or a group
-		 * subscription is turned on or off.
+		 * event reports: a gift's recipient changes or is cleared, a group
+		 * subscription is turned on or off, or an admin moves the subscription to
+		 * another customer.
 		 *
 		 * @param int[]            $user_ids        Readers who may have gained or lost the subscription.
 		 * @param \WC_Subscription $subscription    The subscription.
 		 * @param bool             $is_group_toggle Whether a group was turned on or off, which names
-		 *                                          its members. Otherwise a gift's recipient changed. A
+		 *                                          its members. Otherwise a gift's recipient changed
+		 *                                          or the subscription moved to another customer. A
 		 *                                          reader can be both a recipient and a member, so
 		 *                                          membership alone doesn't tell the two apart.
 		 */

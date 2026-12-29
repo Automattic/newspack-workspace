@@ -45,21 +45,29 @@ function lockContent( ras: NewspackReaderActivation, settings: MeteringSettings 
 	}
 	document.body.classList.add( 'newspack-content-locked' );
 
-	// Remove campaign prompts.
-	const prompts = document.querySelectorAll( '.newspack-popup' );
-	const overlays = ras?.overlays?.get() || [];
-	prompts.forEach( prompt => {
-		( prompt.parentNode as ParentNode ).removeChild( prompt );
-		if ( overlays.length ) {
-			overlays.forEach( overlay => {
-				if ( 0 === overlay.indexOf( 'prompt_' ) ) {
-					ras.overlays.remove( overlay );
-				}
-			} );
-		}
-	} );
-	// Replace content.
+	// Prompts set to show on gated content stay. A scroll-triggered one is revealed by a
+	// marker inside the article, so its marker has to outlive the content.
+	const prompts = [ ...document.querySelectorAll( '.newspack-popup' ) ];
+	const keptIds = prompts.filter( prompt => prompt.hasAttribute( 'data-show-on-gated-views' ) ).map( prompt => prompt.id );
+	const markers = [ ...content.querySelectorAll( '.page-position-marker' ) ].filter( marker =>
+		keptIds.includes( marker.id.replace( 'page-position-marker_', '' ) )
+	);
+
+	// Replace content. This is what withholds the article, so it comes before any cleanup that could fail.
 	content.innerHTML = settings.excerpt;
+	markers.forEach( marker => content.querySelector( `[id="${ marker.id }"]` )?.remove() );
+	content.prepend( ...markers );
+
+	// Remove the other campaign prompts.
+	const removedPrompts = prompts.filter( prompt => ! keptIds.includes( prompt.id ) );
+	removedPrompts.forEach( prompt => prompt.remove() );
+	if ( removedPrompts.length ) {
+		// Copied, because removing an overlay changes the list.
+		[ ...( ras?.overlays?.get() || [] ) ]
+			.filter( overlay => overlay.startsWith( 'prompt_' ) && ! keptIds.includes( overlay.slice( 'prompt_'.length ) ) )
+			.forEach( overlay => ras.overlays.remove( overlay ) );
+	}
+
 	// Remove comments.
 	const commentsEl = document.getElementById( 'comments' );
 	if ( commentsEl ) {

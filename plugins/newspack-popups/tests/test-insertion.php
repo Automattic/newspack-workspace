@@ -779,6 +779,32 @@ class InsertionTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
+	 * A caller that lists its own posts sets the page's number of posts, which decides whether
+	 * a prompt with a higher number shows at the end.
+	 */
+	public function test_archive_prompt_end_follows_given_number_of_posts() {
+		Newspack_Popups_Model::set_popup_options(
+			self::$popup_id,
+			[
+				'placement'                      => 'archives',
+				'frequency'                      => 'always',
+				'archive_insertion_posts_count'  => 10,
+				'archive_insertion_is_repeating' => false,
+			]
+		);
+		$post_ids = self::factory()->post->create_many( 2 );
+		$this->go_to( home_url() );
+		$GLOBALS['post']                 = get_post( end( $post_ids ) ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$GLOBALS['wp_query']->post_count = 2;
+
+		$get_prompt = function ( $position, $total_posts ) {
+			return Newspack_Popups_Inserter::get_inline_prompt_html_for_archive_pages( $position, 'div', null, '', $total_posts );
+		};
+		self::assertSame( '', $get_prompt( 2, 4 ), 'The main query has 2 posts, but the page goes on.' );
+		self::assertStringContainsString( self::$popup_content, $get_prompt( 4, 4 ), 'The page ends at 4 posts.' );
+	}
+
+	/**
 	 * Archive page type gate uses continue, not return — a skipped prompt does not
 	 * suppress subsequent prompts in the same loop iteration.
 	 */

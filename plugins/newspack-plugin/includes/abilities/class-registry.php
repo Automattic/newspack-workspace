@@ -132,6 +132,10 @@ final class Registry {
 	 * - `preflight`: money only, callable( $input ): array|WP_Error, what the
 	 *   call expects to do, pinned when a person approves it.
 	 * - `changes`: callable( $input, $output ): array, what changed.
+	 * - `recover`: money only, callable( $input, $log_id, $progress ), what a
+	 *   call did before the site crashed. Returns the call's result or error,
+	 *   null when it did nothing, or Money_Call::crashed() when the site can't
+	 *   tell. It must not change anything. Without it, no crash can be resolved.
 	 * - `approval_ttl`: seconds an approval stays valid.
 	 *
 	 * Registering a name twice returns the existing ability.

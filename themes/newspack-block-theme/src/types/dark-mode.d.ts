@@ -8,6 +8,7 @@ declare global {
 		isDarkBase?: boolean;
 		palette?: Record< string, string >;
 		lightPalette?: Record< string, string >;
+		darkSlugs?: string[];
 		css?: string;
 		settingsUrl?: string;
 	}

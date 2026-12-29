@@ -285,6 +285,23 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * A block saved above the posts cap counts as the capped size in the page math, as it renders.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_page_shares_use_the_capped_posts_to_show() {
+		$GLOBALS['_wp_current_template_content'] = self::contextual_block_markup( 150 ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$this->assertSame(
+			[
+				'first' => 100,
+				'later' => 100,
+			],
+			Newspack_Content_Blocks\Contextual_Query::get_page_shares()
+		);
+	}
+
+	/**
 	 * Sticky posts lead the ordered list once and never repeat on later pages.
 	 */
 	public function test_sticky_posts_come_first_and_page_with_the_rest() {
@@ -604,6 +621,38 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 		wp_delete_post( $pattern_id, true );
 		$this->assertFalse( get_transient( Newspack_Content_Blocks\Contextual_Query::PAGINATION_FLAG ) );
+	}
+
+	/**
+	 * On a single page, a deduplicating Static Carousel in the block template
+	 * keeps its picks out of a Content Loop in the page's content.
+	 */
+	public function test_template_static_carousel_picks_excluded_on_singular() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 4, $category_id );
+		$markup      = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":3} /-->';
+		$page_id     = self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_content' => $markup,
+			]
+		);
+		$this->go_to( get_permalink( $page_id ) );
+		$GLOBALS['_wp_current_template_content'] = sprintf( '<!-- wp:newspack-blocks/carousel {"specificMode":true,"specificPosts":[%d]} /-->', $posts[0] ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$this->assertSame( [ $posts[0] ], Newspack_Content_Blocks\Contextual_Query::get_template_specific_posts() );
+		$this->assertSame( [ $posts[1], $posts[2], $posts[3] ], self::rendered_ids( do_blocks( $markup ) ) );
+	}
+
+	/**
+	 * Only Content Loops count as contextual blocks of a template, whatever
+	 * attributes a Carousel carries.
+	 */
+	public function test_template_carousel_is_not_a_contextual_block() {
+		$GLOBALS['_wp_current_template_content'] = '<!-- wp:newspack-blocks/carousel {"contextualMode":true} /-->' . self::contextual_block_markup( 2 ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$this->assertSame( [ self::BLOCK_NAME ], array_column( Newspack_Content_Blocks\Contextual_Query::get_template_blocks(), 'blockName' ) );
 	}
 
 	/**

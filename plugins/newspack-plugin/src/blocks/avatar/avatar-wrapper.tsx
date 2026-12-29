@@ -33,6 +33,10 @@ type AvatarWrapperProps = {
 	placeholder?: boolean;
 	/** Style object with the --overlap-mask and --overlap-mask-rtl CSS custom properties. */
 	overlapMaskStyle?: Record< string, string >;
+	/** Sponsor site the image links to when it is a sponsor's logo. */
+	sponsorUrl?: string;
+	/** Whether the image is a sponsor's logo rather than an author's avatar. */
+	isSponsor?: boolean;
 };
 
 /**
@@ -44,9 +48,19 @@ type AvatarWrapperProps = {
  * @param props.attributes       Block attributes.
  * @param props.placeholder      Whether to render a placeholder instead of an image.
  * @param props.overlapMaskStyle Style object with the --overlap-mask and --overlap-mask-rtl CSS custom properties.
+ * @param props.sponsorUrl       Sponsor site the image links to when it is a sponsor's logo.
+ * @param props.isSponsor        Whether the image is a sponsor's logo rather than an author's avatar.
  * @return The avatar wrapper element.
  */
-const AvatarWrapper = ( { avatar, size, attributes, placeholder = false, overlapMaskStyle = {} }: AvatarWrapperProps ) => {
+const AvatarWrapper = ( {
+	avatar,
+	size,
+	attributes,
+	placeholder = false,
+	overlapMaskStyle = {},
+	sponsorUrl = '',
+	isSponsor = false,
+}: AvatarWrapperProps ) => {
 	const borderProps = useBorderProps( attributes );
 
 	// Debounce the size used for image fetching so dragging the slider
@@ -90,14 +104,24 @@ const AvatarWrapper = ( { avatar, size, attributes, placeholder = false, overlap
 		return null;
 	}
 
-	const doubledSizedSrc = addQueryArgs( removeQueryArgs( avatarSrc, 's' ), {
-		s: imageFetchSize * 2,
-	} );
+	const imageSrc = isSponsor
+		? avatarSrc
+		: addQueryArgs( removeQueryArgs( avatarSrc, 's' ), {
+				s: imageFetchSize * 2,
+		  } );
+	const showsLink = Boolean( attributes.linkToAuthorArchive ) && ( ! isSponsor || Boolean( sponsorUrl ) );
 	const avatarImage = (
 		<img
-			src={ doubledSizedSrc }
+			src={ imageSrc }
 			alt={ avatar?.alt || '' }
-			className={ clsx( 'avatar', 'avatar-' + size, 'photo', 'wp-block-newspack-avatar__image', borderProps.className ) }
+			className={ clsx(
+				'avatar',
+				'avatar-' + size,
+				'photo',
+				'wp-block-newspack-avatar__image',
+				isSponsor && 'is-sponsor-logo',
+				borderProps.className
+			) }
 			style={ {
 				width: size,
 				height: size,
@@ -115,8 +139,12 @@ const AvatarWrapper = ( { avatar, size, attributes, placeholder = false, overlap
 				} as CSSProperties
 			}
 		>
-			{ attributes.linkToAuthorArchive ? (
-				<a href="#avatar-pseudo-link" className="wp-block-newspack-avatar__link" onClick={ event => event.preventDefault() }>
+			{ showsLink ? (
+				<a
+					href={ isSponsor ? sponsorUrl : '#avatar-pseudo-link' }
+					className="wp-block-newspack-avatar__link"
+					onClick={ event => event.preventDefault() }
+				>
 					{ avatarImage }
 				</a>
 			) : (

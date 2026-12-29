@@ -423,8 +423,9 @@ class Template_Helper {
 
 		$block_name = 'newspack-blocks/homepage-articles';
 
-		// Check if the required block is registered.
-		if ( ! \WP_Block_Type_Registry::get_instance()->is_registered( $block_name ) ) {
+		// Without Newspack Content Blocks, the Newspack Block Theme registers a stand-in under the same name that renders nothing; its editor script tells it apart.
+		$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( $block_name );
+		if ( ! $block_type || in_array( 'newspack-block-theme-block-fallbacks', (array) $block_type->editor_script_handles, true ) ) {
 			// Surface dependency for logged-in editors.
 			return ( current_user_can( 'edit_posts' ) )
 				/* translators: %s is the block name */

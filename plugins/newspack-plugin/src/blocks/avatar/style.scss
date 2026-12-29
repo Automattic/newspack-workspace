@@ -35,6 +35,13 @@
 			height: var(--avatar-size);
 			width: var(--avatar-size);
 		}
+
+		.is-sponsor-logo {
+			background: color-mix(in oklab, currentcolor 8%, transparent);
+			box-sizing: border-box;
+			object-fit: contain;
+			padding: calc(var(--avatar-size) * 0.15);
+		}
 	}
 
 	.newspack-avatar-wrapper--placeholder {

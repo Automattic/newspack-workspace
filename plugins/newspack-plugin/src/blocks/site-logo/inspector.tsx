@@ -31,13 +31,15 @@ type InspectorProps = {
 	logos: LogoImages;
 	onChangeLogo?: ( slot: LogoSlot, image: LogoImage | null ) => void;
 	canSwitch: boolean;
+	showsTitle?: boolean;
 };
 
-export default function Inspector( { attributes, setAttributes, clientId, logos, onChangeLogo, canSwitch }: InspectorProps ) {
+export default function Inspector( { attributes, setAttributes, clientId, logos, onChangeLogo, canSwitch, showsTitle = false }: InspectorProps ) {
 	const onSelectLogo = ( slot: LogoSlot ) => setAttributes( { logo: slot } );
 	const { logo, inDarkMode, width, isLink, linkTarget } = attributes;
 	const [ palette ] = useSettings( 'color.palette' ) as [ { slug: string; color: string }[] | undefined ];
 	const getColor = ( slug: string ) => palette?.find( color => color.slug === slug )?.color;
+	const linkLabel = showsTitle ? __( 'Link to Home', 'newspack-plugin' ) : __( 'Link image to home', 'newspack-plugin' );
 
 	const renderPicker = ( slots: LogoSlot[], label: string ) => (
 		<div role="group" aria-label={ label }>
@@ -85,7 +87,7 @@ export default function Inspector( { attributes, setAttributes, clientId, logos,
 						  )
 						: __( 'These logos are shared across your site. An administrator can change them.', 'newspack-plugin' ) }
 				</p>
-				{ canSwitch && (
+				{ canSwitch && ! showsTitle && (
 					<ToolsPanelItem
 						panelId={ clientId }
 						isShownByDefault
@@ -113,33 +115,35 @@ export default function Inspector( { attributes, setAttributes, clientId, logos,
 				panelId={ clientId }
 				resetAll={ () => setAttributes( { width: undefined, isLink: true, linkTarget: '_self' } ) }
 			>
-				<ToolsPanelItem
-					panelId={ clientId }
-					isShownByDefault
-					label={ __( 'Image width', 'newspack-plugin' ) }
-					hasValue={ () => !! width }
-					onDeselect={ () => setAttributes( { width: undefined } ) }
-				>
-					<RangeControl
-						__next40pxDefaultSize
-						__nextHasNoMarginBottom
+				{ ! showsTitle && (
+					<ToolsPanelItem
+						panelId={ clientId }
+						isShownByDefault
 						label={ __( 'Image width', 'newspack-plugin' ) }
-						min={ MIN_WIDTH }
-						max={ MAX_WIDTH }
-						value={ width ?? DEFAULT_WIDTH }
-						onChange={ value => setAttributes( { width: value } ) }
-					/>
-				</ToolsPanelItem>
+						hasValue={ () => !! width }
+						onDeselect={ () => setAttributes( { width: undefined } ) }
+					>
+						<RangeControl
+							__next40pxDefaultSize
+							__nextHasNoMarginBottom
+							label={ __( 'Image width', 'newspack-plugin' ) }
+							min={ MIN_WIDTH }
+							max={ MAX_WIDTH }
+							value={ width ?? DEFAULT_WIDTH }
+							onChange={ value => setAttributes( { width: value } ) }
+						/>
+					</ToolsPanelItem>
+				) }
 				<ToolsPanelItem
 					panelId={ clientId }
 					isShownByDefault
-					label={ __( 'Link image to home', 'newspack-plugin' ) }
+					label={ linkLabel }
 					hasValue={ () => ! isLink }
 					onDeselect={ () => setAttributes( { isLink: true } ) }
 				>
 					<ToggleControl
 						__nextHasNoMarginBottom
-						label={ __( 'Link image to home', 'newspack-plugin' ) }
+						label={ linkLabel }
 						checked={ isLink }
 						onChange={ value => setAttributes( { isLink: value } ) }
 					/>

@@ -279,16 +279,16 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 	 */
 	public function test_will_consume_inbound_pass_follows_the_handler() {
 		$callback   = [ Newsletters_Access::class, 'handle_inbound_request_action' ];
-		$was_hooked = has_action( 'init', $callback );
+		$was_hooked = has_action( 'wp', $callback );
 		if ( false !== $was_hooked ) {
-			remove_action( 'init', $callback, $was_hooked );
+			remove_action( 'wp', $callback, $was_hooked );
 		}
 		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
 		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
 		try {
 			$this->assertFalse( Newsletters_Access::will_consume_inbound_pass(), 'Not hooked: nothing consumes the token.' );
 
-			add_action( 'init', $callback, 2 );
+			add_action( 'wp', $callback, 1 );
 			$this->assertTrue( Newsletters_Access::will_consume_inbound_pass(), 'Hooked, for a reader it handles.' );
 
 			update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 0, false );
@@ -301,9 +301,9 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 			$this->assertFalse( Newsletters_Access::will_consume_inbound_pass(), 'Hooked, but it skips editors.' );
 		} finally {
 			wp_set_current_user( 0 );
-			remove_action( 'init', $callback, 2 );
+			remove_action( 'wp', $callback, 1 );
 			if ( false !== $was_hooked ) {
-				add_action( 'init', $callback, $was_hooked );
+				add_action( 'wp', $callback, $was_hooked );
 			}
 			\Newspack\Content_Gate_Advanced_Settings::reset_cache();
 		}
@@ -671,257 +671,6 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Build a signed cookie value the way Newsletters_Access does in production.
-	 * Used by tests that need to seed $_COOKIE with a valid signed value.
-	 *
-	 * @param string   $payload Cookie payload ("1" or post ID as string).
-	 * @param int|null $expiry  Unix timestamp at which the cookie expires.
-	 *                          Defaults to 1 hour in the future.
-	 *
-	 * @return string
-	 */
-	private function build_signed_cookie_value( $payload, $expiry = null ) {
-		if ( null === $expiry ) {
-			$expiry = time() + HOUR_IN_SECONDS;
-		}
-		$body = $payload . '.' . $expiry;
-		$hmac = hash_hmac( 'sha256', $body, wp_salt( Newsletters_Access::COOKIE_SALT_KEY ) );
-		return $body . '|' . $hmac;
-	}
-
-	/**
-	 * Test that filter_post_restricted() returns false when the site-wide bypass cookie is set.
-	 */
-	public function test_bypass_filter_returns_false_when_cookie_present() {
-		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
-		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
-		$_COOKIE[ Newsletters_Access::COOKIE_NAME ] = $this->build_signed_cookie_value( '1' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$result = Newsletters_Access::filter_post_restricted( true, 123, 0 );
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertFalse( $result );
-	}
-
-	/**
-	 * Test that filter_post_restricted() preserves the input value when no bypass cookie is present.
-	 */
-	public function test_bypass_filter_preserves_value_when_cookie_absent() {
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertTrue( Newsletters_Access::filter_post_restricted( true, 123, 0 ) );
-		$this->assertFalse( Newsletters_Access::filter_post_restricted( false, 123, 0 ) );
-	}
-
-	/**
-	 * Test that is_cookie_set() correctly reads from the $_COOKIE superglobal.
-	 */
-	public function test_is_cookie_set_reads_cookie_superglobal() {
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertFalse( Newsletters_Access::is_cookie_set() );
-		$_COOKIE[ Newsletters_Access::COOKIE_NAME ] = $this->build_signed_cookie_value( '1' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertTrue( Newsletters_Access::is_cookie_set() );
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-	}
-
-	/**
-	 * Test that filter_post_restricted() returns false when the single-post cookie matches the current post ID.
-	 */
-	public function test_bypass_filter_returns_false_for_matching_single_post_cookie() {
-		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
-		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
-		$_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] = $this->build_signed_cookie_value( '42' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$result = Newsletters_Access::filter_post_restricted( true, 42, 0 );
-		unset( $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertFalse( $result );
-	}
-
-	/**
-	 * Test that filter_post_restricted() preserves the value when the single-post cookie is for a different post.
-	 */
-	public function test_bypass_filter_preserves_value_for_nonmatching_single_post_cookie() {
-		$_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] = $this->build_signed_cookie_value( '42' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		// Reader has bypass for post 42, but is now viewing post 99 — stay gated.
-		$result = Newsletters_Access::filter_post_restricted( true, 99, 0 );
-		unset( $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertTrue( $result );
-	}
-
-	/**
-	 * Test that filter_post_restricted() ignores a single-post cookie containing a non-numeric value.
-	 */
-	public function test_bypass_filter_ignores_garbage_single_post_cookie() {
-		$_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] = 'not-an-id'; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$result = Newsletters_Access::filter_post_restricted( true, 42, 0 );
-		unset( $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertTrue( $result );
-	}
-
-	/**
-	 * Test that filter_wc_memberships_is_post_public() returns true when the
-	 * site-wide bypass cookie is present.
-	 */
-	public function test_wc_memberships_filter_returns_true_when_cookie_present() {
-		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
-		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
-		$_COOKIE[ Newsletters_Access::COOKIE_NAME ] = $this->build_signed_cookie_value( '1' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$result = Newsletters_Access::filter_wc_memberships_is_post_public( false );
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertTrue( $result );
-	}
-
-	/**
-	 * Test that filter_wc_memberships_is_post_public() preserves the incoming
-	 * value when no bypass cookie is present.
-	 */
-	public function test_wc_memberships_filter_preserves_value_when_cookie_absent() {
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		// Should leave whatever WC (or another filter) already decided.
-		$this->assertFalse( Newsletters_Access::filter_wc_memberships_is_post_public( false ) );
-		$this->assertTrue( Newsletters_Access::filter_wc_memberships_is_post_public( true ) );
-	}
-
-	/**
-	 * Test that filter_wc_memberships_is_post_public() short-circuits when the
-	 * setting is disabled, returning the unchanged input value.
-	 */
-	public function test_wc_memberships_filter_short_circuits_when_setting_disabled() {
-		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 0, false );
-		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
-		$_COOKIE[ Newsletters_Access::COOKIE_NAME ] = $this->build_signed_cookie_value( '1' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$result = Newsletters_Access::filter_wc_memberships_is_post_public( false );
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertFalse( $result );
-	}
-
-	/**
-	 * Test that filter_wc_memberships_is_post_public() returns true when the
-	 * single-post bypass cookie matches the currently queried post.
-	 */
-	public function test_wc_memberships_filter_returns_true_for_matching_single_post_cookie() {
-		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
-		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
-		$post_id = $this->factory->post->create();
-		$this->go_to( get_permalink( $post_id ) );
-		$_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] = $this->build_signed_cookie_value( (string) $post_id ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$result = Newsletters_Access::filter_wc_memberships_is_post_public( false );
-		unset( $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertTrue( $result );
-	}
-
-	/**
-	 * Test that filter_wc_memberships_is_post_public() preserves the incoming
-	 * value when the single-post bypass cookie is for a different post.
-	 */
-	public function test_wc_memberships_filter_preserves_value_for_nonmatching_single_post_cookie() {
-		$cookie_post  = $this->factory->post->create();
-		$viewing_post = $this->factory->post->create();
-		$this->go_to( get_permalink( $viewing_post ) );
-		$_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] = $this->build_signed_cookie_value( (string) $cookie_post ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$result = Newsletters_Access::filter_wc_memberships_is_post_public( false );
-		unset( $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertFalse( $result );
-	}
-
-	/**
-	 * When the site-wide bypass cookie is already set (from the signed path),
-	 * the UTM fallback handler must short-circuit and not redundantly set the
-	 * per-post cookie. The cache-defeat side effects still happen (verified by
-	 * the existing batcache_cancel/nocache_headers tests via the always-runs
-	 * branch), but validation + cookie set are skipped.
-	 */
-	public function test_utm_fallback_skips_when_site_wide_cookie_already_set() {
-		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
-
-		$post_id = $this->factory->post->create( [ 'post_type' => 'post' ] );
-		$this->create_sent_newsletter_with_link( 'list_abc', get_permalink( $post_id ) );
-
-		// Reader already has the site-wide cookie from the signed path.
-		$_COOKIE[ Newsletters_Access::COOKIE_NAME ] = $this->build_signed_cookie_value( '1' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-
-		$_GET['utm_medium'] = 'email';
-		$_GET['utm_source'] = 'list_abc';
-		$this->go_to( get_permalink( $post_id ) . '?utm_medium=email&utm_source=list_abc' );
-
-		add_filter(
-			'newspack_newsletters_access_is_valid_send_list_id',
-			function( $valid, $list_id ) {
-				return 'list_abc' === $list_id ? true : null;
-			},
-			10,
-			2
-		);
-
-		// Clear the single-post cookie so we can detect whether the handler
-		// would have set it.
-		unset( $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-
-		$result = Newsletters_Access::process_utm_fallback_request( false );
-
-		unset( $_GET['utm_medium'], $_GET['utm_source'] );
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-
-		$this->assertSame( 'skipped', $result['action'], 'site-wide cookie should short-circuit UTM handler' );
-	}
-
-	/**
-	 * Bug regression: filter_wc_memberships_is_post_public must use the
-	 * $post_id arg dispatched by WC Memberships (not get_queried_object_id)
-	 * so that single-post bypass is correctly scoped during cap checks,
-	 * loop restrict_post, REST output, and widget queries that ask about
-	 * a post unrelated to the main queried object.
-	 */
-	public function test_wc_memberships_filter_honors_post_id_arg_over_queried_object() {
-		$cookie_post  = $this->factory->post->create( [ 'post_type' => 'post' ] );
-		$queried_post = $this->factory->post->create( [ 'post_type' => 'post' ] );
-		$other_post   = $this->factory->post->create( [ 'post_type' => 'post' ] );
-
-		// Simulate being on the queried_post page in the main query.
-		$this->go_to( get_permalink( $queried_post ) );
-
-		// Reader has single-post bypass for $cookie_post.
-		$_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] = $this->build_signed_cookie_value( (string) $cookie_post ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
-		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
-
-		// WC asks: is $cookie_post public? With the $post_id arg honored, YES.
-		$this->assertTrue(
-			Newsletters_Access::filter_wc_memberships_is_post_public( false, $cookie_post ),
-			'WC dispatching with the cookie-scoped post must grant bypass regardless of the main query.'
-		);
-
-		// WC asks: is $other_post public? With the $post_id arg honored, NO.
-		$this->assertFalse(
-			Newsletters_Access::filter_wc_memberships_is_post_public( false, $other_post ),
-			'WC dispatching with an unrelated post must NOT grant bypass even on a single-post-cookie page.'
-		);
-
-		// WC asks: is $queried_post public (the page being viewed)? NO, the cookie isn't for it.
-		$this->assertFalse(
-			Newsletters_Access::filter_wc_memberships_is_post_public( false, $queried_post ),
-			'WC dispatching with the queried post must NOT grant bypass when the cookie is for a different post.'
-		);
-
-		unset( $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-	}
-
-	/**
-	 * Bug regression: when WC dispatches the filter without a $post_id
-	 * (some edge call sites), fall back to get_queried_object_id() so
-	 * legacy "1-arg" behavior still works on a singular page.
-	 */
-	public function test_wc_memberships_filter_falls_back_to_queried_object_when_post_id_null() {
-		$cookie_post = $this->factory->post->create( [ 'post_type' => 'post' ] );
-		$this->go_to( get_permalink( $cookie_post ) );
-
-		$_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] = $this->build_signed_cookie_value( (string) $cookie_post ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
-		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
-
-		$this->assertTrue( Newsletters_Access::filter_wc_memberships_is_post_public( false ) );
-		$this->assertTrue( Newsletters_Access::filter_wc_memberships_is_post_public( false, null ) );
-
-		unset( $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-	}
-
-	/**
 	 * Bug regression: the wc_memberships_is_post_public hook must be
 	 * registered with accepted_args = 2.
 	 */
@@ -948,7 +697,7 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 	/**
 	 * Regression: filter_wc_memberships_is_post_public should not turn a
 	 * `false` return from another callback into `true` simply by being
-	 * registered. Without a bypass cookie or single-post match, the
+	 * registered. Without a bypass grant, the
 	 * incoming value should pass through unchanged.
 	 */
 	public function test_wc_memberships_filter_passes_through_when_no_bypass() {
@@ -957,8 +706,6 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 		// Re-init to register the verification hooks under the conditional registration.
 		Newsletters_Access::init();
 
-		// No cookies set, no single-post cookie. Filter should be a pass-through.
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ], $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		$this->assertFalse( Newsletters_Access::filter_wc_memberships_is_post_public( false, 123 ) );
 		$this->assertTrue( Newsletters_Access::filter_wc_memberships_is_post_public( true, 123 ) );
 	}
@@ -1049,12 +796,6 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 			$_GET['utm_medium'],
 			$_GET['utm_source']
 		);
-		// phpcs:disable WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		unset(
-			$_COOKIE[ Newsletters_Access::COOKIE_NAME ],
-			$_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ]
-		);
-		// phpcs:enable WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 
 		// B3 transient cache cleanup — the 1-hour transient persists across
 		// tests in object cache, so leftover cached newsletter IDs from one
@@ -1170,19 +911,6 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that filter_post_restricted() short-circuits when the bypass setting
-	 * is disabled, returning the unchanged input value even when a cookie is set.
-	 */
-	public function test_bypass_filter_short_circuits_when_setting_disabled() {
-		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 0, false );
-		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
-		$_COOKIE[ Newsletters_Access::COOKIE_NAME ] = '1'; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$result = Newsletters_Access::filter_post_restricted( true, 123, 0 );
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertTrue( $result );
-	}
-
-	/**
 	 * Cache-invalidation regression: get_linked_post_ids_for_newsletter must
 	 * return a fresh result after newspack_email_html post meta is updated.
 	 * If the cache isn't invalidated, a stale entry would grant bypass for
@@ -1275,30 +1003,6 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Verify the signed-path inbound action is registered with the thin
-	 * wrapper that doesn't take args, so WP's empty-string padding on
-	 * do_action('init') cannot break it.
-	 */
-	public function test_init_action_registered_with_thin_wrapper() {
-		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
-		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
-		// Re-init with the option flipped on so the conditional hook registration takes effect.
-		Newsletters_Access::init();
-
-		global $wp_filter;
-		$found = false;
-		foreach ( $wp_filter['init']->callbacks[2] ?? [] as $cb ) {
-			if ( is_array( $cb['function'] )
-				&& $cb['function'][0] === Newsletters_Access::class
-				&& $cb['function'][1] === 'handle_inbound_request_action'
-			) {
-				$found = true;
-			}
-		}
-		$this->assertTrue( $found, 'handle_inbound_request_action must be registered on init priority 2' );
-	}
-
-	/**
 	 * Verify the UTM-fallback action is registered with the thin wrapper.
 	 */
 	public function test_wp_action_registered_with_thin_wrapper() {
@@ -1318,93 +1022,5 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 			}
 		}
 		$this->assertTrue( $found, 'handle_utm_fallback_request_action must be registered on wp priority 10' );
-	}
-
-	/**
-	 * Bug regression: set_bypass_cookie() must update $_COOKIE so filters that
-	 * run later in the same request can see the bypass.
-	 */
-	public function test_set_bypass_cookie_updates_cookie_superglobal() {
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$method = new \ReflectionMethod( Newsletters_Access::class, 'set_bypass_cookie' );
-		$method->setAccessible( true );
-		$method->invoke( null );
-		// Cookie must be a signed value that is_cookie_set() accepts.
-		$this->assertArrayHasKey( Newsletters_Access::COOKIE_NAME, $_COOKIE ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertTrue( Newsletters_Access::is_cookie_set(), 'set_bypass_cookie must set a value that is_cookie_set() accepts' );
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-	}
-
-	/**
-	 * Bug regression: set_single_post_bypass_cookie() must update $_COOKIE.
-	 */
-	public function test_set_single_post_bypass_cookie_updates_cookie_superglobal() {
-		unset( $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$method = new \ReflectionMethod( Newsletters_Access::class, 'set_single_post_bypass_cookie' );
-		$method->setAccessible( true );
-		$method->invoke( null, 42 );
-		// Cookie must be a signed value that get_single_post_bypass_id() can decode to 42.
-		$this->assertSame( 42, Newsletters_Access::get_single_post_bypass_id(), 'set_single_post_bypass_cookie must set a value that get_single_post_bypass_id() returns as the post ID' );
-		unset( $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-	}
-
-	/**
-	 * Bug regression: a presence-only cookie value (no signature) must
-	 * not be honored as authorization. Anyone who knows the cookie name
-	 * could otherwise set "1" in DevTools and bypass the gate.
-	 */
-	public function test_is_cookie_set_rejects_unsigned_value() {
-		$_COOKIE[ Newsletters_Access::COOKIE_NAME ] = '1'; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertFalse( Newsletters_Access::is_cookie_set() );
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-	}
-
-	/**
-	 * Bug regression: a presence-only single-post cookie value (no
-	 * signature) must not be honored as authorization.
-	 */
-	public function test_get_single_post_bypass_id_rejects_unsigned_value() {
-		$_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] = '42'; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertNull( Newsletters_Access::get_single_post_bypass_id() );
-		unset( $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-	}
-
-	/**
-	 * Bug regression: tampering the payload portion of a signed cookie
-	 * value (without re-signing) must invalidate the cookie.
-	 */
-	public function test_is_cookie_set_rejects_tampered_value() {
-		$valid                                      = $this->build_signed_cookie_value( '1' );
-		list( $body, $hmac )                        = explode( '|', $valid );
-		// Mutate the body but keep the original HMAC.
-		$tampered                                   = '2.' . explode( '.', $body )[1] . '|' . $hmac;
-		$_COOKIE[ Newsletters_Access::COOKIE_NAME ] = $tampered; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertFalse( Newsletters_Access::is_cookie_set() );
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-	}
-
-	/**
-	 * Bug regression: an expired signed cookie (expiry in the past) must
-	 * not be honored, even with a correct HMAC.
-	 */
-	public function test_is_cookie_set_rejects_expired_value() {
-		$expired_value                              = $this->build_signed_cookie_value( '1', time() - 60 );
-		$_COOKIE[ Newsletters_Access::COOKIE_NAME ] = $expired_value; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertFalse( Newsletters_Access::is_cookie_set() );
-		unset( $_COOKIE[ Newsletters_Access::COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-	}
-
-	/**
-	 * Bug regression: a single-post cookie value signed with a different
-	 * secret (or class's salt key) must be rejected.
-	 */
-	public function test_get_single_post_bypass_id_rejects_foreign_signature() {
-		// Sign with the wrong salt key (mimicking a cookie minted by a
-		// different feature or an attacker without our secret).
-		$body                                                   = '42.' . ( time() + HOUR_IN_SECONDS );
-		$wrong_hmac                                             = hash_hmac( 'sha256', $body, wp_salt( 'some_other_key' ) );
-		$_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] = $body . '|' . $wrong_hmac; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->assertNull( Newsletters_Access::get_single_post_bypass_id() );
-		unset( $_COOKIE[ Newsletters_Access::SINGLE_POST_COOKIE_NAME ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 	}
 }

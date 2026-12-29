@@ -2437,6 +2437,132 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Create a reader with the given stored newsletter signups.
+	 *
+	 * @param string     $name     Human name.
+	 * @param array|null $list_ids The stored list IDs, or null to store nothing.
+	 *
+	 * @return int The new user ID.
+	 */
+	private function create_newsletter_reader( string $name, ?array $list_ids ): int {
+		$user_id = $this->create_reader( $name );
+		if ( null !== $list_ids ) {
+			\Newspack\Reader_Data::update_item( $user_id, 'newsletter_subscribed_lists', wp_json_encode( $list_ids ) );
+		}
+		return $user_id;
+	}
+
+	/**
+	 * The Newsletters filter lists the readers signed up to any selected list, and
+	 * "No newsletters" lists those with no stored signups. Chosen together, the two
+	 * widen like any other pair of options.
+	 */
+	public function test_newsletter_filter_matches_any_selected_list_or_no_list() {
+		$this->login_admin();
+		$daily  = $this->create_newsletter_list( 'Daily Brief' );
+		$weekly = $this->create_newsletter_list( 'Weekend Read' );
+
+		$on_daily      = $this->create_newsletter_reader( 'OnDaily', [ $daily ] );
+		$on_weekly     = $this->create_newsletter_reader( 'OnWeekly', [ $weekly ] );
+		$on_both       = $this->create_newsletter_reader( 'OnBoth', [ $weekly, $daily ] );
+		$unsubscribed  = $this->create_newsletter_reader( 'Unsubscribed', [] );
+		$never_stored  = $this->create_newsletter_reader( 'NeverStored', null );
+		$no_newsletter = Subscribers_Wizard::NO_NEWSLETTERS;
+
+		$this->assertSame( [ $on_daily, $on_both ], $this->filtered_ids( [ 'newsletter' => [ $daily ] ] ) );
+		$this->assertSame( [ $on_daily, $on_weekly, $on_both ], $this->filtered_ids( [ 'newsletter' => [ $daily, $weekly ] ] ) );
+		$this->assertSame( [ $unsubscribed, $never_stored ], $this->filtered_ids( [ 'newsletter' => [ $no_newsletter ] ] ) );
+		$this->assertSame( [ $on_weekly, $on_both, $unsubscribed, $never_stored ], $this->filtered_ids( [ 'newsletter' => [ $no_newsletter, $weekly ] ] ) );
+	}
+
+	/**
+	 * A list ID matches whole, however it was stored. An email service's numeric
+	 * ID must not match a longer ID that starts with it, and a writer that stored
+	 * the ID as a number, or left the list as a JSON object, still matches. That
+	 * object's keys are not list IDs.
+	 */
+	public function test_newsletter_filter_matches_a_whole_list_id() {
+		$this->login_admin();
+		$on_12_string = $this->create_newsletter_reader( 'OnTwelveString', [ '12', 'abc' ] );
+		$on_12_number = $this->create_newsletter_reader( 'OnTwelveNumber', [ 7, 12 ] );
+		$on_12_keyed  = $this->create_newsletter_reader(
+			'OnTwelveKeyed',
+			[
+				1 => '12',
+				2 => 'abc',
+			]
+		);
+		$this->create_newsletter_reader( 'OnLongerIds', [ '123', 312, 'x12' ] );
+
+		$this->assertSame( [ $on_12_string, $on_12_number, $on_12_keyed ], $this->filtered_ids( [ 'newsletter' => [ '12' ] ] ) );
+		$this->assertSame( [], $this->filtered_ids( [ 'newsletter' => [ '2' ] ] ) );
+
+		// An ID is matched as text, in the form the meta is saved in.
+		$on_tag = $this->create_newsletter_reader( 'OnTag', [ 'tag-12-a.b/c' ] );
+		$this->create_newsletter_reader( 'OnNearMissTag', [ 'tag-12-aXb/c' ] );
+		$this->assertSame( [ $on_tag ], $this->filtered_ids( [ 'newsletter' => [ 'tag-12-a.b/c' ] ] ) );
+	}
+
+	/**
+	 * The Newsletters filter narrows with the others: a reader must match it and
+	 * the Plan status filter.
+	 */
+	public function test_newsletter_filter_narrows_with_the_status_filter() {
+		$this->login_admin();
+		$daily = $this->create_newsletter_list( 'Daily Brief' );
+
+		$active_on_daily = $this->create_newsletter_reader( 'ActiveOnDaily', [ $daily ] );
+		$active_on_none  = $this->create_newsletter_reader( 'ActiveOnNone', [] );
+		$this->create_newsletter_reader( 'FreeOnDaily', [ $daily ] );
+		$this->create_individual_subscription( $active_on_daily );
+		$this->create_individual_subscription( $active_on_none );
+
+		$this->assertSame(
+			[ $active_on_daily ],
+			$this->filtered_ids(
+				[
+					'status'     => [ 'active' ],
+					'newsletter' => [ $daily ],
+				]
+			)
+		);
+		$this->assertSame(
+			[ $active_on_none ],
+			$this->filtered_ids(
+				[
+					'status'     => [ 'active' ],
+					'newsletter' => [ Subscribers_Wizard::NO_NEWSLETTERS ],
+				]
+			)
+		);
+	}
+
+	/**
+	 * The screen's filter options are the site's subscription lists by title.
+	 */
+	public function test_script_data_lists_the_newsletter_filter_options() {
+		$this->login_admin();
+		$daily  = $this->create_newsletter_list( 'Daily Brief' );
+		$weekly = $this->create_newsletter_list( 'Weekend Read' );
+
+		$options = ( new Subscribers_Wizard() )->get_script_data()['newsletterLists'];
+
+		$this->assertEqualsCanonicalizing(
+			[
+				[
+					'id'    => $daily,
+					'title' => 'Daily Brief',
+				],
+				[
+					'id'    => $weekly,
+					'title' => 'Weekend Read',
+				],
+			],
+			$options
+		);
+	}
+
+	/**
 	 * Last seen reports the reader's `last_active` record — the value reader
 	 * activation stamps on every page view, and the same one the ESP sync publishes
 	 * as `Last_Active`, so this column and the publisher's ESP agree about a reader.

@@ -1,0 +1,25 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "newspack-ads/ad-slot",
+	"title": "Ad Slot",
+	"description": "Shows an ad in this spot when Newspack Ads is active.",
+	"category": "widgets",
+	"textdomain": "newspack-block-theme",
+	"attributes": {
+		"placement": {
+			"type": "string",
+			"default": ""
+		}
+	},
+	"supports": {
+		"html": false,
+		"visibility": false,
+		"spacing": {
+			"padding": true,
+			"margin": true
+		},
+		"inserter": false,
+		"reusable": false
+	}
+}

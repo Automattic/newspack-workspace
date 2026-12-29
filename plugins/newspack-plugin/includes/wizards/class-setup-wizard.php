@@ -256,7 +256,8 @@ class Setup_Wizard extends Wizard {
 				'next_steps'        => [
 					'reader_revenue' => admin_url( 'admin.php?page=newspack-audience' ),
 					'newsletters'    => class_exists( 'Newspack_Newsletters' ) ? admin_url( 'edit.php?post_type=newspack_nl_cpt' ) : null,
-					'ads'            => class_exists( 'Newspack_Ads\Core' ) ? admin_url( 'admin.php?page=newspack-ads-display-ads' ) : null,
+					// The Advertising screen offers to install Newspack Ads when it is missing.
+					'ads'            => admin_url( 'admin.php?page=newspack-ads-display-ads' ),
 				],
 			]
 		);

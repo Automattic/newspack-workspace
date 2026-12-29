@@ -47,6 +47,18 @@ on:
         required: false
         default: false
         type: boolean
+      images-only:
+        description: >-
+          Upload only the listing images from the plugin's .wordpress-org/
+          folder at ref. Skips the build and publishes no plugin code.
+        required: false
+        default: false
+        type: boolean
+      dry-run:
+        description: 'Print the pending WordPress.org changes without committing them.'
+        required: false
+        default: false
+        type: boolean
     secrets:
       WP_ORG_USERNAME:
         required: true
@@ -71,7 +83,7 @@ jobs:
     # flight, and two jobs running `svn checkout` / `svn ci` against the same
     # plugin would race.
     concurrency:
-      group: wporg-${{ inputs.plugin-name }}
+      group: wporg-${{ inputs.plugin-name }}${{ inputs.dry-run && '-dry-run' || '' }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -119,11 +131,17 @@ jobs:
         env:
           RELEASED_TAGS: ${{ inputs.released-tags }}
           REQUIRE_RELEASE: ${{ inputs.require-release }}
+          IMAGES_ONLY: ${{ inputs.images-only }}
           PLUGIN_NAME: ${{ inputs.plugin-name }}
           VERSION: ${{ steps.ver.outputs.version }}
           DEPLOY_REF: ${{ inputs.ref != '' && inputs.ref || github.ref_name }}
         run: |
           set -euo pipefail
+          if [ "$IMAGES_ONLY" = "true" ]; then
+            echo "::notice::Listing images only, from '$DEPLOY_REF' ($(git rev-parse --short HEAD)). No plugin code will be published."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$REQUIRE_RELEASE" != "true" ]; then
             # What the annotation is guarding is whether the commit being
             # published is on the release branch -- not what the ref was
@@ -185,15 +203,26 @@ jobs:
       - name: Install Subversion
         # ubuntu-latest no longer ships svn; the deploy script needs it (both
         # the already-published check and the commit).
-        if: steps.gate.outputs.deploy == 'true'
+        if: steps.gate.outputs.deploy == 'true' || inputs.images-only
         run: sudo apt-get update && sudo apt-get install -y subversion
+      - name: Take the deploy script from this workflow's commit
+        # The checked-out ref can be older than this workflow. Its copy of the
+        # script would not know the dry-run and images-only settings, and an
+        # unknown setting is ignored rather than refused.
+        if: steps.gate.outputs.deploy == 'true' || inputs.images-only
+        env:
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: git show "$WORKFLOW_SHA:.github/scripts/release-wporg.sh" > "$RUNNER_TEMP/release-wporg.sh"
       - name: Deploy to WordPress.org
-        if: steps.gate.outputs.deploy == 'true'
+        if: steps.gate.outputs.deploy == 'true' || inputs.images-only
         working-directory: ${{ inputs.plugin-path }}
         env:
-          WP_ORG_USERNAME: ${{ secrets.WP_ORG_USERNAME }}
-          WP_ORG_PASSWORD: ${{ secrets.WP_ORG_PASSWORD }}
+          # A dry run gets no credentials, so it cannot commit.
+          WP_ORG_USERNAME: ${{ !inputs.dry-run && secrets.WP_ORG_USERNAME || '' }}
+          WP_ORG_PASSWORD: ${{ !inputs.dry-run && secrets.WP_ORG_PASSWORD || '' }}
           WP_ORG_PLUGIN_NAME: ${{ inputs.plugin-name }}
           WP_ORG_PLUGIN_SLUG: ${{ inputs.wporg-slug != '' && inputs.wporg-slug || inputs.plugin-name }}
           WP_ORG_PLUGIN_VERSION: ${{ steps.ver.outputs.version }}
-        run: ${{ github.workspace }}/.github/scripts/release-wporg.sh
+          WP_ORG_IMAGES_ONLY: ${{ inputs.images-only }}
+          WP_ORG_DRY_RUN: ${{ inputs.dry-run }}
+        run: bash "$RUNNER_TEMP/release-wporg.sh"

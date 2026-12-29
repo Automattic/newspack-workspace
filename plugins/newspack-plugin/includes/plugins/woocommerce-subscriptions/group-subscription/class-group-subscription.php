@@ -84,7 +84,8 @@ class Group_Subscription {
 	}
 
 	/**
-	 * Per-request cache of [sub_id => decoded_name] maps, keyed by user_id + product filter.
+	 * Per-request cache of [sub_id => decoded_name] maps, keyed by user_id + product filter
+	 * + whether subscriptions in payment recovery are included.
 	 *
 	 * @var array<string,array<int,string>>
 	 */
@@ -128,6 +129,8 @@ class Group_Subscription {
 	 * Tests, CLI workers, and invalidation hooks call this to bust the static
 	 * memoization in `get_group_names_for_user()` / `get_group_ids_for_user()`,
 	 * `get_group_subscriptions_for_user()`, and `get_managed_subscriptions_for_user()`.
+	 * Also clears the access source memo, which goes stale on the same subscription
+	 * changes: a group's name and the source it grants are reported side by side.
 	 * No-op if nothing is cached.
 	 */
 	public static function reset_cache() {
@@ -136,6 +139,7 @@ class Group_Subscription {
 		self::$managed_subscriptions_cache = [];
 		self::$managers_cache              = [];
 		self::$members_cache               = [];
+		Access_Attribution::reset_memo();
 	}
 
 	/**
@@ -144,6 +148,9 @@ class Group_Subscription {
 	public static function init() {
 		// Subscription status changes (WCS hook fires for any active <-> non-active transition).
 		\add_action( 'woocommerce_subscription_status_updated', [ __CLASS__, 'reset_cache' ], 10, 0 );
+		// A payment retry is scheduled after the status change, and its date decides payment recovery.
+		\add_action( 'woocommerce_subscription_date_updated', [ __CLASS__, 'maybe_reset_cache_on_subscription_date' ], 10, 2 );
+		\add_action( 'woocommerce_subscription_date_deleted', [ __CLASS__, 'maybe_reset_cache_on_subscription_date' ], 10, 2 );
 		// Group member meta add / remove.
 		\add_action( 'added_user_meta', [ __CLASS__, 'maybe_reset_cache_on_user_meta' ], 10, 3 );
 		\add_action( 'updated_user_meta', [ __CLASS__, 'maybe_reset_cache_on_user_meta' ], 10, 3 );
@@ -333,6 +340,18 @@ class Group_Subscription {
 			\do_action( 'newspack_group_subscription_member_joined', $subscription, $user_id );
 		}
 		return $result;
+	}
+
+	/**
+	 * Reset the caches only when the date that marks payment recovery changes.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @param string           $date_type    Date type.
+	 */
+	public static function maybe_reset_cache_on_subscription_date( $subscription, string $date_type ): void {
+		if ( 'payment_retry' === $date_type ) {
+			self::reset_cache();
+		}
 	}
 
 	/**
@@ -1306,7 +1325,8 @@ class Group_Subscription {
 	 * membership user meta calls this, so integrations listen here instead of
 	 * watching the meta. A change of owner announces both people, with empty ID
 	 * lists for whoever's membership meta did not change, because becoming or
-	 * ceasing to be the owner changes their standing in the group all the same.
+	 * ceasing to be the owner changes their standing in the group all the same. So does
+	 * a group deleted with its owner's account: its members keep their membership meta.
 	 *
 	 * @param int   $user_id     The reader.
 	 * @param int[] $added_ids   Subscription IDs of groups that gained their membership record.
@@ -1314,7 +1334,9 @@ class Group_Subscription {
 	 */
 	public static function announce_memberships_changed( int $user_id, array $added_ids, array $removed_ids ): void {
 		/**
-		 * Fires after a reader joins or leaves group subscriptions.
+		 * Fires after a reader joins or leaves group subscriptions, or their standing in
+		 * one changes with no membership record added or removed (both lists empty): the
+		 * group got a new owner, or was deleted with its owner's account.
 		 *
 		 * @param int   $user_id     The reader.
 		 * @param int[] $added_ids   Subscription IDs of groups that gained their membership record.
@@ -1475,15 +1497,18 @@ class Group_Subscription {
 	 * Memoized per request via {@see self::get_settings_map_for_user()} — see that helper for
 	 * cache scope, invalidation hooks, and `reset_cache()`.
 	 *
-	 * @param int        $user_id        User ID.
-	 * @param array|null $product_filter Optional list of product IDs. If non-empty, only subscriptions
-	 *                                   containing at least one of these products contribute a name.
-	 *                                   Pass null or an empty array to include every active group sub.
+	 * @param int        $user_id                  User ID.
+	 * @param array|null $product_filter           Optional list of product IDs. If non-empty, only subscriptions
+	 *                                             containing at least one of these products contribute a name.
+	 *                                             Pass null or an empty array to include every active group sub.
+	 * @param bool       $include_payment_recovery Whether to also count on-hold group subscriptions in payment
+	 *                                             recovery. Pass the gate's `payment_recovery_grace` setting when
+	 *                                             explaining access that gate granted.
 	 *
 	 * @return string[] Sorted, deduplicated group names.
 	 */
-	public static function get_group_names_for_user( $user_id, $product_filter = null ) {
-		$map   = self::get_settings_map_for_user( $user_id, $product_filter );
+	public static function get_group_names_for_user( $user_id, $product_filter = null, bool $include_payment_recovery = false ) {
+		$map   = self::get_settings_map_for_user( $user_id, $product_filter, $include_payment_recovery );
 		$names = array_values( array_unique( array_values( $map ) ) );
 		sort( $names, SORT_NATURAL | SORT_FLAG_CASE );
 		return $names;
@@ -1494,6 +1519,7 @@ class Group_Subscription {
 	 *
 	 * Returns subscription post IDs (not product IDs). Shares the per-request cache with
 	 * {@see self::get_group_names_for_user()}, so calling both for the same user is cheap.
+	 * Subscriptions in payment recovery are never included.
 	 * Suitable for downstream consumers that need an anonymous identifier (e.g., GA4) and
 	 * want to avoid serializing publisher-facing group names.
 	 *
@@ -1512,7 +1538,8 @@ class Group_Subscription {
 	/**
 	 * Build the [sub_id => decoded_name] map for the user, memoized per request.
 	 *
-	 * Cache scope: function-local static, keyed by user ID + normalized product filter.
+	 * Cache scope: class static, keyed by user ID + normalized product filter
+	 * + `$include_payment_recovery`.
 	 * The cache lives for the duration of the PHP request. Hooks registered in {@see self::init()}
 	 * call {@see self::reset_cache()} when subscriptions or group-member meta change so a
 	 * long-running CLI worker doesn't serve stale data across jobs. Tests can call
@@ -1524,12 +1551,13 @@ class Group_Subscription {
 	 * subscription could be present via membership even when ownership would exclude it.
 	 * This mirrors the existing asymmetry in `Access_Rules::has_active_subscription()`.
 	 *
-	 * @param int        $user_id        User ID.
-	 * @param array|null $product_filter Optional list of product IDs (same semantics as the public APIs).
+	 * @param int        $user_id                  User ID.
+	 * @param array|null $product_filter           Optional list of product IDs (same semantics as the public APIs).
+	 * @param bool       $include_payment_recovery Whether to also count on-hold subscriptions in payment recovery.
 	 *
 	 * @return array<int,string> Map of subscription post ID to decoded group name.
 	 */
-	private static function get_settings_map_for_user( $user_id, $product_filter = null ) {
+	private static function get_settings_map_for_user( $user_id, $product_filter = null, bool $include_payment_recovery = false ) {
 		$user_id = (int) $user_id;
 		if ( ! $user_id || ! function_exists( 'wcs_get_subscription' ) ) {
 			return [];
@@ -1547,7 +1575,7 @@ class Group_Subscription {
 		if ( null !== $normalized_filter ) {
 			sort( $normalized_filter, SORT_NUMERIC );
 		}
-		$cache_key = $user_id . '|' . ( null === $normalized_filter ? '' : implode( ',', $normalized_filter ) );
+		$cache_key = $user_id . '|' . ( null === $normalized_filter ? '' : implode( ',', $normalized_filter ) ) . '|' . ( $include_payment_recovery ? '1' : '0' );
 		if ( isset( self::$names_cache[ $cache_key ] ) ) {
 			return self::$names_cache[ $cache_key ];
 		}
@@ -1557,7 +1585,8 @@ class Group_Subscription {
 		// Owned active subscriptions, already filtered by status (and product, if provided) and gifting.
 		$owned_ids = WooCommerce_Connection::get_active_subscriptions_for_user(
 			$user_id,
-			null === $normalized_filter ? [] : $normalized_filter
+			null === $normalized_filter ? [] : $normalized_filter,
+			$include_payment_recovery
 		);
 		foreach ( $owned_ids as $sub_id ) {
 			$sub = \wcs_get_subscription( $sub_id );
@@ -1572,7 +1601,9 @@ class Group_Subscription {
 			if ( isset( $candidates[ $sub_id ] ) ) {
 				continue;
 			}
-			if ( ! $sub->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) ) {
+			$counts = $sub->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES )
+				|| ( $include_payment_recovery && WooCommerce_Connection::is_subscription_in_payment_recovery( $sub ) );
+			if ( ! $counts ) {
 				continue;
 			}
 			if ( null !== $normalized_filter ) {

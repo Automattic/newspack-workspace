@@ -32,31 +32,29 @@ class TestDataListeners extends \WP_UnitTestCase {
 	 * Restore the watcher state.
 	 */
 	public function tear_down() {
-		User_Update_Watcher::$enabled = $this->original_watcher_enabled;
+		User_Update_Watcher::$enabled       = $this->original_watcher_enabled;
+		User_Update_Watcher::$updated_users = [];
 		remove_filter( 'newspack_network_process_user_deleted', '__return_false' );
 		parent::tear_down();
 	}
 
 	/**
-	 * A deletion kept off the network still never becomes a network update.
+	 * A deletion kept off the network never becomes a profile update there, and a change
+	 * to another account in the same request still reaches it.
 	 */
-	public function test_unbroadcast_deletion_stops_watching_updates() {
-		$user = self::factory()->user->create_and_get();
+	public function test_unbroadcast_deletion_sends_no_profile_update_and_others_still_sync() {
+		$deleted = self::factory()->user->create( [ 'first_name' => 'Deleted' ] );
+		$other   = self::factory()->user->create();
 		add_filter( 'newspack_network_process_user_deleted', '__return_false' );
-		User_Update_Watcher::$enabled = true;
+		User_Update_Watcher::$enabled       = true;
+		User_Update_Watcher::$updated_users = [];
 
-		$this->assertNull( Data_Listeners::user_deleted( $user->ID, null, $user ) );
-		$this->assertFalse( User_Update_Watcher::$enabled );
-	}
+		$this->assertNull( Data_Listeners::user_deleted( $deleted, null, get_userdata( $deleted ) ) );
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		wp_delete_user( $deleted );
+		update_user_meta( $other, 'first_name', 'Renamed' );
 
-	/**
-	 * A broadcast deletion is no network update either.
-	 */
-	public function test_broadcast_deletion_stops_watching_updates() {
-		$user = self::factory()->user->create_and_get();
-		User_Update_Watcher::$enabled = true;
-
-		$this->assertSame( [ 'email' => $user->user_email ], Data_Listeners::user_deleted( $user->ID, null, $user ) );
-		$this->assertFalse( User_Update_Watcher::$enabled );
+		$this->assertArrayNotHasKey( $deleted, User_Update_Watcher::$updated_users );
+		$this->assertSame( 'Renamed', User_Update_Watcher::$updated_users[ $other ]['meta']['first_name'] ?? null );
 	}
 }

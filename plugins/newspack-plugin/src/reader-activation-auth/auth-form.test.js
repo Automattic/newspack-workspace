@@ -151,6 +151,47 @@ describe( 'auth form with post-registration verification', () => {
 		delete window.newspackReaderActivation;
 	} );
 
+	// The newsletters modal can open next, and the page takes up to a second to notice the session.
+	it.each( [
+		[ 'registers', REGISTERED ],
+		[ 'registers with an email that is already verified', { ...REGISTERED, verified: true } ],
+		[ 'enters an emailed code', { email: REGISTERED.email, authenticated: true } ],
+	] )( 'refreshes the newsletters modal when the reader %s', ( _, response ) => {
+		const { form } = renderAuthModal();
+		window.newspackReaderActivation.refreshNewslettersSignupModal = jest.fn();
+		window.newspack_reader_activation_labels.register = {};
+
+		form.endLoginFlow( 'Done', 200, response );
+
+		expect( window.newspackReaderActivation.refreshNewslettersSignupModal ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	// The newsletters come next, so a success step in between only makes the reader select Continue twice.
+	it.each( [
+		[ 'opens the newsletters instead of the success step', true, 'open', 'none' ],
+		[ 'shows the success step when the page has no newsletters modal', false, undefined, '' ],
+	] )( '%s', ( _, hasNewsletters, newslettersState, authDisplay ) => {
+		const { form } = renderAuthModal();
+		window.newspack_reader_activation_labels.register = { success_title: 'Account created' };
+		if ( hasNewsletters ) {
+			document.body.insertAdjacentHTML(
+				'beforeend',
+				'<div class="newspack-newsletters-signup-modal"><div class="newspack-newsletters-signup"><form></form></div></div>'
+			);
+		}
+		const onSuccess = jest.fn();
+		openAuthModal( { onSuccess } );
+
+		form.endLoginFlow( 'Registered', 200, { ...REGISTERED, verified: true } );
+		// The form resolves the flow by itself one second after a reader signs in.
+		jest.advanceTimersByTime( 1000 );
+
+		expect( document.querySelector( '.newspack-newsletters-signup-modal' )?.dataset.state ).toBe( newslettersState );
+		expect( document.querySelector( '.newspack-reader-auth-modal' ).style.display ).toBe( authDisplay );
+		expect( form.querySelector( '.success-title' ).textContent ).toBe( hasNewsletters ? '' : 'Account created' );
+		expect( onSuccess ).not.toHaveBeenCalled();
+	} );
+
 	it( 'waits for the verification step before reporting success', () => {
 		const { form, verificationModal } = renderAuthModal();
 		const onSuccess = jest.fn();

@@ -22,16 +22,11 @@ class Ads_List_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Label matches the CPT's `menu_name` label (the short form),
-	 * intentionally diverging from `Newsletters_List_Page`'s
-	 * `all_items` convention. Keeps the React page title short
-	 * ("Newsletter Ads", not "All Newsletter Ads") since the visible
-	 * click target is the auto-generated CPT submenu and this label
-	 * only surfaces as the React page's heading.
+	 * The label leaves out "Newsletter", which the breadcrumb before it says.
 	 */
-	public function test_label_matches_cpt_menu_name() {
+	public function test_label_does_not_repeat_the_parent_crumb() {
 		$page = new Ads_List_Page();
-		$this->assertSame( 'Newsletter Ads', $page->get_label() );
+		$this->assertSame( 'Ads', $page->get_label() );
 	}
 
 	/**

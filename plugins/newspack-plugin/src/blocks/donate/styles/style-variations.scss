@@ -789,7 +789,7 @@
 	}
 
 	.money-input {
-		border-radius: var(--newspack-ui-radius-control, 8px);
+		border-radius: var(--newspack-ui-field-radius, var(--newspack-ui-radius-control, 8px));
 	}
 
 	&:not(.is-style-minimal) {

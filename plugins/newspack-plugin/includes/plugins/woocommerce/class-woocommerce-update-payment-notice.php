@@ -75,6 +75,11 @@ class WooCommerce_Update_Payment_Notice {
 			return;
 		}
 
+		// Show Alerts off silences payment notices across My Account; cards keep their own.
+		if ( ! My_Account_Alerts::is_enabled() ) {
+			return;
+		}
+
 		// Fetched first so a notice still queued from an earlier request is marked urgent too.
 		$notices = self::get_notices();
 		if ( empty( $notices ) ) {

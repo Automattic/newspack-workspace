@@ -2,6 +2,7 @@
  * WordPress dependencies
  */
 import { createHigherOrderComponent } from '@wordpress/compose';
+import { useSelect } from '@wordpress/data';
 import { addFilter } from '@wordpress/hooks';
 
 /**
@@ -9,6 +10,7 @@ import { addFilter } from '@wordpress/hooks';
  */
 import { getDarkWrapperProps, type ColorAttributes } from './block-colors';
 import { getColorRowSupport } from './block-support';
+import { store } from './store';
 
 type BlockListBlockProps = {
 	name: string;
@@ -28,7 +30,8 @@ export const addCanvasClasses = () =>
 		createHigherOrderComponent(
 			( BlockListBlock: React.ComponentType< BlockListBlockProps > ) => ( props: BlockListBlockProps ) => {
 				const { name, attributes, wrapperProps } = props;
-				const { className, style } = getDarkWrapperProps( name, attributes, !! getColorRowSupport( name ) );
+				const darkSlugs = useSelect( select => select( store ).getDarkSlugs(), [] );
+				const { className, style } = getDarkWrapperProps( name, attributes, !! getColorRowSupport( name ), darkSlugs );
 				if ( ! className ) {
 					return <BlockListBlock { ...props } />;
 				}

@@ -36,7 +36,6 @@ export type BannerStyleSettings = {
 type BannerStyleControlProps = {
 	settings: BannerStyleSettings;
 	onChange: ( value: BannerStyleSettings ) => void;
-	disabled?: boolean;
 	/** Render the fields as cells of a parent two-column Grid instead of a single column. */
 	gridCells?: boolean;
 };
@@ -48,7 +47,6 @@ type ColorFieldProps = {
 	value?: string;
 	defaultValue: string;
 	onChange: ( value: string ) => void;
-	disabled?: boolean;
 };
 
 const supportsThemeStyle = () => !! window.newspackAudience?.content_banner?.supports_theme_style;
@@ -125,19 +123,18 @@ export const getBannerPreviewProps = ( settings: BannerStyleSettings ) => {
  */
 export const toLongHex = ( color: string ) => color.replace( /^#([\da-f])([\da-f])([\da-f])$/i, '#$1$1$2$2$3$3' );
 
-const ColorField = ( { label, resetLabel, help, value, defaultValue, onChange, disabled }: ColorFieldProps ) => (
+const ColorField = ( { label, resetLabel, help, value, defaultValue, onChange }: ColorFieldProps ) => (
 	<ColorPicker
 		label={ label }
 		help={ help }
 		color={ toLongHex( value || defaultValue ) }
 		onChange={ onChange }
-		disabled={ disabled }
 		action={
 			<Button
 				variant="secondary"
 				onClick={ () => onChange( '' ) }
 				aria-label={ resetLabel }
-				disabled={ disabled || ! value }
+				disabled={ ! value }
 				accessibleWhenDisabled
 				__next40pxDefaultSize
 			>
@@ -157,7 +154,7 @@ const toHex = ( color?: string ) => {
 	return color || '';
 };
 
-export default function BannerStyleControl( { settings, onChange, disabled = false, gridCells = false }: BannerStyleControlProps ) {
+export default function BannerStyleControl( { settings, onChange, gridCells = false }: BannerStyleControlProps ) {
 	const isSite = usesSiteTheme();
 	const hasThemeStyle = supportsThemeStyle();
 	const style = getBannerStyle( settings.style );
@@ -186,7 +183,6 @@ export default function BannerStyleControl( { settings, onChange, disabled = fal
 				...( hasThemeStyle ? [ { label: __( 'Theme', 'newspack-plugin' ), value: 'theme' } ] : [] ),
 			] }
 			onChange={ ( value: string ) => onChange( { style: value } ) }
-			disabled={ disabled }
 			__next40pxDefaultSize
 			__nextHasNoMarginBottom
 		/>
@@ -203,7 +199,6 @@ export default function BannerStyleControl( { settings, onChange, disabled = fal
 			value={ shown.bg_color }
 			defaultValue={ ( isSite && banner?.site_bg ) || colors[ 'neutral-000' ] }
 			onChange={ value => change( { bg_color: value } ) }
-			disabled={ disabled }
 		/>
 	);
 	const textColor = (
@@ -218,7 +213,6 @@ export default function BannerStyleControl( { settings, onChange, disabled = fal
 			value={ shown.text_color }
 			defaultValue={ shown.bg_color ? toHex( getContrastColor( shown.bg_color ) ) : ( isSite && banner?.site_text ) || colors[ 'neutral-900' ] }
 			onChange={ value => change( { text_color: value } ) }
-			disabled={ disabled }
 		/>
 	);
 	const buttonColor = (
@@ -233,7 +227,6 @@ export default function BannerStyleControl( { settings, onChange, disabled = fal
 			value={ shown.button_color }
 			defaultValue={ ( isSite ? banner?.site_button_bg : banner?.theme_button_bg ) || colors[ 'neutral-900' ] }
 			onChange={ value => change( { button_color: value } ) }
-			disabled={ disabled }
 		/>
 	);
 	const buttonTextColor = (
@@ -252,7 +245,6 @@ export default function BannerStyleControl( { settings, onChange, disabled = fal
 					: toHex( isSite ? banner?.site_button_ink : banner?.theme_button_ink ) || colors[ 'neutral-000' ]
 			}
 			onChange={ value => change( { button_text_color: value } ) }
-			disabled={ disabled }
 		/>
 	);
 	const shadow = (

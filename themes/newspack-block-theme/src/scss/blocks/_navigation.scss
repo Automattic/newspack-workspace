@@ -11,6 +11,16 @@ $submenu-static: ".is-menu-open *, .open-always *, .is-style-flatten.is-vertical
 		box-shadow: var(--wp--preset--shadow--elevation-2);
 		overflow: hidden;
 		padding: var(--wp--preset--spacing--20) 0;
+
+		> .wp-block-navigation-item:first-child {
+			border-start-end-radius: inherit;
+			border-start-start-radius: inherit;
+		}
+
+		> .wp-block-navigation-item:last-child {
+			border-end-end-radius: inherit;
+			border-end-start-radius: inherit;
+		}
 	}
 
 	&.has-text-color:not(.has-contrast-color) {

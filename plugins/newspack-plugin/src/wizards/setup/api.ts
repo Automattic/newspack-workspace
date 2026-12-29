@@ -21,7 +21,7 @@ export type InitialCheck = {
 export type NextSteps = {
 	reader_revenue: string;
 	newsletters: string | null;
-	ads: string | null;
+	ads: string;
 };
 
 const BASE = '/newspack/v1/wizard/newspack-setup-wizard';

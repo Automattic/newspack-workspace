@@ -158,7 +158,7 @@ call_user_func(
 				the_excerpt();
 			endif;
 			if ( $attributes['showFullContent'] && ! $attributes['showExcerpt'] ) :
-				the_content();
+				\Newspack_Content_Blocks\Blocks::the_listing_content();
 			endif;
 			/**
 			 * Fires after the main content (excerpt or full content) for each article in the homepage articles block.
