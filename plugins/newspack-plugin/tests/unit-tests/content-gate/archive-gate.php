@@ -412,6 +412,19 @@ class Test_Archive_Gate extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A prompt set to show on gated views stays up, unless something else disabled prompts.
+	 */
+	public function test_disable_popups_spares_a_prompt_that_opted_in() {
+		$this->go_to_archive();
+		$opted_in_prompt = [ 'options' => [ 'show_on_gated_views' => true ] ];
+		$default_prompt  = [ 'options' => [ 'show_on_gated_views' => false ] ];
+
+		$this->assertFalse( apply_filters( 'newspack_popups_assess_has_disabled_popups', false, $opted_in_prompt ) );
+		$this->assertTrue( apply_filters( 'newspack_popups_assess_has_disabled_popups', false, $default_prompt ) );
+		$this->assertTrue( Content_Gate::disable_popups( true, $opted_in_prompt ), 'Another reason to disable prompts still holds.' );
+	}
+
+	/**
 	 * Campaigns stand down on a gated archive.
 	 */
 	public function test_disable_popups_on_gated_archive() {
