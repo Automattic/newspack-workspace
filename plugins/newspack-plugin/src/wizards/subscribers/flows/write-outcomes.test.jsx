@@ -34,6 +34,8 @@ jest.mock( '../../../../packages/components/src', () => {
 } );
 
 // eslint-disable-next-line import/first
+import ChangeOwnerFlow from './ChangeOwnerFlow';
+// eslint-disable-next-line import/first
 import InviteMemberFlow from './InviteMemberFlow';
 // eslint-disable-next-line import/first
 import RemoveMemberFlow from './RemoveMemberFlow';
@@ -168,6 +170,42 @@ describe( 'sending invitations', () => {
 		expect( document.querySelector( '.components-notice' ).textContent ).toMatch( /may have been sent/ );
 		expect( screen.queryByRole( 'button', { name: 'Send 1 invite' } ) ).toBeNull();
 		expect( onDone ).toHaveBeenCalledWith( '', { keepOpen: true } );
+	} );
+} );
+
+describe( 'changing the owner', () => {
+	it( 'treats an owner with no seat as leaving, with no seat to pass on', async () => {
+		// jsdom has no layout, and the combobox scrolls its selected option into view.
+		Element.prototype.scrollIntoView = () => {};
+		await act( async () => {
+			render(
+				createElement( ChangeOwnerFlow, {
+					group: {
+						...group,
+						seatLimit: 1,
+						ownerId: 1,
+						ownerHoldsSeat: false,
+						ownerStaysAsMember: false,
+						owner: { name: 'Olive Owner' },
+						memberList: [ { id: 2, name: 'Mel Member', email: 'mel@example.com', role: 'member' } ],
+					},
+					actions: {},
+					onClose: () => {},
+					onDone: () => {},
+				} )
+			);
+		} );
+		expect( screen.getByText( /is full, so only a current member/ ) ).toBeTruthy();
+
+		await act( async () => {
+			fireEvent.focus( screen.getByRole( 'combobox' ) );
+		} );
+		await act( async () => {
+			fireEvent.click( screen.getByRole( 'option', { name: /Mel Member/ } ) );
+		} );
+		await click( 'Continue' );
+
+		expect( screen.getByRole( 'dialog' ).textContent ).toContain( 'Olive Owner has no seat, so they leave the group' );
 	} );
 } );
 

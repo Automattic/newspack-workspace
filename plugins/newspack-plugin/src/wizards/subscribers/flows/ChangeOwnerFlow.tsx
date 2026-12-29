@@ -5,7 +5,8 @@
  * confirms. The previous owner stays in the group as a plain member, so nobody
  * loses access, and picking a reader from outside the group then needs a free
  * seat. An owner who can't be a member (staff) leaves the group instead, and
- * their seat passes to the new owner (`ownerStaysAsMember`). A group with no
+ * their seat passes to the new owner (`ownerStaysAsMember`). An owner who holds no
+ * seat (`ownerHoldsSeat`) leaves it too, with no seat to pass on. A group with no
  * owner has no seat to pass on, so an outsider needs a free one there too.
  *
  * The screen offers this only for a group with no payment method renewing it
@@ -39,13 +40,34 @@ const MIN_SEARCH_LENGTH = 2;
  * @param {Object}  args            Arguments.
  * @param {string}  args.ownerName  The current owner's name; empty when the group has none.
  * @param {boolean} args.ownerStays Whether the current owner stays as a member.
+ * @param {boolean} args.hasSeat    Whether the current owner holds a seat.
  * @param {string}  args.groupLabel Lowercase singular group label.
  * @return {string} A template for createInterpolateElement(), with <new/> and <previous/> tokens.
  */
-const confirmText = ( { ownerName, ownerStays, groupLabel }: { ownerName?: string; ownerStays: boolean; groupLabel: string } ) => {
+const confirmText = ( {
+	ownerName,
+	ownerStays,
+	hasSeat,
+	groupLabel,
+}: {
+	ownerName?: string;
+	ownerStays: boolean;
+	hasSeat: boolean;
+	groupLabel: string;
+} ) => {
 	if ( ! ownerName ) {
 		/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
 		return sprintf( __( '<new/> becomes the owner of this %s. Billing details move to the new owner.', 'newspack-plugin' ), groupLabel );
+	}
+	if ( ! hasSeat ) {
+		return sprintf(
+			/* translators: %1$s: lowercase singular group label (e.g. "group", "team"). */
+			__(
+				'<new/> becomes the owner of this %1$s and has a seat in it. <previous/> has no seat, so they leave the %1$s and can no longer manage it. Billing details move to the new owner.',
+				'newspack-plugin'
+			),
+			groupLabel
+		);
 	}
 	if ( ownerStays ) {
 		return sprintf(
@@ -90,9 +112,10 @@ export default function ChangeOwnerFlow( {
 
 	const groupLabel = GROUP_LABEL.toLowerCase();
 	const ownerStays = false !== group.ownerStaysAsMember;
-	// Mirrors the server: only a previous owner who leaves frees a seat, and a
-	// group with no owner ID has none to free.
-	const ownerSeatFree = !! group.ownerId && ! ownerStays;
+	// Mirrors the server: only a previous owner who holds a seat and leaves frees
+	// one, and a group with no owner ID has none to free.
+	const hasSeat = false !== group.ownerHoldsSeat;
+	const ownerSeatFree = !! group.ownerId && hasSeat && ! ownerStays;
 	const canTakeOutsider = ownerSeatFree || seatsRemaining( group ) > 0;
 	// A pending invitation already holds a seat, so its invitee can take over a
 	// full group: the server leaves that invitation out of the seat check.
@@ -184,7 +207,7 @@ export default function ChangeOwnerFlow( {
 				onConfirm={ changeOwner }
 			>
 				{ createInterpolateElement(
-					confirmText( { ownerName, ownerStays, groupLabel } ),
+					confirmText( { ownerName, ownerStays, hasSeat, groupLabel } ),
 					// Names are React tokens, never part of the format string: a "<" in a
 					// display name would otherwise be parsed as markup.
 					{ new: <strong>{ chosen.name }</strong>, previous: <strong>{ ownerName }</strong> }

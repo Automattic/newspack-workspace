@@ -297,6 +297,29 @@ class Group_Subscription_API {
 				],
 			]
 		);
+		// Whether the owner holds a seat. Admin-only: the owner's own control is the
+		// admin-post form on their My Account group page.
+		\register_rest_route(
+			self::NAMESPACE,
+			'/owner-seat',
+			[
+				'methods'             => \WP_REST_Server::EDITABLE,
+				'callback'            => [ __CLASS__, 'api_set_owner_seat' ],
+				'permission_callback' => [ __CLASS__, 'admin_permission_callback' ],
+				'args'                => [
+					'subscription_id' => [
+						'type'              => 'integer',
+						'required'          => true,
+						'sanitize_callback' => 'absint',
+						'validate_callback' => 'rest_validate_request_arg',
+					],
+					'holds_seat'      => [
+						'type'     => 'boolean',
+						'required' => true,
+					],
+				],
+			]
+		);
 		// Hand the group to another reader. Admin-only; see admin_permission_callback().
 		\register_rest_route(
 			self::NAMESPACE,
@@ -547,6 +570,31 @@ class Group_Subscription_API {
 		// Echo the stored value: normalize_limit() raises any non-zero limit to a
 		// floor of 2, so what was asked for and what was saved can differ.
 		return \rest_ensure_response( [ 'seatLimit' => (int) $settings['limit'] ] );
+	}
+
+	/**
+	 * Set whether the group's owner holds a seat.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function api_set_owner_seat( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$subscription_id = (int) $request->get_param( 'subscription_id' );
+		if ( ! Group_Subscription_MyAccount::is_subscription_manageable( $subscription_id ) ) {
+			return new \WP_Error(
+				'newspack_group_subscription_not_manageable',
+				sprintf(
+					/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+					__( 'This %s is no longer active, so its seats can\'t be changed.', 'newspack-plugin' ),
+					Group_Subscription::get_label_lower( 'singular' )
+				),
+				[ 'status' => 409 ]
+			);
+		}
+		$holds_seat = (bool) $request->get_param( 'holds_seat' );
+		$result     = Group_Subscription::set_owner_seat( $subscription_id, $holds_seat );
+		return \is_wp_error( $result ) ? $result : \rest_ensure_response( [ 'ownerHoldsSeat' => $holds_seat ] );
 	}
 
 	/**

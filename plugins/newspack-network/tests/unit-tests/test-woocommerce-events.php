@@ -5,11 +5,14 @@
  * @package Newspack_Network
  */
 
+use Newspack\Data_Events;
 use Newspack_Network\Woocommerce\Events;
 use Newspack_Network\Woocommerce\Product_Admin;
 
 require_once dirname( __DIR__ ) . '/mocks/wc-order-functions.php';
 require_once dirname( __DIR__ ) . '/mocks/class-wcs-gifting.php';
+require_once dirname( __DIR__ ) . '/mocks/class-group-subscription.php';
+require_once __DIR__ . '/content-distribution/mock-data-events.php';
 
 /**
  * What subscription and order events tell the network about their products.
@@ -283,6 +286,37 @@ class TestWoocommerceEvents extends WP_UnitTestCase {
 
 		$this->assertTrue( Events::subscription_changed( 42, 'pending', 'active', $this->order( 42, [], 'active' ) )['is_gift'] ?? null );
 		$this->assertFalse( Events::subscription_changed( 43, 'pending', 'active', $this->order( 43, [], 'active' ) )['is_gift'] ?? null );
+	}
+
+	/**
+	 * A subscription event says whether it is a group whose owner holds no seat, so
+	 * other sites can keep it from granting that owner access.
+	 */
+	public function test_subscription_event_says_whether_its_owner_holds_no_seat() {
+		$group    = $this->order( 42, [], 'active' );
+		$owner_id = (int) $group->get_customer_id();
+		$GLOBALS['newspack_network_test_group']['seatless_owners'] = [ 42 => $owner_id ];
+
+		$this->assertTrue( Events::subscription_changed( 42, 'active', 'active', $group )['is_owner_seatless'] );
+		$this->assertFalse( Events::subscription_changed( 43, 'active', 'active', $this->order( 43, [], 'active' ) )['is_owner_seatless'] );
+	}
+
+	/**
+	 * An owner's seat change is sent at once, and no two are identical: the hub drops an
+	 * event that repeats a recent one, which would leave the wrong choice on other sites.
+	 */
+	public function test_each_owner_seat_change_is_sent_as_its_own_event() {
+		$group    = $this->order( 42, [], 'active' );
+		$owner_id = (int) $group->get_customer_id();
+		Data_Events::$dispatched = [];
+
+		$GLOBALS['newspack_network_test_group']['seatless_owners'] = [ 42 => $owner_id ];
+		Events::push_owner_seat_change( $group );
+		Events::push_owner_seat_change( $group );
+
+		$sent = Data_Events::$dispatched['newspack_node_subscription_changed'];
+		$this->assertSame( [ true, true ], array_column( $sent, 'is_owner_seatless' ) );
+		$this->assertNotEquals( $sent[0], $sent[1] );
 	}
 
 	/**

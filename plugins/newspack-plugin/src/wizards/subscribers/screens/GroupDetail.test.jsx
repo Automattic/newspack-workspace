@@ -125,10 +125,12 @@ describe( 'the member row actions', () => {
 	it( 'opens a menu offering the actions the endpoint would accept', async () => {
 		await renderDetail( group() );
 
-		// Two members, one actionable: the owner can be neither promoted, demoted
-		// nor removed, so their row carries no menu at all.
-		expect( screen.queryAllByRole( 'button', { name: 'Actions' } ) ).toHaveLength( 1 );
-		expect( await openRowMenu( 0 ) ).toEqual( [ 'Make manager', 'Remove member' ] );
+		// The owner can be neither made a manager nor removed: only their seat changes.
+		expect( await openRowMenu( 0 ) ).toEqual( [ "Remove owner's seat" ] );
+		cleanup();
+
+		await renderDetail( group() );
+		expect( await openRowMenu( 1 ) ).toEqual( [ 'Make manager', 'Remove member' ] );
 	} );
 
 	it( 'withholds member management on a cancelled group, which the endpoint 409s', async () => {
@@ -159,19 +161,60 @@ describe( 'the member row actions', () => {
 			} )
 		);
 
-		expect( await openRowMenu( 0 ) ).toEqual( [ 'Remove manager', 'Remove member' ] );
+		expect( await openRowMenu( 1 ) ).toEqual( [ 'Remove manager', 'Remove member' ] );
 	} );
 
 	it( 'keeps a refused role change on screen instead of letting it flash past', async () => {
 		await renderDetail( group() );
 		apiFetch.mockRejectedValueOnce( { message: 'This group is no longer active.' } );
 
-		await openRowMenu( 0 );
+		await openRowMenu( 1 );
 		await act( async () => {
 			fireEvent.click( screen.getByRole( 'menuitem', { name: 'Make manager' } ) );
 		} );
 
 		await waitFor( () => expect( screen.getByText( 'This group is no longer active.' ) ).toBeTruthy() );
+	} );
+} );
+
+describe( "the owner's seat", () => {
+	it( 'is removed only after a confirmation that says they lose access', async () => {
+		await renderDetail( group() );
+		apiFetch.mockClear();
+
+		await openRowMenu( 0 );
+		await act( async () => {
+			fireEvent.click( screen.getByRole( 'menuitem', { name: "Remove owner's seat" } ) );
+		} );
+		expect( apiFetch ).not.toHaveBeenCalled();
+		expect( screen.getByRole( 'dialog' ).textContent ).toContain( 'Olive Owner loses the access' );
+
+		await act( async () => {
+			fireEvent.click( screen.getByRole( 'button', { name: 'Remove seat' } ) );
+		} );
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				path: '/newspack-group-subscription/v1/owner-seat',
+				data: { subscription_id: 7, holds_seat: false },
+			} )
+		);
+	} );
+
+	it( 'shows an owner who holds no seat, and gives them one', async () => {
+		await renderDetail( group( { ownerHoldsSeat: false } ) );
+		expect( screen.getByText( 'Owner (no seat)' ) ).toBeTruthy();
+
+		await openRowMenu( 0 );
+		await act( async () => {
+			fireEvent.click( screen.getByRole( 'menuitem', { name: 'Give owner a seat' } ) );
+		} );
+
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				path: '/newspack-group-subscription/v1/owner-seat',
+				data: { subscription_id: 7, holds_seat: true },
+			} )
+		);
 	} );
 } );
 

@@ -294,7 +294,7 @@ class WooCommerce_Update_Payment_Notice {
 	 * payment, so asking them to pay for it would charge them twice: another active
 	 * subscription of the same grouped or variable product, or the same membership
 	 * plans through a different product. A gift they gave away gives them no access,
-	 * so it doesn't count.
+	 * and neither does a group they own without a seat, so those don't count.
 	 *
 	 * @param \WC_Subscription $subscription The subscription awaiting payment.
 	 * @param int              $user_id      The reader.
@@ -308,8 +308,10 @@ class WooCommerce_Update_Payment_Notice {
 		}
 		$children    = $products['product']->get_children();
 		$product_ids = ! empty( $children ) ? $children : [ $products['product']->get_id() ];
-		if ( ! empty( WooCommerce_Connection::get_active_subscriptions_for_user( $user_id, $product_ids ) ) ) {
-			return true;
+		foreach ( WooCommerce_Connection::get_active_subscriptions_for_user( $user_id, $product_ids ) as $active_subscription_id ) {
+			if ( ! Group_Subscription::is_seatless_owner( $user_id, $active_subscription_id ) ) {
+				return true;
+			}
 		}
 		// Passing this subscription keeps a membership that it keeps alive from counting as other access.
 		return $products['purchased'] && Memberships::user_has_equivalent_active_access( $products['purchased'], $user_id, $subscription->get_id() );

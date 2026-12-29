@@ -62,13 +62,17 @@ final class Subscription_Readers {
 	 * A gift's access goes to its recipient: the buyer pays but has no access
 	 * through it. A gift with no recipient account keeps the owner.
 	 *
+	 * A group's owner who gave up their seat has no access through it either, but
+	 * is still listed, under a value of their own: a print-only export needs the
+	 * row of the person the copies go to.
+	 *
 	 * The access values are fixed English strings rather than translations,
 	 * so spreadsheet filters and formulas built on them work on any site
 	 * language.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @param array|null       $group        The group, from group().
-	 * @return array<int,string> User ID => 'owner', 'gift recipient' or 'group member'.
+	 * @return array<int,string> User ID => 'owner', 'owner (no seat)', 'gift recipient' or 'group member'.
 	 */
 	public static function readers( \WC_Subscription $subscription, ?array $group ): array {
 		$readers      = [];
@@ -77,7 +81,7 @@ final class Subscription_Readers {
 		if ( $recipient_id ) {
 			$readers[ $recipient_id ] = 'gift recipient';
 		} elseif ( $owner_id && \get_user_by( 'id', $owner_id ) ) {
-			$readers[ $owner_id ] = 'owner';
+			$readers[ $owner_id ] = $group && Group_Subscription::is_seatless_owner( $owner_id, $subscription ) ? 'owner (no seat)' : 'owner';
 		}
 		foreach ( $group ? $group['member_ids'] : [] as $member_id ) {
 			$readers[ $member_id ] ??= 'group member';

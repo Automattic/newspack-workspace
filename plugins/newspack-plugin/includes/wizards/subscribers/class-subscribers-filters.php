@@ -909,7 +909,7 @@ final class Subscribers_Filters {
 	 * @param int $user_id The reader's user ID.
 	 *
 	 * @return array<int,array{subscription:\WC_Subscription,access_through:string,group_name:string}> In subscription-ID order.
-	 *               access_through is 'owner', 'gift recipient' or 'group member'; group_name is '' for a non-group subscription.
+	 *               access_through is a value from Subscription_Readers::readers(); group_name is '' for a non-group subscription.
 	 */
 	public function reader_subscriptions( int $user_id ): array {
 		if ( ! function_exists( 'wcs_get_users_subscriptions' ) || ! function_exists( 'wcs_get_subscription' ) ) {

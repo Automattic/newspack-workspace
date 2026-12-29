@@ -986,12 +986,29 @@ class My_Account_UI_V1 {
 	 * @return string Unescaped text.
 	 */
 	public static function get_cancel_access_sentence( \WC_Subscription $subscription ): string {
-		$is_owner = \get_current_user_id() === (int) $subscription->get_user_id();
-		$others   = $is_owner && Group_Subscription::is_group_subscription( $subscription ) ? Group_Subscription::get_member_count( $subscription ) - 1 : 0;
+		$user_id     = \get_current_user_id();
+		$is_owner    = $user_id === (int) $subscription->get_user_id();
+		$is_seatless = Group_Subscription::is_seatless_owner( $user_id, $subscription );
+		$others      = $is_owner && Group_Subscription::is_group_subscription( $subscription ) ? count( Group_Subscription::get_all_members( $subscription ) ) - 1 : 0;
 		if ( $others < 1 ) {
-			return __( 'After that, your access ends unless you renew.', 'newspack-plugin' );
+			return $is_seatless
+				? __( 'After that, your subscription ends unless you renew.', 'newspack-plugin' )
+				: __( 'After that, your access ends unless you renew.', 'newspack-plugin' );
 		}
 		$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
+		if ( $is_seatless ) {
+			return sprintf(
+				/* translators: 1: number of people in the group, 2: group name */
+				_n(
+					'After that, the %1$s member of %2$s loses access unless you renew.',
+					'After that, the %1$s members of %2$s lose access unless you renew.',
+					$others,
+					'newspack-plugin'
+				),
+				number_format_i18n( $others ),
+				(string) $settings['name']
+			);
+		}
 		return sprintf(
 			/* translators: 1: number of other people in the group, 2: group name */
 			_n(

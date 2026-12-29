@@ -585,8 +585,9 @@ class Group_Subscription_Seats {
 	/**
 	 * Count the seats a group has already committed.
 	 *
-	 * Everyone in the group — the owner included — occupies a seat, and so does
-	 * every invitation still waiting to be accepted. An expired one holds nothing.
+	 * Everyone in the group occupies a seat, the owner included unless they gave theirs
+	 * up, and so does every invitation still waiting to be accepted. An expired one
+	 * holds nothing.
 	 *
 	 * @param \WC_Subscription|int $subscription Subscription object or ID.
 	 *

@@ -46,6 +46,7 @@ import DisableLinkFlow from '../flows/DisableLinkFlow';
 import InviteMemberFlow from '../flows/InviteMemberFlow';
 import RegenerateLinkFlow from '../flows/RegenerateLinkFlow';
 import RemoveMemberFlow from '../flows/RemoveMemberFlow';
+import RemoveOwnerSeatFlow from '../flows/RemoveOwnerSeatFlow';
 import ResendInviteFlow from '../flows/ResendInviteFlow';
 import SubscriptionDetailsDrawer from '../flows/SubscriptionDetailsDrawer';
 
@@ -131,6 +132,8 @@ function GroupDetailView() {
 			if ( message ) {
 				setSnackbar( { message } );
 			}
+			// The change may be what the refusal asked for, such as freeing a seat.
+			setRoleError( '' );
 			reload();
 			if ( ! options.keepOpen ) {
 				setModal( null );
@@ -139,12 +142,12 @@ function GroupDetailView() {
 		[ reload ]
 	);
 
-	const changeRole = useCallback(
-		async ( member: GroupMember, role: string, message?: string ) => {
+	const runMemberAction = useCallback(
+		async ( request: () => Promise< unknown >, message: string ) => {
 			setRoleBusy( true );
 			setRoleError( '' );
 			try {
-				await actions.setManagerRole( member.id, role );
+				await request();
 				onDone( message );
 			} catch ( e ) {
 				setRoleError( ( e as ApiError )?.message || __( 'Something went wrong.', 'newspack-plugin' ) );
@@ -152,7 +155,12 @@ function GroupDetailView() {
 				setRoleBusy( false );
 			}
 		},
-		[ actions, onDone ]
+		[ onDone ]
+	);
+
+	const changeRole = useCallback(
+		( member: GroupMember, role: string, message: string ) => runMemberAction( () => actions.setManagerRole( member.id, role ), message ),
+		[ actions, runMemberAction ]
 	);
 
 	const goToOwner = useCallback( () => {
@@ -215,7 +223,11 @@ function GroupDetailView() {
 				getValue: ( { item } ) => ROLE_RANK[ item.role as string ] ?? ROLE_RANK.member,
 				render: ( { item } ) => {
 					if ( 'owner' === item.role ) {
-						return <span className="newspack-subscribers__owner-role">{ ROLE_LABELS.owner }</span>;
+						return (
+							<span className="newspack-subscribers__owner-role">
+								{ false === group?.ownerHoldsSeat ? __( 'Owner (no seat)', 'newspack-plugin' ) : ROLE_LABELS.owner }
+							</span>
+						);
 					}
 					if ( 'manager' === item.role ) {
 						return <span className="newspack-subscribers__manager-role">{ ROLE_LABELS.manager }</span>;
@@ -233,7 +245,7 @@ function GroupDetailView() {
 				enableSorting: true,
 			},
 		],
-		[]
+		[ group?.ownerHoldsSeat ]
 	);
 
 	const openMember = useCallback(
@@ -266,6 +278,20 @@ function GroupDetailView() {
 					changeRole( items[ 0 ], 'member', sprintf( __( '%s is no longer a manager.', 'newspack-plugin' ), items[ 0 ].name as string ) ),
 			},
 			{
+				id: 'remove-owner-seat',
+				label: __( "Remove owner's seat", 'newspack-plugin' ),
+				isDestructive: true,
+				isEligible: item => 'owner' === item.role && false !== group?.ownerHoldsSeat && isManageable( group ),
+				callback: items => setModal( { kind: 'remove-owner-seat', members: items } ),
+			},
+			{
+				id: 'give-owner-seat',
+				label: __( 'Give owner a seat', 'newspack-plugin' ),
+				disabled: roleBusy,
+				isEligible: item => 'owner' === item.role && false === group?.ownerHoldsSeat && isManageable( group ),
+				callback: () => runMemberAction( () => actions.setOwnerSeat( true ), __( 'The owner now has a seat.', 'newspack-plugin' ) ),
+			},
+			{
 				id: 'remove-member',
 				label: items => _n( 'Remove member', 'Remove members', items.length, 'newspack-plugin' ),
 				isDestructive: true,
@@ -275,7 +301,7 @@ function GroupDetailView() {
 				callback: items => setModal( { kind: 'remove', members: items } ),
 			},
 		],
-		[ group, changeRole, roleBusy ]
+		[ group, actions, changeRole, runMemberAction, roleBusy ]
 	);
 
 	// A search the reader can no longer see would keep the table filtered with no way
@@ -576,6 +602,9 @@ function GroupDetailView() {
 			{ 'invite' === modal?.kind && <InviteMemberFlow group={ group } actions={ actions } onClose={ closeModal } onDone={ onDone } /> }
 			{ 'remove' === modal?.kind && (
 				<RemoveMemberFlow members={ modal.members as GroupMember[] } actions={ actions } onClose={ closeModal } onDone={ onDone } />
+			) }
+			{ 'remove-owner-seat' === modal?.kind && (
+				<RemoveOwnerSeatFlow owner={ modal.members?.[ 0 ] } actions={ actions } onClose={ closeModal } onDone={ onDone } />
 			) }
 			{ 'owner' === modal?.kind && <ChangeOwnerFlow group={ group } actions={ actions } onClose={ closeModal } onDone={ onDone } /> }
 			{ 'seats' === modal?.kind && <AdjustSeatsFlow group={ group } actions={ actions } onClose={ closeModal } onDone={ onDone } /> }

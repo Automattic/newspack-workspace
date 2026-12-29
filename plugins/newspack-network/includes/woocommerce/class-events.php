@@ -53,6 +53,9 @@ class Events {
 		add_action( 'woocommerce_before_order_object_save', [ __CLASS__, 'note_customer_change' ], 10, 1 );
 		add_action( 'woocommerce_after_order_object_save', [ __CLASS__, 'push_order_customer_change' ], 10, 1 );
 
+		// Nor does a group's owner giving up or taking a seat.
+		add_action( 'newspack_group_subscription_owner_seat_changed', [ __CLASS__, 'push_owner_seat_change' ], 10, 1 );
+
 		if ( class_exists( 'Newspack\Complimentary_Access' ) ) {
 			// Runs once Complimentary_Access has restamped the batch, so the payload carries the new stamp.
 			// Only queued restamps fire this action; WooCommerce always ships Action Scheduler.
@@ -161,6 +164,38 @@ class Events {
 		if ( $data ) {
 			Data_Events::dispatch( 'newspack_node_subscription_changed', $data );
 		}
+	}
+
+	/**
+	 * Whether a subscription is a group whose owner gave up their seat, and with it their
+	 * access through the group.
+	 *
+	 * @param object $subscription The subscription.
+	 * @return bool
+	 */
+	private static function is_owner_seatless( $subscription ): bool {
+		return method_exists( 'Newspack\Group_Subscription', 'is_seatless_owner' )
+			&& \Newspack\Group_Subscription::is_seatless_owner( (int) $subscription->get_customer_id(), $subscription );
+	}
+
+	/**
+	 * Sends a group subscription whose owner took a seat or gave theirs up to the
+	 * network. Its status is both before and after.
+	 *
+	 * A group switched off through its product, or by a plan change, sends nothing here.
+	 * The other sites learn of it with the subscription's next event.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @return void
+	 */
+	public static function push_owner_seat_change( $subscription ): void {
+		$status = $subscription->get_status();
+		$event  = self::subscription_changed( $subscription->get_id(), $status, $status, $subscription );
+
+		// The hub drops an event identical to one logged seconds earlier. The time keeps a
+		// seat given up twice in a row distinct.
+		$event['owner_seat_changed_at'] = microtime( true );
+		Data_Events::dispatch( 'newspack_node_subscription_changed', $event );
 	}
 
 	/**
@@ -461,6 +496,8 @@ class Events {
 		$result['products'] = self::get_subscription_products( $item );
 		// A gift names its buyer as customer; flag it so other sites don't grant the buyer access.
 		$result['is_gift'] = class_exists( 'WCS_Gifting' ) && (bool) \WCS_Gifting::is_gifted_subscription( $item );
+		// A group's owner can manage it without a seat; flag it so other sites don't grant them access.
+		$result['is_owner_seatless'] = self::is_owner_seatless( $item );
 		// The hub drops an event identical to one logged seconds earlier. These times keep a second
 		// deletion or restore distinct from the first. Any event about a subscription in the trash,
 		// such as a restamp, keeps it removed elsewhere.

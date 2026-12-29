@@ -270,6 +270,34 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A group of the same product replaces an unpaid subscription for its owner only while
+	 * they hold a seat in it: without one they still have to pay for their own access.
+	 */
+	public function test_notice_fires_when_the_owner_has_no_seat_in_an_active_group() {
+		$customer_id = $this->make_current_customer();
+		$product     = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $product->get_id() );
+		$group = wcs_create_subscription(
+			[
+				'customer_id' => $customer_id,
+				'status'      => 'active',
+				'products'    => [ $product->get_id() ],
+				'items'       => [ $this->make_line_item( $product->get_id() ) ],
+				'meta'        => [ \Newspack\Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' => 'yes' ],
+			]
+		);
+		$this->assertSame( [], $this->get_notices() );
+
+		\Newspack\Group_Subscription::set_owner_seat( $group, false );
+		$this->assertCount( 1, $this->get_notices() );
+	}
+
+	/**
 	 * A pending subscription that needs payment fires a notice (regression guard).
 	 */
 	public function test_notice_fires_for_pending() {

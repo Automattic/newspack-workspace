@@ -14,6 +14,12 @@ defined( 'ABSPATH' ) || exit;
  */
 class Group_Subscription {
 	/**
+	 * Subscription meta holding the ID of an owner who gave up their seat in the group.
+	 * Absent while the owner holds one. See is_seatless_owner().
+	 */
+	const SEATLESS_OWNER_META_KEY = '_newspack_group_subscription_seatless_owner';
+
+	/**
 	 * User meta key for group subscription associations.
 	 */
 	const GROUP_SUBSCRIPTION_USER_META_KEY = '_newspack_group_subscription';
@@ -160,6 +166,7 @@ class Group_Subscription {
 		\add_action( 'newspack_reader_verified', [ __CLASS__, 'auto_join_by_email_domain' ] );
 		// The first settings save fixes the slug, so a rename before anything reads it can't move it.
 		\add_action( 'newspack_group_subscription_settings_updated', [ __CLASS__, 'ensure_slug' ], 10, 1 );
+		\add_action( 'newspack_group_subscription_settings_updated', [ __CLASS__, 'handle_settings_updated_for_seatless_owner' ], 10, 2 );
 	}
 
 	/**
@@ -501,6 +508,131 @@ class Group_Subscription {
 	}
 
 	/**
+	 * Whether a reader owns a group without holding one of its seats. They pay for and
+	 * manage the group, but take no seat and get no access through it.
+	 *
+	 * An owner holds a seat unless they gave it up. The choice names the owner who made
+	 * it, so it doesn't pass to the next one. It applies only while the subscription is a
+	 * group (see is_group()): otherwise the subscription is the owner's own.
+	 *
+	 * @param int                  $user_id      The user ID.
+	 * @param \WC_Subscription|int $subscription The subscription object or ID.
+	 *
+	 * @return bool
+	 */
+	public static function is_seatless_owner( int $user_id, $subscription ): bool {
+		$subscription = WooCommerce_Subscriptions::sanitize_subscription( $subscription );
+		return $user_id > 0
+			&& $subscription
+			&& $user_id === (int) $subscription->get_meta( self::SEATLESS_OWNER_META_KEY, true )
+			&& $user_id === (int) $subscription->get_user_id()
+			&& self::is_group( $subscription )
+			&& ! in_array( $user_id, array_map( 'intval', self::get_members( $subscription ) ), true );
+	}
+
+	/**
+	 * Give the owner a seat in their group, or free the one they hold.
+	 *
+	 * The caller authorises the actor and checks the subscription's state.
+	 *
+	 * @param \WC_Subscription|int $subscription The subscription object or ID.
+	 * @param bool                 $holds_seat   Whether the owner is to hold a seat.
+	 *
+	 * @return true|\WP_Error True on success, including when nothing had to change.
+	 */
+	public static function set_owner_seat( \WC_Subscription|int $subscription, bool $holds_seat ): bool|\WP_Error {
+		$subscription = WooCommerce_Subscriptions::sanitize_subscription( $subscription );
+		$owner_id     = $subscription ? (int) $subscription->get_user_id() : 0;
+		if ( ! $owner_id || ! self::is_group( $subscription ) ) {
+			return new \WP_Error(
+				'newspack_group_subscription_owner_seat',
+				/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+				sprintf( __( 'That %s could not be found.', 'newspack-plugin' ), self::get_label_lower( 'singular' ) ),
+				[ 'status' => 404 ]
+			);
+		}
+		if ( self::is_seatless_owner( $owner_id, $subscription ) !== $holds_seat ) {
+			return true;
+		}
+		$capacity = self::get_member_capacity( $subscription );
+		if ( $holds_seat && null !== $capacity && Group_Subscription_API::reserved_seats( $subscription ) >= $capacity ) {
+			return new \WP_Error(
+				'newspack_group_subscription_owner_seat',
+				sprintf(
+					/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+					__( 'This %s has no free seat for the owner. Remove a member, cancel an invitation or add a seat first.', 'newspack-plugin' ),
+					self::get_label_lower( 'singular' )
+				),
+				[ 'status' => 409 ]
+			);
+		}
+		if ( $holds_seat ) {
+			$subscription->delete_meta_data( self::SEATLESS_OWNER_META_KEY );
+		} else {
+			$subscription->update_meta_data( self::SEATLESS_OWNER_META_KEY, $owner_id );
+		}
+		$subscription->add_order_note(
+			sprintf(
+				$holds_seat
+					/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+					? __( 'The owner now has a seat in the %s.', 'newspack-plugin' )
+					/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+					: __( 'The owner no longer has a seat in the %s.', 'newspack-plugin' ),
+				self::get_label_lower( 'singular' )
+			),
+			0,
+			true
+		);
+		$subscription->save();
+		if ( ! $holds_seat && in_array( $owner_id, array_map( 'intval', self::get_members( $subscription ) ), true ) ) {
+			// An owner can also carry a membership record, which holds a seat of its own.
+			self::update_members( $subscription, [], [ $owner_id ] );
+		}
+		self::announce_owner_seat_changed( $subscription, $owner_id );
+		return true;
+	}
+
+	/**
+	 * Announce the owner who gave up their seat when the group is turned off or on: with
+	 * the group off, the subscription is their own again.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param string[]         $changed_keys The settings that changed.
+	 */
+	public static function handle_settings_updated_for_seatless_owner( $subscription, $changed_keys ): void {
+		$owner_id = (int) $subscription->get_user_id();
+		if (
+			$owner_id
+			&& in_array( 'enabled', (array) $changed_keys, true )
+			&& $owner_id === (int) $subscription->get_meta( self::SEATLESS_OWNER_META_KEY, true )
+		) {
+			self::announce_owner_seat_changed( $subscription, $owner_id );
+		}
+	}
+
+	/**
+	 * Announce that whether a group's owner reads through it may have changed.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $owner_id     The owner.
+	 */
+	private static function announce_owner_seat_changed( \WC_Subscription $subscription, int $owner_id ): void {
+		self::reset_cache();
+		self::announce_memberships_changed( $owner_id, [], [] );
+
+		/**
+		 * Fires after a group's owner takes a seat in it or gives theirs up, and after the
+		 * group of an owner without a seat is turned off or on. Each changes whether they
+		 * can read through the group.
+		 *
+		 * @param \WC_Subscription $subscription The group subscription.
+		 * @param int              $owner_id     The owner.
+		 * @param bool             $holds_seat   Whether the owner now holds a seat.
+		 */
+		\do_action( 'newspack_group_subscription_owner_seat_changed', $subscription, $owner_id, ! self::is_seatless_owner( $owner_id, $subscription ) );
+	}
+
+	/**
 	 * Get the managers of a group subscription.
 	 *
 	 * @param \WC_Subscription|int $subscription The subscription object or ID.
@@ -725,6 +857,7 @@ class Group_Subscription {
 	 * unless they could not be a member at all (staff, typically): they leave the
 	 * group instead, and their seat passes to the new owner. A new owner who was a
 	 * member leaves the member list, because ownership is what includes them now.
+	 * An owner who holds no seat leaves the group too, and has none to pass on.
 	 * Picking a reader from outside the group otherwise needs a free seat, also in
 	 * a group with no owner; an invitation already held by the new owner is
 	 * fulfilled by the change, so it neither counts against that seat nor survives it.
@@ -782,11 +915,12 @@ class Group_Subscription {
 			Group_Subscription_Invite::get_invites( $subscription, false ),
 			fn( $invite ) => strtolower( (string) ( $invite['email'] ?? '' ) ) === $new_owner_email
 		);
-		$previous_joins  = $previous_owner && self::is_eligible_member( $previous_owner );
+		$is_seatless     = self::is_seatless_owner( $previous_owner_id, $subscription );
+		$previous_joins  = $previous_owner && ! $is_seatless && self::is_eligible_member( $previous_owner );
 		// The owner's seat passes to the new owner only when a previous owner leaves
 		// it: one who can't be a member, or whose account is gone. A group with no
 		// owner at all has no such seat, so an outsider still needs a free one.
-		$owner_seat_free = $previous_owner_id && ! $previous_joins;
+		$owner_seat_free = $previous_owner_id && ! $is_seatless && ! $previous_joins;
 		$capacity        = self::get_member_capacity( $subscription );
 		if ( ! $owner_seat_free && ! $was_member && ! $has_invite && null !== $capacity && Group_Subscription_API::reserved_seats( $subscription ) >= $capacity ) {
 			return new \WP_Error(
@@ -844,6 +978,7 @@ class Group_Subscription {
 		} catch ( \WC_Data_Exception $e ) {
 			return new \WP_Error( 'newspack_group_subscription_change_owner', $e->getMessage(), [ 'status' => 400 ] );
 		}
+		$subscription->delete_meta_data( self::SEATLESS_OWNER_META_KEY );
 		Group_Subscription_Invite::reassign_link_invites( $subscription, $previous_owner_id, $new_owner_id );
 		$subscription->add_order_note(
 			sprintf(
@@ -1033,8 +1168,8 @@ class Group_Subscription {
 
 	/**
 	 * Get the combined, de-duplicated list of a group's people: the manager(s)/owner
-	 * and the members. The owner is part of the group, so they count as a member for
-	 * display purposes (see get_member_count()).
+	 * and the members. The owner is listed whether or not they hold a seat; for the
+	 * number of seats people hold, see get_member_count().
 	 *
 	 * @param \WC_Subscription|int $subscription The subscription object or ID.
 	 *
@@ -1049,24 +1184,37 @@ class Group_Subscription {
 	}
 
 	/**
-	 * Get the total member count for a group, including the manager(s)/owner.
-	 *
-	 * A group is never empty as long as it has an owner, so the owner is always
-	 * included in this count.
+	 * Get the number of people holding a seat in a group: the managers, the members and
+	 * the owner, unless the owner gave up their seat (see is_seatless_owner()).
 	 *
 	 * @param \WC_Subscription|int $subscription The subscription object or ID.
 	 *
-	 * @return int The number of people in the group (managers + members).
+	 * @return int The number of people holding a seat.
 	 */
 	public static function get_member_count( $subscription ) {
-		return count( self::get_all_members( $subscription ) );
+		return count( self::without_seatless_owner( self::get_all_members( $subscription ), $subscription ) );
+	}
+
+	/**
+	 * Leave out of a list of people the group's owner, when they hold no seat.
+	 *
+	 * @param int[]                $user_ids     User IDs.
+	 * @param \WC_Subscription|int $subscription The subscription object or ID.
+	 *
+	 * @return int[]
+	 */
+	private static function without_seatless_owner( array $user_ids, $subscription ): array {
+		$subscription = WooCommerce_Subscriptions::sanitize_subscription( $subscription );
+		$owner_id     = $subscription ? (int) $subscription->get_user_id() : 0;
+		return self::is_seatless_owner( $owner_id, $subscription ) ? array_diff( $user_ids, [ $owner_id ] ) : $user_ids;
 	}
 
 	/**
 	 * Get the total member capacity for a group, or null when there is no limit.
 	 *
 	 * The configured limit is the group's total capacity *including* the owner: the
-	 * owner occupies one of the limited seats rather than sitting free on top of it.
+	 * owner occupies one of the limited seats rather than sitting free on top of it,
+	 * unless they gave theirs up (see is_seatless_owner()).
 	 * So the capacity is simply the limit, which keeps the denominator in step with
 	 * the owner-inclusive get_member_count() numerator. The member-meta seats left
 	 * for everyone but the owner are given by get_member_seat_limit().
@@ -1090,8 +1238,8 @@ class Group_Subscription {
 	 *
 	 * The configured limit is the total capacity including the owner, so the owner's
 	 * seat — the one manager who holds no member meta — is reserved out of it, leaving
-	 * `limit - 1` member seats in the common owned case (and all of `limit` in the
-	 * ownerless edge case). This is the threshold the add and invite gates count
+	 * `limit - 1` member seats in the common owned case (and all of `limit` when there is
+	 * no owner, or the owner holds no seat). This is the threshold the add and invite gates count
 	 * member-meta holders against, and it stays in step with get_member_capacity():
 	 * capacity = seats + owner.
 	 *
@@ -1112,7 +1260,7 @@ class Group_Subscription {
 		// Managers who hold no member seat (in practice just the owner) occupy a seat
 		// within the limit; promoted managers already count via their member meta.
 		$managers_without_member_seat = array_diff(
-			array_filter( array_map( 'intval', self::get_managers( $subscription ) ) ),
+			self::without_seatless_owner( array_filter( array_map( 'intval', self::get_managers( $subscription ) ) ), $subscription ),
 			array_map( 'intval', self::get_members( $subscription ) )
 		);
 		return max( 0, $limit - count( $managers_without_member_seat ) );
@@ -1464,7 +1612,7 @@ class Group_Subscription {
 	}
 
 	/**
-	 * Get the sorted, deduplicated names of active group subscriptions a user owns or is a member of.
+	 * Get the sorted, deduplicated names of active group subscriptions a user is a member of, or owns with a seat.
 	 *
 	 * Memoized per request via {@see self::get_settings_map_for_user()} — see that helper for
 	 * cache scope, invalidation hooks, and `reset_cache()`.
@@ -1487,7 +1635,7 @@ class Group_Subscription {
 	}
 
 	/**
-	 * Get the IDs of active group subscriptions a user owns or is a member of.
+	 * Get the IDs of active group subscriptions a user is a member of, or owns with a seat.
 	 *
 	 * Returns subscription post IDs (not product IDs). Shares the per-request cache with
 	 * {@see self::get_group_names_for_user()}, so calling both for the same user is cheap.
@@ -1536,7 +1684,8 @@ class Group_Subscription {
 		}
 
 		// No blanket eligibility gate here: a user who owns a group subscription sees it
-		// regardless of membership eligibility -- ownership isn't membership. The member
+		// regardless of membership eligibility -- ownership isn't membership -- unless
+		// they gave up their seat (see is_seatless_owner()). The member
 		// branch below (get_group_subscriptions_for_user()) applies its own is_eligible_member()
 		// gate, so a non-eligible non-owner still contributes nothing from that side.
 
@@ -1562,7 +1711,7 @@ class Group_Subscription {
 		);
 		foreach ( $owned_ids as $sub_id ) {
 			$sub = \wcs_get_subscription( $sub_id );
-			if ( $sub ) {
+			if ( $sub && ! self::is_seatless_owner( $user_id, $sub ) ) {
 				$candidates[ $sub->get_id() ] = $sub;
 			}
 		}
