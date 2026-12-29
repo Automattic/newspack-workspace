@@ -65,6 +65,14 @@ class Test_Renderer_Post_Types extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The editor drops its MJML-only warnings for an email whose post type is opted in.
+	 */
+	public function test_opted_in_email_counts_as_woo_rendered_content() {
+		$GLOBALS['post'] = $this->create( self::OPTED_IN ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$this->assertTrue( \Newspack_Newsletters_Editor::get_email_editor_data()['is_woo_rendered_content'] );
+	}
+
+	/**
 	 * The editor is told to use the WC renderer only for post types it renders.
 	 * Layouts and ads stay on MJML, whatever the flag says.
 	 */

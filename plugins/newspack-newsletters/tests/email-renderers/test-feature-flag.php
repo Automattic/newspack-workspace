@@ -40,7 +40,7 @@ class Test_Feature_Flag extends WP_UnitTestCase {
 
 	/**
 	 * Layouts and ads end up in newsletters, so the editor treats them alike. Other
-	 * emails stay on MJML when the flag is on.
+	 * emails stay on MJML when the flag is on, unless their post type is opted in.
 	 */
 	public function test_editor_content_rendered_by_woo() {
 		$expected = [
