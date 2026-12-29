@@ -26,10 +26,28 @@ class Agent_Access_Credential_Guard {
 	const PROTECTED_USER_FIELDS = array( 'password', 'email', 'roles' );
 
 	/**
-	 * Capabilities a managed credential never holds. Any plugin it could install
-	 * or activate could remove these limits, whichever endpoint it went through.
+	 * Capabilities a managed credential never holds. Each one can run new PHP on
+	 * the site, which could remove these limits, whichever endpoint it goes through.
 	 */
-	const PLUGIN_CAPS = array( 'install_plugins', 'activate_plugins', 'deactivate_plugins', 'delete_plugins', 'update_plugins', 'upload_plugins', 'edit_plugins', 'resume_plugins' );
+	const CODE_CAPS = array(
+		'install_plugins',
+		'activate_plugins',
+		'deactivate_plugins',
+		'delete_plugins',
+		'update_plugins',
+		'upload_plugins',
+		'edit_plugins',
+		'resume_plugins',
+		'install_themes',
+		'upload_themes',
+		'update_themes',
+		'edit_themes',
+		'switch_themes',
+		'delete_themes',
+		'resume_themes',
+		'edit_files',
+		'update_core',
+	);
 
 	/**
 	 * Register hooks.
@@ -37,29 +55,30 @@ class Agent_Access_Credential_Guard {
 	public static function init() {
 		add_action( 'wp_authenticate_application_password_errors', array( __CLASS__, 'reject_xmlrpc' ), 10, 3 );
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'enforce' ), 4, 3 );
-		add_filter( 'user_has_cap', array( __CLASS__, 'deny_plugin_caps' ), 10, 4 );
+		add_filter( 'map_meta_cap', array( __CLASS__, 'deny_code_caps' ), 10, 4 );
 	}
 
 	/**
-	 * Remove plugin capabilities while a managed credential authenticates the request.
+	 * Refuse code-running capabilities while a managed credential authenticates the request.
 	 *
-	 * @param array   $allcaps The user's capabilities.
-	 * @param array   $caps    The primitive capabilities being checked.
-	 * @param array   $args    The original capability check.
-	 * @param WP_User $user    The user being checked.
-	 * @return array
+	 * Runs on map_meta_cap so that it also binds multisite super admins, whose
+	 * checks skip user_has_cap but still honour do_not_allow.
+	 *
+	 * @param string[] $caps    The primitive capabilities the check requires.
+	 * @param string   $cap     The capability being checked.
+	 * @param int      $user_id The user being checked.
+	 * @param array    $args    Extra arguments to the check.
+	 * @return string[]
 	 */
-	public static function deny_plugin_caps( $allcaps, $caps, $args, $user ) {
-		if ( ! array_intersect( (array) $caps, self::PLUGIN_CAPS ) || (int) $user->ID !== get_current_user_id() ) {
-			return $allcaps;
+	public static function deny_code_caps( $caps, $cap, $user_id, $args ) {
+		if ( ! array_intersect( array_merge( (array) $caps, array( $cap ) ), self::CODE_CAPS ) || (int) $user_id !== get_current_user_id() ) {
+			return $caps;
 		}
 		if ( ! Agent_Access_Activity_Log::get_authenticated_botcreds_uuid() ) {
-			return $allcaps;
+			return $caps;
 		}
-		foreach ( self::PLUGIN_CAPS as $cap ) {
-			$allcaps[ $cap ] = false;
-		}
-		return $allcaps;
+		$caps[] = 'do_not_allow';
+		return $caps;
 	}
 
 	/**

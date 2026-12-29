@@ -65,14 +65,18 @@ try {
 	$self = strtolower( preg_replace( '/\.php$/', '', plugin_basename( AGENT_ACCESS_PLUGIN_DIR . 'botcreds-agent-access.php' ) ) );
 	aa_guard_check( 'agent_credential_protected' === aa_guard_code( aa_guard_request( 'POST', "/wp/v2/plugins/$self", array( 'status' => 'inactive' ) ) ), 'cannot deactivate Agent Access' );
 	aa_guard_check( 200 === aa_guard_request( 'GET', "/wp/v2/users/$uid" )->get_status(), 'reads are not guarded' );
-	// Plugin capabilities are gone for the credential, so other plugin endpoints refuse too.
+	// Code-running capabilities are gone for the credential, so other plugin and theme endpoints refuse too.
 	$user = wp_get_current_user();
 	$user->add_cap( 'install_plugins' );
+	$user->add_cap( 'switch_themes' );
 	aa_guard_check( ! current_user_can( 'install_plugins' ), 'credential holds no plugin capability' );
+	aa_guard_check( in_array( 'do_not_allow', map_meta_cap( 'activate_plugin', $uid, 'akismet/akismet.php' ), true ), 'refusal also binds multisite super admins' );
+	aa_guard_check( ! current_user_can( 'switch_themes' ) && ! current_user_can( 'edit_files' ), 'theme and file capabilities refused too' );
 	unset( $GLOBALS['wp_rest_application_password_uuid'] );
 	aa_guard_check( current_user_can( 'install_plugins' ), 'the same user keeps it outside the credential' );
 	$GLOBALS['wp_rest_application_password_uuid'] = $uuid;
 	$user->remove_cap( 'install_plugins' );
+	$user->remove_cap( 'switch_themes' );
 
 	// A full-scope credential cannot use the SEO endpoint to change live posts.
 	if ( Agent_Access_Yoast_SEO::available() ) {
