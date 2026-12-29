@@ -3247,13 +3247,15 @@ final class Gift_Subscriptions {
 	 * reported when it wasn't.
 	 *
 	 * @param \WC_Order $order Order.
+	 * @param string    $event Data Event it is reported as.
 	 * @return bool
 	 */
-	public static function mark_purchase_reported( \WC_Order $order ): bool {
-		if ( $order->get_meta( self::ORDER_META_REPORTED ) ) {
+	public static function mark_purchase_reported( \WC_Order $order, string $event ): bool {
+		$key = self::ORDER_META_REPORTED . '_' . $event;
+		if ( $order->get_meta( $key ) ) {
 			return true;
 		}
-		$order->update_meta_data( self::ORDER_META_REPORTED, time() );
+		$order->update_meta_data( $key, time() );
 		$order->save_meta_data();
 		return false;
 	}

@@ -7563,7 +7563,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * The purchase of a gift that ships is reported once, when it's paid, and not again when
-	 * its order is completed. Any other order is reported when it's completed.
+	 * its order is completed. Any other order is reported when it's completed. A purchase from
+	 * a content gate is reported as one too.
 	 */
 	public function test_purchase_of_a_gift_that_ships_is_reported_when_paid() {
 		$create_order = fn( bool $is_gift ) => wc_create_order(
@@ -7572,6 +7573,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				'customer_id'            => $this->giver_id,
 				'total'                  => 8,
 				'needs_shipping_address' => true,
+				'meta'                   => [ '_gate_post_id' => 77 ],
 				'items'                  => [
 					new WC_Order_Item_Product(
 						[
@@ -7583,10 +7585,15 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			]
 		);
 		$reported     = [];
+		$from_gate    = [];
 		$record       = function ( $timestamp, $data ) use ( &$reported ) {
 			$reported[] = $data['platform_data']['order_id'];
 		};
+		$record_gate  = function ( $timestamp, $data ) use ( &$from_gate ) {
+			$from_gate[] = [ $data['order_id'], $data['action'] ];
+		};
 		add_action( 'newspack_data_event_dispatch_order_completed', $record, 10, 2 );
+		add_action( 'newspack_data_event_dispatch_gate_interaction', $record_gate, 10, 2 );
 
 		$gift     = $create_order( true );
 		$ordinary = $create_order( false );
@@ -7598,7 +7605,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			do_action( 'woocommerce_order_status_completed', $order->get_id(), $order );
 		}
 		remove_action( 'newspack_data_event_dispatch_order_completed', $record, 10 );
+		remove_action( 'newspack_data_event_dispatch_gate_interaction', $record_gate, 10 );
 		$this->assertSame( [ $gift->get_id(), $ordinary->get_id() ], $reported );
+		$this->assertSame( [ [ $gift->get_id(), 'form_submission_success' ], [ $ordinary->get_id(), 'form_submission_success' ] ], $from_gate );
 	}
 
 	/**

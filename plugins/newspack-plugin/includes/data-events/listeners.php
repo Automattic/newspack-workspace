@@ -248,7 +248,7 @@ Data_Events::register_listener(
 	'woocommerce_order_status_completed',
 	'order_completed',
 	function( $order_id, $order ) {
-		if ( \Newspack\Gift_Subscriptions::is_shipped_gift_order( $order ) && \Newspack\Gift_Subscriptions::mark_purchase_reported( $order ) ) {
+		if ( \Newspack\Gift_Subscriptions::is_shipped_gift_order( $order ) && \Newspack\Gift_Subscriptions::mark_purchase_reported( $order, 'order_completed' ) ) {
 			return;
 		}
 		return \Newspack\Data_Events\Utils::get_order_data( $order_id );
@@ -262,7 +262,7 @@ Data_Events::register_listener(
 	'woocommerce_order_status_processing',
 	'order_completed',
 	function( $order_id, $order ) {
-		if ( ! \Newspack\Gift_Subscriptions::is_shipped_gift_order( $order ) || \Newspack\Gift_Subscriptions::mark_purchase_reported( $order ) ) {
+		if ( ! \Newspack\Gift_Subscriptions::is_shipped_gift_order( $order ) || \Newspack\Gift_Subscriptions::mark_purchase_reported( $order, 'order_completed' ) ) {
 			return;
 		}
 		return \Newspack\Data_Events\Utils::get_order_data( $order_id );
