@@ -544,7 +544,7 @@ final class My_Account_Saved_Stories {
 			$line = sprintf( __( 'Last saved: %s', 'newspack-plugin' ), $latest['title'] );
 		} else {
 			/* translators: %s: what the button that saves a story says, such as "Save" or "Bookmark". */
-			$line = sprintf( __( 'Select %s on a story to read it later.', 'newspack-plugin' ), Saved_Stories_Sharing::get_button_labels()['save'] );
+			$line = sprintf( __( 'Select %s as you read to come back to it later.', 'newspack-plugin' ), Saved_Stories_Sharing::get_button_labels()['save'] );
 		}
 		return [
 			'key'     => 'saved-stories',

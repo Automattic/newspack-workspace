@@ -293,8 +293,8 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 		$defaults = [
 			'save'       => 'Save',
 			'saved'      => 'Saved',
-			'save_name'  => 'Save this story',
-			'saved_name' => 'Saved story',
+			'save_name'  => 'Save for later',
+			'saved_name' => 'Saved for later',
 		];
 		$this->assertSame( $defaults, Saved_Stories_Sharing::get_button_labels() );
 
@@ -326,8 +326,8 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 		$this->enable_button();
 		$this->set_display( [ My_Account_Saved_Stories::SETTING_SAVE_LABEL => 'Keep "Q&A" <b>now</b>' ] );
 		$words = 'Keep "Q&A" now';
-		$this->assertStringContainsString( 'Select Keep &quot;Q&amp;A&quot; now on a story to keep it here for later.', $this->render() );
-		$this->assertSame( [ 'Select Keep &quot;Q&amp;A&quot; now on a story to read it later.' ], My_Account_Saved_Stories::get_overview_card( $this->reader_id, 'Saved stories' )['lines'] );
+		$this->assertStringContainsString( 'Select Keep &quot;Q&amp;A&quot; now as you read', $this->render() );
+		$this->assertSame( [ 'Select Keep &quot;Q&amp;A&quot; now as you read to come back to it later.' ], My_Account_Saved_Stories::get_overview_card( $this->reader_id, 'Saved stories' )['lines'] );
 		$this->assertSame( $words, Saved_Stories_Sharing::get_editor_data()['label'] );
 		$this->assertSame( $words . "\u{2060}", Saved_Stories_Sharing::get_settings_name() );
 		ob_start();
@@ -483,7 +483,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-saved-stories-list hidden', $html );
 		$this->assertStringContainsString( 'Nothing saved', $html );
 		$this->assertStringContainsString( 'href="' . home_url( '/' ) . '">Start reading</a>', $html );
-		$this->assertStringContainsString( 'Select Save on a story', $html );
+		$this->assertStringContainsString( 'Select Save as you read', $html );
 
 		$this->save_stories( 1 );
 		$html = $this->render();

@@ -154,8 +154,8 @@ final class Saved_Stories_Sharing {
 		return [
 			'save'       => '' !== $custom['save'] ? $custom['save'] : _x( 'Save', 'save a story to read later', 'newspack-plugin' ),
 			'saved'      => '' !== $custom['saved'] ? $custom['saved'] : _x( 'Saved', 'the story is saved', 'newspack-plugin' ),
-			'save_name'  => '' !== $custom['save'] ? $custom['save'] : __( 'Save this story', 'newspack-plugin' ),
-			'saved_name' => '' !== $custom['saved'] ? $custom['saved'] : __( 'Saved story', 'newspack-plugin' ),
+			'save_name'  => '' !== $custom['save'] ? $custom['save'] : __( 'Save for later', 'newspack-plugin' ),
+			'saved_name' => '' !== $custom['saved'] ? $custom['saved'] : __( 'Saved for later', 'newspack-plugin' ),
 		];
 	}
 
@@ -302,12 +302,12 @@ final class Saved_Stories_Sharing {
 			/* translators: %s: the name of the page listing saved stories, such as "Saved stories" or "Bookmarks". */
 			'removed'         => sprintf( __( 'Removed from %s.', 'newspack-plugin' ), $page_name ),
 			'undo'            => __( 'Undo', 'newspack-plugin' ),
-			'save_failed'     => __( 'Couldn\'t save this story. Try again.', 'newspack-plugin' ),
-			'remove_failed'   => __( 'Couldn\'t remove this story. Try again.', 'newspack-plugin' ),
-			'load_failed'     => __( 'Couldn\'t load more stories. Try again.', 'newspack-plugin' ),
+			'save_failed'     => __( 'Couldn\'t save this. Try again.', 'newspack-plugin' ),
+			'remove_failed'   => __( 'Couldn\'t remove this. Try again.', 'newspack-plugin' ),
+			'load_failed'     => __( 'Couldn\'t load more. Try again.', 'newspack-plugin' ),
 			'signed_out'      => __( 'You\'re signed out. Sign in and try again.', 'newspack-plugin' ),
 			'account_changed' => __( 'You\'re signed in to a different account now. Reload the page and try again.', 'newspack-plugin' ),
-			'sign_in_title'   => __( 'Sign in or register to save this story', 'newspack-plugin' ),
+			'sign_in_title'   => __( 'Sign in or register to save this', 'newspack-plugin' ),
 			'sign_in_text'    => __( 'Read it later from your account, on any device.', 'newspack-plugin' ),
 		];
 	}

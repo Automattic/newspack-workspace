@@ -46,7 +46,7 @@ const emitReader = authenticated => {
 const load = ( { isSaved = '', signedIn = true, nonce = signedIn ? 'nonce' : undefined } = {} ) => {
 	document.body.innerHTML = `
 		<dialog class="newspack-reader-auth-modal"><div class="newspack-reader-auth"></div></dialog>
-		<a href="https://example.test/story/" role="button" aria-pressed="false" aria-label="Save this story" data-newspack-save-story="${ POST_ID }"><span class="newspack-save-story__label">Save</span></a>`;
+		<a href="https://example.test/story/" role="button" aria-pressed="false" aria-label="Save for later" data-newspack-save-story="${ POST_ID }"><span class="newspack-save-story__label">Save</span></a>`;
 	listeners = { reader: [], session: [] };
 	reader = signedIn ? { email: 'reader@example.test', authenticated: true } : {};
 	overlays = [];
@@ -64,7 +64,7 @@ const load = ( { isSaved = '', signedIn = true, nonce = signedIn ? 'nonce' : und
 		api_url: 'https://example.test/wp-json/newspack/v1/saved-stories',
 		post_id: String( POST_ID ),
 		is_saved: isSaved,
-		button: { save: 'Save', saved: 'Saved', save_name: 'Save this story', saved_name: 'Saved story' },
+		button: { save: 'Save', saved: 'Saved', save_name: 'Save for later', saved_name: 'Saved for later' },
 		labels: LABELS,
 	};
 	window.newspackUI = { notices };
@@ -93,7 +93,7 @@ describe( 'Save button', () => {
 		load( { isSaved: '1' } );
 		expect( pressed() ).toBe( 'true' );
 		expect( button().textContent ).toBe( 'Saved' );
-		expect( button().getAttribute( 'aria-label' ) ).toBe( 'Saved story' );
+		expect( button().getAttribute( 'aria-label' ) ).toBe( 'Saved for later' );
 	} );
 
 	it( 'saves at once and offers Undo, which removes the story', async () => {

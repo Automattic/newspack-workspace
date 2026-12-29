@@ -23,7 +23,7 @@ $shown    = count( $stories );
 $display  = My_Account_Saved_Stories::get_display();
 $button   = My_Account_Saved_Stories::get_empty_button();
 /* translators: %s: what the button that saves a story says, such as "Save" or "Bookmark". */
-$how_to   = sprintf( __( 'Select %s on a story to keep it here for later.', 'newspack-plugin' ), Saved_Stories_Sharing::get_button_labels()['save'] );
+$how_to   = sprintf( __( 'Select %s as you read, and you\'ll find it here later.', 'newspack-plugin' ), Saved_Stories_Sharing::get_button_labels()['save'] );
 $classes  = [
 	'newspack-my-account__saved-stories',
 	'newspack-my-account__saved-stories--image-' . $display['image_side'],

@@ -436,7 +436,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 			$this->assertSame( '#', $tags->get_attribute( 'href' ), 'A link to the story is prefetched, and shown again once the reader signs in.' );
 			$this->assertSame( 'button', $tags->get_attribute( 'role' ) );
 			$this->assertSame( 'false', $tags->get_attribute( 'aria-pressed' ) );
-			$this->assertSame( 'Save this story', $tags->get_attribute( 'aria-label' ) );
+			$this->assertSame( 'Save for later', $tags->get_attribute( 'aria-label' ) );
 			$this->assertNull( $tags->get_attribute( 'aria-labelledby' ) );
 			$this->assertTrue( $tags->next_tag( [ 'class_name' => 'newspack-save-story__label' ] ) );
 			$this->assertSame( 'Save', $tags->get_attribute( 'data-save' ) );

@@ -188,7 +188,7 @@ final class Saved_Stories {
 	 */
 	public static function save( int $user_id, int $post_id, int $saved_at = 0 ) {
 		if ( ! self::can_save_post( $post_id ) ) {
-			return new \WP_Error( 'newspack_saved_stories_invalid_story', __( 'This story can\'t be saved.', 'newspack-plugin' ), [ 'status' => 404 ] );
+			return new \WP_Error( 'newspack_saved_stories_invalid_story', __( 'This can\'t be saved.', 'newspack-plugin' ), [ 'status' => 404 ] );
 		}
 		$saved = self::get_saved( $user_id );
 		if ( isset( $saved[ $post_id ] ) ) {
@@ -199,7 +199,7 @@ final class Saved_Stories {
 				'newspack_saved_stories_limit',
 				sprintf(
 					/* translators: %s: the most stories a reader can save. */
-					__( 'You\'ve saved %s stories, which is the limit. Remove one from your account to save another.', 'newspack-plugin' ),
+					__( 'You\'ve saved %s, which is the limit. Remove one from your account to save another.', 'newspack-plugin' ),
 					\number_format_i18n( self::MAX_STORIES )
 				),
 				[ 'status' => 409 ]
@@ -208,7 +208,7 @@ final class Saved_Stories {
 		$now      = time();
 		$saved_at = $saved_at > 0 ? min( $saved_at, $now ) : $now;
 		if ( ! \add_user_meta( $user_id, self::get_meta_key(), $post_id . ':' . $saved_at ) ) {
-			return new \WP_Error( 'newspack_saved_stories_failed', __( 'Couldn\'t save this story. Try again.', 'newspack-plugin' ), [ 'status' => 500 ] );
+			return new \WP_Error( 'newspack_saved_stories_failed', __( 'Couldn\'t save this. Try again.', 'newspack-plugin' ), [ 'status' => 500 ] );
 		}
 		return $saved_at;
 	}
