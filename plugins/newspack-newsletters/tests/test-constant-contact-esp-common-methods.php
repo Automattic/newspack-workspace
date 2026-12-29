@@ -69,7 +69,7 @@ class ConstantContactEspCommonMethodsTest extends Abstract_ESP_Tests {
 		$this->assertStringEndsWith(
 			'_contact_not_found',
 			$not_found->get_error_code(),
-			'A genuine miss must carry a dedicated not-found code, the convention Mailchimp and Active Campaign already use, so a caller such as Premium_Newsletters_Verify::is_contact_not_found_error() in newspack-plugin can tell it apart from a failure.'
+			'A genuine miss must carry a dedicated not-found code, the convention Mailchimp and Active Campaign already use, so a caller such as Premium_Newsletters::is_contact_not_found_error() in newspack-plugin can tell it apart from a failure.'
 		);
 
 		$failure = $provider->get_contact_data( 'failure@example.com' );
