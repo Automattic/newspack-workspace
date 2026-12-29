@@ -7540,4 +7540,13 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertSame( $events + 1, did_action( 'newspack_registered_reader' ) );
 	}
+
+	/**
+	 * Orders a giver started and hasn't paid for don't use up their gifts for the day.
+	 */
+	public function test_unpaid_orders_do_not_count_toward_the_daily_limit() {
+		wp_set_current_user( $this->giver_id );
+		$this->create_recent_gifts( Gift_Subscriptions::GIVER_DAILY_LIMIT, 8, 0, 'pending' );
+		$this->assertSame( '', Gift_Subscriptions::get_giver_limit_error( '', false ) );
+	}
 }

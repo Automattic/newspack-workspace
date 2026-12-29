@@ -2552,7 +2552,7 @@ final class Gift_Subscriptions {
 	 * Whether the giver has given as many gifts as allowed in the last 24 hours, or as many
 	 * free ones when this one is free. A signed-in giver is counted by account; a signed-out
 	 * one by the account with their billing address and by their IP address. Gifts whose
-	 * order failed or was canceled don't count.
+	 * order isn't paid, failed or was canceled don't count, so a giver can finish one they started.
 	 *
 	 * @param string $billing_email Giver's billing address.
 	 * @param bool   $free          Whether the gift costs nothing.
@@ -2613,7 +2613,7 @@ final class Gift_Subscriptions {
 					continue;
 				}
 				$order = $gift->get_parent();
-				if ( $order && $order->has_status( [ 'failed', 'cancelled' ] ) ) {
+				if ( $order && ( $order->has_status( [ 'failed', 'cancelled' ] ) || $order->needs_payment() ) ) {
 					continue;
 				}
 				++$count;
