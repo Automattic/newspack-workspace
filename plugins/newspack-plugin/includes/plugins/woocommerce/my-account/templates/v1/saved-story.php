@@ -63,6 +63,6 @@ $saved = sprintf( __( 'Saved %s', 'newspack-plugin' ), $story['saved_date'] );
 		</div>
 	</div>
 	<?php if ( $image ) : ?>
-		<a class="newspack-my-account__saved-story__image" href="<?php echo esc_url( $story['url'] ); ?>" tabindex="-1" aria-hidden="true"><?php echo wp_kses_post( $image ); ?></a>
+		<a class="newspack-my-account__saved-story__image" href="<?php echo esc_url( $story['url'] ); ?>" tabindex="-1" aria-hidden="true"><?php echo $image; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by wp_get_attachment_image(). wp_kses_post() would drop its srcset and sizes. ?></a>
 	<?php endif; ?>
 </li>

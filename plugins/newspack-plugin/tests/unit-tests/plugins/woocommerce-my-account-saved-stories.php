@@ -529,6 +529,18 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The browser can pick the image's size: the row keeps its srcset and sizes.
+	 */
+	public function test_row_image_is_responsive() {
+		[ $story ] = $this->save_stories( 1 );
+		set_post_thumbnail( $story, self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg', $story ) );
+		$image = new WP_HTML_Tag_Processor( $this->render() );
+		$this->assertTrue( $image->next_tag( 'img' ) );
+		$this->assertNotEmpty( $image->get_attribute( 'srcset' ) );
+		$this->assertStringEndsWith( '96px', $image->get_attribute( 'sizes' ) );
+	}
+
+	/**
 	 * A custom byline decides whom the row credits: its wording, and an avatar for each
 	 * author it names.
 	 */
