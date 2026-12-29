@@ -20,6 +20,7 @@ use Newspack\WooCommerce_Connection;
 
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-mocks.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wcs-gifting-mock.php';
+require_once NEWSPACK_ABSPATH . 'tests/mocks/wcsg-recipient-management-mock.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/newsletters-mocks.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-my-account.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/payment-tokens-mocks.php';
@@ -7596,6 +7597,84 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		}
 		remove_action( 'newspack_data_event_dispatch_order_completed', $record, 10 );
 		$this->assertSame( [ $gift->get_id(), $ordinary->get_id() ], $reported );
+	}
+
+	/**
+	 * Give a gift that ships, paid for and not completed yet.
+	 *
+	 * @param array $order Order data to change.
+	 * @return WC_Subscription
+	 */
+	private function create_gift_to_ship( array $order = [] ): WC_Subscription {
+		$parent = wc_create_order(
+			array_merge(
+				[
+					'status'                 => 'processing',
+					'customer_id'            => $this->giver_id,
+					'total'                  => 8,
+					'date_created'           => gmdate( 'Y-m-d H:i:s' ),
+					'needs_shipping_address' => true,
+					'items'                  => [
+						new WC_Order_Item_Product(
+							[
+								'product_id' => self::MONTHLY,
+								'meta'       => [ Gift_Subscriptions::META_GIFT => '1' ],
+							]
+						),
+					],
+				],
+				$order
+			)
+		);
+		return $this->create_waiting_gift(
+			[
+				'parent_order' => $parent,
+				'parent_id'    => $parent->get_id(),
+			]
+		);
+	}
+
+	/**
+	 * A recipient who changes their email address before the order is completed keeps the gift,
+	 * whether or not they started it. The gifting extension would otherwise find nobody at the
+	 * old address, make a new account for it and move the gift there.
+	 *
+	 * @testWith [true]
+	 *           [false]
+	 *
+	 * @param bool $started Whether they started the gift.
+	 */
+	public function test_completed_order_leaves_the_gift_with_its_recipient( bool $started ) {
+		$gift = $this->create_gift_to_ship();
+		if ( $started ) {
+			$this->assertTrue( Gift_Subscriptions::activate( $gift ) );
+		}
+		wp_update_user(
+			[
+				'ID'         => $this->recipient_id,
+				'user_email' => 'sam.new@yourgroovydomain.com',
+			]
+		);
+
+		$gift->get_parent()->update_status( 'completed' );
+
+		$this->assertSame( $this->recipient_id, WCS_Gifting::get_recipient_user( $gift ) );
+		$this->assertFalse( email_exists( 'sam.okafor@yourgroovydomain.com' ) );
+		$this->assertSame( 'sam.okafor@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( $gift ), 'Its giver still sees the address they entered.' );
+	}
+
+	/**
+	 * A completed order sends nothing for a gift whose recipient's account is gone.
+	 */
+	public function test_completed_order_does_not_email_a_lost_recipient() {
+		$gift = $this->create_gift_to_ship();
+		unset( WCS_Gifting::$recipients[ $gift->get_id() ] );
+		$gift->delete_meta_data( '_recipient_user_email_address' );
+		$gift->update_meta_data( Gift_Subscriptions::META_RECIPIENT_EMAIL, 'sam.okafor@yourgroovydomain.com' );
+
+		$gift->get_parent()->update_status( 'completed' );
+
+		$this->assertFalse( $this->next_action( Gift_Subscriptions::SEND_ACTION, [ $gift->get_id(), 1 ] ) );
 	}
 
 	/**

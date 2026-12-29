@@ -3296,6 +3296,7 @@ final class Gift_Subscriptions {
 	 */
 	public static function prepare_paid_gifts( $order_id ): void {
 		self::flag_late_payment( (int) $order_id );
+		self::settle_recipients( (int) $order_id );
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
 			if ( function_exists( 'as_unschedule_all_actions' ) ) {
 				\as_unschedule_all_actions( self::UNPAID_ACTION, [ (int) $subscription->get_id() ], self::ACTION_GROUP );
@@ -3314,6 +3315,42 @@ final class Gift_Subscriptions {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Drop the address the gifting extension finds the recipient by from gifts that have their
+	 * recipient, or were canceled. The extension looks it up each time the order is paid or
+	 * completed, so a recipient who changed their email address since would lose the gift to a
+	 * new account for the old address.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	private static function settle_recipients( int $order_id ): void {
+		if ( ! function_exists( 'wcs_get_subscriptions_for_order' ) ) {
+			return;
+		}
+		foreach ( \wcs_get_subscriptions_for_order( $order_id, [ 'order_type' => 'parent' ] ) as $subscription ) {
+			if ( ! self::is_gift( $subscription ) || ! $subscription->get_meta( '_recipient_user_email_address' ) ) {
+				continue;
+			}
+			if ( $subscription->get_meta( self::META_OPENED )
+				|| $subscription->has_status( [ 'cancelled', 'pending-cancel', 'expired' ] )
+				|| \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) ) {
+				self::settle_recipient( $subscription );
+			}
+		}
+	}
+
+	/**
+	 * Drop the address the gifting extension finds a gift's recipient by, and keep the one the
+	 * giver sees.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	private static function settle_recipient( \WC_Subscription $subscription ): void {
+		$subscription->update_meta_data( self::META_RECIPIENT_EMAIL, self::get_gift_email( $subscription ) );
+		$subscription->delete_meta_data( '_recipient_user_email_address' );
+		$subscription->save();
 	}
 
 	/**
@@ -3615,7 +3652,7 @@ final class Gift_Subscriptions {
 	 */
 	public static function send_paid_gift_emails( $order_id ): void {
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
-			if ( $subscription->get_meta( self::META_PAID ) && ! $subscription->get_meta( self::META_EMAIL_SENT ) && ! $subscription->get_meta( self::META_DELIVERED ) ) {
+			if ( $subscription->get_meta( self::META_PAID ) && ! $subscription->get_meta( self::META_EMAIL_SENT ) && ! $subscription->get_meta( self::META_DELIVERED ) && ! self::has_lost_recipient( $subscription ) ) {
 				self::deliver( $subscription );
 			}
 		}
