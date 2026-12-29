@@ -659,6 +659,24 @@ final class Newspack_Newsletters_Editor {
 	}
 
 	/**
+	 * Whether content of a post type reaches readers through the WC email renderer.
+	 *
+	 * Layouts and ads count, because their blocks end up in a newsletter. Other emails
+	 * that share this editor, such as transactional ones, are still rendered by MJML.
+	 *
+	 * @param string $post_type Post type name.
+	 * @return bool
+	 */
+	public static function is_woo_rendered_content( string $post_type ): bool {
+		$post_types = [
+			Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+			Newspack_Newsletters_Layouts::NEWSPACK_NEWSLETTERS_LAYOUT_CPT,
+			Newspack_Newsletters\Ads::CPT,
+		];
+		return \Newspack\Newsletters\Email_Renderers\Feature_Flag::is_enabled() && in_array( $post_type, $post_types, true );
+	}
+
+	/**
 	 * Build the `newspack_email_editor_data` payload shared by the editor and any
 	 * surface that previews newsletter blocks (e.g. the admin-shell layouts list).
 	 *
@@ -689,6 +707,7 @@ final class Newspack_Newsletters_Editor {
 			'supported_social_icon_services' => Newspack_Newsletters_Renderer::get_supported_social_icons_services(),
 			'supported_esps'                 => Newspack_Newsletters::get_supported_providers(),
 			'use_woo_renderer'               => \Newspack\Newsletters\Email_Renderers\Feature_Flag::is_enabled(),
+			'is_woo_rendered_content'        => self::is_woo_rendered_content( (string) get_post_type() ),
 			'merge_tags'                     => $provider
 				? $provider::get_merge_tags()
 				: Newspack_Newsletters_Service_Provider::get_merge_tags(),
