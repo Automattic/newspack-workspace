@@ -258,6 +258,8 @@ final class Gift_Subscriptions {
 		\add_action( self::REMINDER_ACTION, [ __CLASS__, 'send_reminder' ], 10, 2 );
 		\add_action( self::UNPAID_ACTION, [ __CLASS__, 'cancel_unpaid_gift' ] );
 		\add_filter( 'woocommerce_cancel_unpaid_order', [ __CLASS__, 'keep_unpaid_gift_order' ], 10, 2 );
+		\add_filter( 'wcs_setup_cart_for_subscription_initial_payment', [ __CLASS__, 'pay_gift_order_as_placed' ], 10, 2 );
+		\add_filter( 'woocommerce_pay_order_button_text', [ __CLASS__, 'label_gift_pay_button' ] );
 		\add_action( 'woocommerce_subscription_status_updated', [ __CLASS__, 'stop_delivery_of_unwaiting_gift' ] );
 		\add_action( 'woocommerce_order_status_refunded', [ __CLASS__, 'stop_delivery_of_order_gifts' ] );
 		\add_action( 'woocommerce_order_status_cancelled', [ __CLASS__, 'stop_delivery_of_order_gifts' ] );
@@ -3210,6 +3212,45 @@ final class Gift_Subscriptions {
 		}
 		$created = $order->get_date_created();
 		return $created && time() >= $created->getTimestamp() + self::UNPAID_DAYS * DAY_IN_SECONDS;
+	}
+
+	/**
+	 * Take a late payment for a gift on its own order. WooCommerce Subscriptions would put
+	 * the plan back in the cart instead, which loses who the gift is for and its terms, so
+	 * the giver would buy a renewing subscription for themselves.
+	 *
+	 * @param bool            $recreate_cart Whether the order is paid through a new cart.
+	 * @param \WC_Order|mixed $order         Order being paid.
+	 * @return bool
+	 */
+	public static function pay_gift_order_as_placed( $recreate_cart, $order ) {
+		return self::get_order_gift( $order ) ? false : $recreate_cart;
+	}
+
+	/**
+	 * Whether the page being viewed takes a late payment for a gift's order.
+	 *
+	 * @return bool
+	 */
+	public static function is_paying_gift_order(): bool {
+		$order_id = absint( \get_query_var( 'order-pay' ) );
+		return $order_id && self::get_order_gift( $order_id );
+	}
+
+	/**
+	 * Label the button that pays a gift's order as the gift checkout does.
+	 *
+	 * @param string $text Button text.
+	 * @return string
+	 */
+	public static function label_gift_pay_button( $text ) {
+		$order = self::is_paying_gift_order() ? \wc_get_order( absint( \get_query_var( 'order-pay' ) ) ) : null;
+		if ( ! $order ) {
+			return $text;
+		}
+		$total = \wc_price( $order->get_total(), [ 'currency' => $order->get_currency() ] );
+		/* translators: %s: order total. */
+		return sprintf( __( 'Pay %s', 'newspack-plugin' ), html_entity_decode( \wp_strip_all_tags( $total ), ENT_QUOTES, 'UTF-8' ) );
 	}
 
 	/**

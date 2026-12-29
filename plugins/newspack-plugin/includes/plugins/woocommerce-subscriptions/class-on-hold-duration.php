@@ -205,12 +205,15 @@ class On_Hold_Duration {
 	}
 
 	/**
-	 * Trash subscription on failed payment.
+	 * Trash subscription on failed payment. A gift stays, so its giver can still pay for it.
 	 *
 	 * @param \WC_Subscription $subscription The Subscription.
 	 * @param string           $status       The status.
 	 */
 	public static function trash_subscription_on_failed_payment( $subscription, $status ) {
+		if ( Gift_Subscriptions::is_gift( $subscription ) ) {
+			return;
+		}
 		$last_order = $subscription->get_last_order( 'all' );
 		if ( ! $last_order || $last_order->get_id() === $subscription->get_parent_id() ) {
 			$subscription->update_status( 'trash', __( 'Subscription status updated by Newspack.', 'newspack-plugin' ) );

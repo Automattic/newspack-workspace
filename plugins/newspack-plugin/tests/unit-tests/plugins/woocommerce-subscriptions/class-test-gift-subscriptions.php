@@ -7181,4 +7181,49 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		wp_set_current_user( $this->recipient_id );
 		$this->assertStringNotContainsString( '<h2>Subscribe</h2>', $this->render_subscriptions_page() );
 	}
+
+	/**
+	 * A gift paid for late is paid on its own order, which knows who it's for. Any other
+	 * subscription still goes through a new cart.
+	 */
+	public function test_late_payment_is_taken_on_the_gift_order() {
+		$gift = $this->create_recent_gifts( 1, 8, 0, 'pending' )[0];
+		$own  = wc_create_order( [ 'status' => 'pending' ] );
+		$this->create_subscription(
+			[
+				'parent_order' => $own,
+				'parent_id'    => $own->get_id(),
+			]
+		);
+
+		$this->assertFalse( apply_filters( 'wcs_setup_cart_for_subscription_initial_payment', true, $gift->get_parent() ) );
+		$this->assertTrue( apply_filters( 'wcs_setup_cart_for_subscription_initial_payment', true, $own ) );
+	}
+
+	/**
+	 * Paying for a gift late returns its giver to the gift, without a message about a
+	 * subscription of their own.
+	 */
+	public function test_late_payment_returns_to_the_gift() {
+		$gift = $this->create_waiting_gift();
+		wp_set_current_user( $this->giver_id );
+		$allow = fn( $caps ) => $caps + [ 'view_order' => true ];
+		add_filter( 'user_has_cap', $allow );
+		$destination = \Newspack\My_Account_Payment_Return::get_destination( $gift->get_parent() );
+		remove_filter( 'user_has_cap', $allow );
+
+		$this->assertSame( $gift->get_view_order_url(), $destination['url'] );
+		$this->assertSame( '', $destination['message'] );
+	}
+
+	/**
+	 * A declined card leaves the gift, so its giver can still pay for it.
+	 */
+	public function test_declined_payment_keeps_the_gift() {
+		$gift = $this->create_recent_gifts( 1, 8, 0, 'failed' )[0];
+
+		\Newspack\On_Hold_Duration::trash_subscription_on_failed_payment( $gift, 'pending' );
+
+		$this->assertTrue( $gift->has_status( 'pending' ) );
+	}
 }

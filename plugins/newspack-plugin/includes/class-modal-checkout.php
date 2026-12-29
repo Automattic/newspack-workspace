@@ -3012,12 +3012,14 @@ final class Modal_Checkout {
 
 	/**
 	 * Title of the modal while the cart holds a gift, the same however the reader
-	 * started it, so the title can't disagree with the checkout under it.
+	 * started it, so the title can't disagree with the checkout under it. The same goes for
+	 * a gift ordered earlier and paid for now.
 	 *
-	 * @return string Empty when the cart holds no gift.
+	 * @return string Empty when no gift is being bought.
 	 */
 	public static function get_gift_mode_title(): string {
-		if ( ! method_exists( '\Newspack\Gift_Subscriptions', 'get_checkout_title' ) || ! self::is_gift_mode() ) {
+		$is_paying_gift = method_exists( '\Newspack\Gift_Subscriptions', 'is_paying_gift_order' ) && \Newspack\Gift_Subscriptions::is_paying_gift_order();
+		if ( ! method_exists( '\Newspack\Gift_Subscriptions', 'get_checkout_title' ) || ( ! $is_paying_gift && ! self::is_gift_mode() ) ) {
 			return '';
 		}
 		return (string) \Newspack\Gift_Subscriptions::get_checkout_title();

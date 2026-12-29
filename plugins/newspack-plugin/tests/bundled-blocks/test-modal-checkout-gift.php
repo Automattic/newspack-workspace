@@ -22,6 +22,7 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		Gift_Subscriptions::$stub_available            = true;
 		Gift_Subscriptions::$stub_enabled              = true;
 		Gift_Subscriptions::$stub_gift_cart            = false;
+		Gift_Subscriptions::$stub_paying_gift_order    = false;
 		Gift_Subscriptions::$stub_set_cart_gift_result = true;
 		Gift_Subscriptions::$stub_set_cart_gift_calls  = [];
 	}
@@ -164,6 +165,14 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$tagged = new WP_Error( 'newspack_gift_first_name', 'Enter their first name.', [ 'id' => 'somewhere_else' ] );
 		Modal_Checkout::tag_gift_recipient_errors( [], $tagged );
 		$this->assertSame( [ 'id' => 'somewhere_else' ], $tagged->get_error_data( 'newspack_gift_first_name' ) );
+	}
+
+	/**
+	 * A gift paid for late is titled as the gift checkout is, with no gift in the cart.
+	 */
+	public function test_late_gift_payment_is_titled_as_a_gift() {
+		Gift_Subscriptions::$stub_paying_gift_order = true;
+		$this->assertSame( 'Give a subscription', Modal_Checkout::get_gift_mode_title() );
 	}
 
 	/**

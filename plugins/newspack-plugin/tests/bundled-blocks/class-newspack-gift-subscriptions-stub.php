@@ -56,6 +56,13 @@ if ( ! class_exists( __NAMESPACE__ . '\Gift_Subscriptions' ) ) {
 		public static $stub_gift_cart = false;
 
 		/**
+		 * Whether the page takes a late payment for a gift. Set by the test.
+		 *
+		 * @var bool
+		 */
+		public static $stub_paying_gift_order = false;
+
+		/**
 		 * What set_cart_gift() reports. Set by the test.
 		 *
 		 * @var bool
@@ -76,6 +83,15 @@ if ( ! class_exists( __NAMESPACE__ . '\Gift_Subscriptions' ) ) {
 		 */
 		public static function is_gift_cart() {
 			return self::$stub_gift_cart && self::is_enabled();
+		}
+
+		/**
+		 * Whether the page takes a late payment for a gift.
+		 *
+		 * @return bool
+		 */
+		public static function is_paying_gift_order() {
+			return self::$stub_paying_gift_order;
 		}
 
 		/**
