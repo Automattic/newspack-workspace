@@ -7230,4 +7230,46 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertTrue( $gift->has_status( 'pending' ) );
 	}
+
+	/**
+	 * A plan with a fixed length is given without it, and gets it back when it stops being a
+	 * gift, whatever the gift's own length.
+	 *
+	 * @testWith [1, 0]
+	 *           [12, 0]
+	 *           [12, 12]
+	 *
+	 * @param int $plan_length Billing periods the plan runs for.
+	 * @param int $gift_length Months the gift lasts, or 0 for the plan's billing period.
+	 */
+	public function test_fixed_length_plan_is_given_without_its_length( int $plan_length, int $gift_length ) {
+		Gift_Subscriptions::update_setting( true );
+		$meta = [ '_subscription_length' => $plan_length ];
+		if ( $gift_length ) {
+			$meta += [
+				Gift_Subscriptions::PRODUCT_PRICE         => '40',
+				Gift_Subscriptions::PRODUCT_LENGTH        => $gift_length,
+				Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => 'month',
+			];
+		}
+		wc_create_mock_product(
+			[
+				'id'    => 9730,
+				'type'  => 'subscription',
+				'price' => 8,
+				'meta'  => $meta,
+			]
+		);
+		$in_cart = clone wc_get_product( 9730 );
+
+		$item = Gift_Subscriptions::apply_gift_terms(
+			[
+				'data'                            => $in_cart,
+				Gift_Subscriptions::CART_ITEM_KEY => 1,
+			]
+		);
+
+		$this->assertSame( 0, (int) $item['data']->get_meta( '_subscription_length' ) );
+		$this->assertSame( $gift_length ? $gift_length : 1, (int) $item['data']->get_meta( '_subscription_period_interval' ) );
+	}
 }

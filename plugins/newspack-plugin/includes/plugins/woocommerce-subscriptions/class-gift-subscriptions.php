@@ -2073,7 +2073,7 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Sell a cart item bought as a gift on the plan's gift terms. The gift has no free
-	 * trial, its billing period is the gift length, so the subscription carries how long
+	 * trial and none of the plan's own fixed length, since it ends when activate() says, its billing period is the gift length, so the subscription carries how long
 	 * the gift lasts, and a gift price replaces the plan's price and any sign-up fee. Only
 	 * the cart's copy of the plan changes.
 	 *
@@ -2087,6 +2087,7 @@ final class Gift_Subscriptions {
 		$product = $cart_item['data'];
 		$terms   = self::get_gift_terms( $product );
 		$product->update_meta_data( '_subscription_trial_length', 0 );
+		$product->update_meta_data( '_subscription_length', 0 );
 		$product->update_meta_data( '_subscription_period', $terms['period'] );
 		$product->update_meta_data( '_subscription_period_interval', $terms['interval'] );
 		if ( null !== $terms['price'] ) {
@@ -2113,6 +2114,7 @@ final class Gift_Subscriptions {
 			return;
 		}
 		$product->update_meta_data( '_subscription_trial_length', \WC_Subscriptions_Product::get_trial_length( $plan ) );
+		$product->update_meta_data( '_subscription_length', \WC_Subscriptions_Product::get_length( $plan ) );
 		$product->update_meta_data( '_subscription_period', \WC_Subscriptions_Product::get_period( $plan ) );
 		$product->update_meta_data( '_subscription_period_interval', \WC_Subscriptions_Product::get_interval( $plan ) );
 		if ( null !== self::get_gift_terms( $plan )['price'] ) {
