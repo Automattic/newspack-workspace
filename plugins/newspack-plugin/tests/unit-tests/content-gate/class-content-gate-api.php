@@ -154,7 +154,7 @@ class Newspack_Test_Content_Gate_API extends WP_UnitTestCase {
 	 */
 	public function test_options_backed_rule_requires_array_value_even_with_no_options() {
 		$this->assertEmpty( Institution::get_options(), 'Premise: no institutions exist.' );
-		$this->assertEmpty( Access_Rules::get_access_rules()['subscription']['options'], 'Premise: no subscription products exist.' );
+		$this->assertEmpty( Access_Rules::query_subscription_products_options(), 'Premise: no subscription products exist.' );
 
 		foreach ( [ 'institution', 'subscription' ] as $options_backed_slug ) {
 			$sanitized = Content_Gate_API::sanitize_access_rule(

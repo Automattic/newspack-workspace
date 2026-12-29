@@ -16,6 +16,16 @@ import OneTimePurchaseRuleControl from './one-time-purchase-rule-control';
 
 jest.mock( '@wordpress/a11y', () => ( { speak: jest.fn() } ) );
 
+// The one-time purchase picker fetches the names of the values it holds: the route names
+// 188250 and cannot name 999999.
+jest.mock( '../access-rule-option-sources', () => ( {
+	OPTIONS_PER_PAGE: 20,
+	nameAccessRuleValues: () => Promise.resolve(),
+	getNamedAccessRuleOption: ( _slug: string, value: string ) => ( '188250' === String( value ) ? { value: 188250, label: 'Annual' } : null ),
+	searchAccessRuleOptions: () => Promise.resolve( { options: [], hasMore: false } ),
+	onAccessRuleOptionsInvalidated: () => () => {},
+} ) );
+
 const OPTIONS = [ { value: 188250, label: 'Annual' } ];
 
 const renderOneTimePurchase = ( productIds: number[] ) =>
@@ -23,7 +33,6 @@ const renderOneTimePurchase = ( productIds: number[] ) =>
 		<OneTimePurchaseRuleControl
 			value={ { product_ids: productIds, duration_value: 0, duration_unit: 'forever' } }
 			onChange={ () => {} }
-			options={ OPTIONS }
 			productsLabel="Products"
 		/>
 	);

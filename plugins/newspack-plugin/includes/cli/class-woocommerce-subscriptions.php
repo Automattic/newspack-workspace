@@ -24,7 +24,7 @@ defined( 'ABSPATH' ) || exit;
 class WooCommerce_Subscriptions {
 	/**
 	 * Product statuses the gate product picker offers for a parent product (mirrors the
-	 * default statuses `Access_Rules::get_subscription_products_options` -> `wc_get_products`
+	 * default statuses `Access_Rules::query_subscription_products_options` -> `wc_get_products`
 	 * lists). A subscription line item whose parent product is outside this set has no
 	 * gate-selectable product behind it. Single source of truth shared by the audit
 	 * classifier and the repair target check so the two can't drift.
@@ -907,7 +907,7 @@ class WooCommerce_Subscriptions {
 	 * population and let a repair move a working subscription off the ID its gate/block matches on.
 	 *
 	 * Liveness keys on the line item's parent `product_id`: the picker
-	 * (`Access_Rules::get_subscription_products_options`) offers `subscription` /
+	 * (`Access_Rules::query_subscription_products_options`) offers `subscription` /
 	 * `variable-subscription` parents, and a variable subscription's variations only
 	 * alongside the parent it lists, so it is the parent's liveness — not the specific
 	 * variation's — that decides whether a fresh gate can be configured to match.
@@ -1231,7 +1231,7 @@ class WooCommerce_Subscriptions {
 	/**
 	 * Fetch the gate-selectable subscription products, for guess-matching.
 	 *
-	 * Mirrors the parent products in `Access_Rules::get_subscription_products_options`: the
+	 * Mirrors the parent products in `Access_Rules::query_subscription_products_options`: the
 	 * same types and statuses the gate product picker lists (via the shared allowlist
 	 * constants). The picker's variations are left out — this set feeds name-matching for a
 	 * repair, and a repair may not point a line item at a variation.
