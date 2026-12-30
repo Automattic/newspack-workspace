@@ -111,6 +111,21 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A box with nothing but the sign-up form and text about it goes with the form, and any other group stays.
+	 */
+	public function test_sign_up_box_goes_with_its_form() {
+		$box = '<!-- wp:group --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">By email</h2><!-- /wp:heading --><!-- wp:newspack-newsletters/subscribe /-->%s</div><!-- /wp:group -->';
+
+		$this->assertTrue( Block_Fallbacks::is_stand_in( 'newspack-newsletters/subscribe' ) );
+		$this->assertSame( '', do_blocks( sprintf( $box, '' ) ) );
+		$this->assertStringContainsString( 'By email', do_blocks( sprintf( $box, '<!-- wp:buttons --><div class="wp-block-buttons"></div><!-- /wp:buttons -->' ) ) );
+
+		unregister_block_type( 'newspack-newsletters/subscribe' );
+		register_block_type( 'newspack-newsletters/subscribe', [ 'render_callback' => '__return_empty_string' ] );
+		$this->assertStringContainsString( 'By email', do_blocks( sprintf( $box, '' ) ) );
+	}
+
+	/**
 	 * The real block wins when its plugin registers it first.
 	 */
 	public function test_real_block_wins() {

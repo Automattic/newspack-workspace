@@ -48,6 +48,24 @@ final class Block_Fallbacks {
 	public static function init() {
 		// After plugins register the real blocks at the default priority, and before block supports add their attributes at 22.
 		\add_action( 'init', [ __CLASS__, 'register_blocks' ], 20 );
+		\add_filter( 'render_block_core/group', [ __CLASS__, 'hide_sign_up_box' ], 10, 2 );
+	}
+
+	/**
+	 * Hides a box made for the newsletter sign-up form when the form is a stand-in, which prints nothing.
+	 * Its heading would otherwise promise a form that isn't there.
+	 *
+	 * @param string $content Block markup.
+	 * @param array  $block   Parsed block.
+	 * @return string The markup, or nothing when the group holds only the form and text about it.
+	 */
+	public static function hide_sign_up_box( $content, $block ) {
+		$form  = 'newspack-newsletters/subscribe';
+		$names = array_column( $block['innerBlocks'] ?? [], 'blockName' );
+		if ( ! in_array( $form, $names, true ) || array_diff( $names, [ $form, 'core/heading', 'core/paragraph' ] ) ) {
+			return $content;
+		}
+		return self::is_stand_in( $form ) ? '' : $content;
 	}
 
 	/**
