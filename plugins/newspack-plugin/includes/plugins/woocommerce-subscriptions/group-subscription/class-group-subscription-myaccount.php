@@ -910,7 +910,7 @@ class Group_Subscription_MyAccount {
 	 * @return bool
 	 */
 	private static function is_v1_my_account_active(): bool {
-		return WooCommerce_My_Account::is_ui_v1_active();
+		return Reader_Activation::is_enabled() && WooCommerce_My_Account::is_ui_v1_active();
 	}
 
 	/**

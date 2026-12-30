@@ -61,7 +61,7 @@ class Block_Theme_Guard {
 	 *
 	 * @return bool
 	 */
-	private static function is_block_theme_active() {
+	public static function is_block_theme_active() {
 		return self::BLOCK_THEME_SLUG === self::get_stored_option( 'template' );
 	}
 

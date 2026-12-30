@@ -64,21 +64,20 @@ class WooCommerce_My_Account {
 		\add_filter( 'woocommerce_payment_methods_list_item', [ __CLASS__, 'remove_braintree_edit_actions' ], 20, 2 );
 		\add_filter( 'woocommerce_order_button_text', [ __CLASS__, 'change_payment_method_button_text' ], 25 );
 
-		// Reader Activation mods.
-		if ( Reader_Activation::is_enabled() ) {
+		// Newspack's My Account. Hooked as the plugin loads, so the guards on email changes
+		// run before WooCommerce's form handlers, which use the same hooks and priority.
+		if ( self::is_newspack_account_active() ) {
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_messages' ] );
 			\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_scripts' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_password_reset_request' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_delete_account' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'add_delete_account_sign_in_notice' ] );
-			\add_action( 'template_redirect', [ __CLASS__, 'handle_magic_link_request' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'redirect_to_account_details' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'edit_account_prevent_email_update' ] );
 			\add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'rest_prevent_email_update' ], 10, 3 );
 			\add_action( 'woocommerce_save_account_details', [ __CLASS__, 'handle_email_change_request' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_cancel_email_change' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_verify_email_change' ] );
-			\add_filter( 'send_email_change_email', '__return_false' );
 			\add_action( 'init', [ __CLASS__, 'restrict_account_content' ], 100 );
 			\add_filter( 'woocommerce_save_account_details_required_fields', [ __CLASS__, 'remove_required_fields' ] );
 			\add_filter( 'woocommerce_add_success', [ __CLASS__, 'filter_account_saved_notice' ] );
@@ -90,7 +89,34 @@ class WooCommerce_My_Account {
 			\add_filter( 'wc_memberships_my_memberships_column_names', [ __CLASS__, 'remove_next_bill_on' ], 21 );
 			\add_action( 'profile_update', [ __CLASS__, 'handle_admin_email_change_request' ], 10, 3 );
 			\add_action( 'init', [ __CLASS__, 'load_ui' ] );
+
+			if ( Reader_Activation::is_enabled() ) {
+				\add_action( 'template_redirect', [ __CLASS__, 'handle_magic_link_request' ] );
+				\add_filter( 'send_email_change_email', '__return_false' );
+			} else {
+				// Reader Activation keeps this flag up to date when it is on. A stale one would let a
+				// signed-in session change the password without the current one.
+				\add_action( 'password_reset', [ Reader_Activation::class, 'set_reader_has_password' ] );
+				\add_action( 'profile_update', [ Reader_Activation::class, 'maybe_set_reader_has_password' ], 10, 3 );
+			}
 		}
+	}
+
+	/**
+	 * Whether readers get Newspack's My Account: with Audience Management on, and always on
+	 * the Newspack Block Theme when WooCommerce is active.
+	 *
+	 * Only for what belongs to My Account. Signing in, email verification, access rules and
+	 * groups need Audience Management itself.
+	 *
+	 * @return bool
+	 */
+	public static function is_newspack_account_active(): bool {
+		if ( Reader_Activation::is_enabled() ) {
+			return true;
+		}
+		// WooCommerce may load after this plugin, so until all plugins have loaded the theme decides.
+		return Block_Theme_Guard::is_block_theme_active() && ( class_exists( 'WooCommerce' ) || ! \did_action( 'plugins_loaded' ) );
 	}
 
 	/**
@@ -99,6 +125,9 @@ class WooCommerce_My_Account {
 	 * the UI off.
 	 */
 	public static function load_ui(): void {
+		if ( ! self::is_newspack_account_active() ) {
+			return;
+		}
 		if ( version_compare( self::get_version(), '1.0.0', '<' ) ) {
 			include_once __DIR__ . '/class-my-account-ui-v0.php';
 			return;
@@ -111,10 +140,16 @@ class WooCommerce_My_Account {
 	 * Decide which version of the Newspack My Account UI to use.
 	 * 0.0.0 is the default version (core WooCommerce My Account).
 	 * 1.0.0 and above are Newspack's custom My Account UI.
+	 * The Newspack Block Theme always uses the custom UI: neither the constant nor the
+	 * filter below applies to it.
 	 *
 	 * @return string The version number.
 	 */
 	public static function get_version() {
+		if ( Block_Theme_Guard::is_block_theme_active() ) {
+			return '1.0.0';
+		}
+
 		/**
 		 * Sets which version of the Newspack My Account UI to use.
 		 * '0.0.0' uses core WooCommerce My Account.
@@ -144,7 +179,7 @@ class WooCommerce_My_Account {
 	 * @return bool
 	 */
 	public static function is_ui_v1_active(): bool {
-		return Reader_Activation::is_enabled() && version_compare( self::get_version(), '1.0.0', '>=' );
+		return self::is_newspack_account_active() && version_compare( self::get_version(), '1.0.0', '>=' );
 	}
 
 	/**
@@ -429,7 +464,7 @@ class WooCommerce_My_Account {
 			$items['customer-logout'] = __( 'Log out', 'newspack-plugin' );
 		}
 
-		if ( Reader_Activation::is_enabled() ) {
+		if ( self::is_newspack_account_active() ) {
 			// If the reader hasn't verified their account, only show options to verify or log out.
 			if ( ! self::is_user_verified() ) {
 				$minimum_items = [ 'edit-account', 'customer-logout' ];
@@ -853,7 +888,7 @@ class WooCommerce_My_Account {
 
 		if (
 			\is_user_logged_in() &&
-			Reader_Activation::is_enabled() &&
+			self::is_newspack_account_active() &&
 			function_exists( 'wc_get_page_permalink' ) &&
 			! $is_resubscribe_request &&
 			! $is_renewal_request &&
@@ -1054,7 +1089,7 @@ class WooCommerce_My_Account {
 		if (
 			empty( $_POST['account_email'] ) // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			|| ! \is_user_logged_in()
-			|| ! Reader_Activation::is_enabled()
+			|| ! self::is_newspack_account_active()
 		) {
 			return;
 		}
@@ -1088,6 +1123,9 @@ class WooCommerce_My_Account {
 	 * @return \WP_REST_Response|\WP_HTTP_Response|\WP_Error|mixed The response, or an error if the email or password would change.
 	 */
 	public static function rest_prevent_email_update( $response, $handler, $request ) {
+		if ( ! self::is_newspack_account_active() ) {
+			return $response;
+		}
 		if ( \is_wp_error( $response ) || ( ! isset( $request['email'] ) && ! isset( $request['password'] ) ) ) {
 			return $response;
 		}
@@ -1592,9 +1630,9 @@ class WooCommerce_My_Account {
 	 * @return true|\WP_Error True once the request is stored and the verification email is sent.
 	 */
 	public static function request_email_change( int $user_id, string $new_email ) {
-		// The verification and cancellation links are only handled with Reader
-		// Activation on, so without it a request could never be settled.
-		if ( ! Reader_Activation::is_enabled() || ! self::is_email_change_enabled() ) {
+		// The verification and cancellation links are only handled by Newspack's My
+		// Account, so without it a request could never be settled.
+		if ( ! self::is_newspack_account_active() || ! self::is_email_change_enabled() ) {
 			return new \WP_Error( 'newspack_email_change_disabled', __( 'Email changes are not enabled.', 'newspack-plugin' ) );
 		}
 		$user = \get_userdata( $user_id );
@@ -1674,7 +1712,7 @@ class WooCommerce_My_Account {
 		if (
 			empty( $new_email )
 			|| ! \is_user_logged_in()
-			|| ! Reader_Activation::is_enabled()
+			|| ! self::is_newspack_account_active()
 			|| ! self::is_email_change_enabled()
 		) {
 			return;
@@ -1707,7 +1745,7 @@ class WooCommerce_My_Account {
 	 * @param array   $data    User data.
 	 */
 	public static function handle_admin_email_change_request( $user_id, $user, $data ) {
-		if ( ! is_admin() || ! self::is_email_change_enabled() ) {
+		if ( ! is_admin() || ! self::is_newspack_account_active() || ! self::is_email_change_enabled() ) {
 			return;
 		}
 		$new_email = $data['user_email'] ?? '';
