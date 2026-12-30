@@ -133,8 +133,8 @@ class Test_WooCommerce_Styles extends WP_UnitTestCase {
 	}
 
 	/**
-	 * WooCommerce's store notice shows on every page and is not a block, so the styles
-	 * stay everywhere while it is on.
+	 * WooCommerce's store notice shows on every page and is not a block, so while it is
+	 * on the styles stay everywhere but the account page.
 	 */
 	public function test_styles_kept_while_the_store_notice_shows() {
 		$this->load_detector();
