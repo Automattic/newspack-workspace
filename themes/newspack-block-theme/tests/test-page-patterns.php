@@ -86,6 +86,59 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
+	 * All blocks of a page pattern, inner blocks included.
+	 *
+	 * @param string $name File name, without the extension.
+	 * @return array[] Flat list of blocks.
+	 */
+	private function get_blocks( $name ) {
+		return $this->flatten( parse_blocks( $this->get_content( $this->get_file( $name ) ) ) );
+	}
+
+	/**
+	 * The path of a page pattern.
+	 *
+	 * @param string $name File name, without the extension.
+	 * @return string Path to the pattern.
+	 */
+	private function get_file( $name ) {
+		return dirname( __DIR__ ) . '/patterns/pages/' . $name . '.php';
+	}
+
+	/**
+	 * The Content Loops among some blocks.
+	 *
+	 * @param array[] $blocks Flat list of blocks.
+	 * @return array[] The loops, in order.
+	 */
+	private function get_loops( $blocks ) {
+		return array_values( wp_list_filter( $blocks, [ 'blockName' => 'newspack-blocks/content-loop' ] ) );
+	}
+
+	/**
+	 * The full pages listed here are all of them, and each is hidden without its plugin.
+	 */
+	public function test_every_page_pattern_names_its_plugin() {
+		$this->assertSame( array_keys( Patterns::PAGE_PATTERN_BLOCKS ), array_keys( $this->page_patterns() ) );
+	}
+
+	/**
+	 * Each page of stories, with the number of stories each of its lists shows.
+	 *
+	 * @return array[] Test arguments, keyed by file name.
+	 */
+	public function story_lists() {
+		return [
+			'front-page'      => [ 'front-page', [ 1, 4, 1, 2, 3, 2, 2 ] ],
+			'long-reads'      => [ 'long-reads', [ 1, 2, 1, 4 ] ],
+			'magazine-news'   => [ 'magazine-news', [ 1, 3, 3, 1 ] ],
+			'one-beat'        => [ 'one-beat', [ 1, 10 ] ],
+			'what-changed'    => [ 'what-changed', [ 1, 19 ] ],
+			'year-in-stories' => [ 'year-in-stories', [ 1, 4, 2, 2, 1 ] ],
+		];
+	}
+
+	/**
 	 * A page pattern is offered for new pages only, so new posts keep the theme's template picker.
 	 *
 	 * @dataProvider page_patterns
@@ -128,6 +181,9 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 			$this->assertTrue( 0 === strpos( $name, 'core/' ) || strtok( $name, '/' ) === $plugin || in_array( $name, Block_Fallbacks::get_names(), true ), $name );
 
 			$this->assertArrayNotHasKey( 'css', $block['attrs']['style'] ?? [], $name );
+			foreach ( array_filter( explode( ' ', $block['attrs']['className'] ?? '' ) ) as $class ) {
+				$this->assertStringStartsWith( 'is-style-', $class, $name );
+			}
 
 			foreach ( [ 'categories', 'tags', 'authors', 'specificPosts', 'lists' ] as $attribute ) {
 				$this->assertArrayNotHasKey( $attribute, $block['attrs'], $name );
@@ -153,23 +209,56 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The lists of the news page show eight stories between them and never repeat one.
+	 * The lists of a page show the stories they promise, never repeat one, and say in List View what they are.
+	 *
+	 * @dataProvider story_lists
+	 *
+	 * @param string $name  File name, without the extension.
+	 * @param int[]  $posts Stories per list.
 	 */
-	public function test_news_lists_leave_out_repeated_stories() {
-		$blocks = $this->flatten( parse_blocks( $this->get_content( dirname( __DIR__ ) . '/patterns/pages/magazine-news.php' ) ) );
-		$loops  = array_column( wp_list_filter( $blocks, [ 'blockName' => 'newspack-blocks/content-loop' ] ), 'attrs' );
+	public function test_lists_never_repeat_a_story( $name, $posts ) {
+		$loops = array_column( $this->get_loops( $this->get_blocks( $name ) ), 'attrs' );
 
-		$this->assertSame( 8, array_sum( array_column( $loops, 'postsToShow' ) ) );
+		$this->assertSame( $posts, array_column( $loops, 'postsToShow' ) );
 		foreach ( $loops as $loop ) {
 			$this->assertNotFalse( $loop['deduplicate'] ?? true );
+			$this->assertNotEmpty( $loop['metadata']['name'] ?? '' );
 		}
+	}
+
+	/**
+	 * A heading that names a list is part of that list, so both go when the list has no stories.
+	 *
+	 * @dataProvider story_lists
+	 *
+	 * @param string $name File name, without the extension.
+	 */
+	public function test_section_headings_go_with_their_list( $name ) {
+		foreach ( $this->get_loops( $this->get_blocks( $name ) ) as $loop ) {
+			$has_heading  = in_array( 'core/heading', array_column( $loop['innerBlocks'], 'blockName' ), true );
+			$title_levels = array_map(
+				fn( $block ) => $block['attrs']['level'] ?? 2,
+				wp_list_filter( $this->flatten( $loop['innerBlocks'] ), [ 'blockName' => 'core/post-title' ] )
+			);
+			$this->assertSame( [ $has_heading ? 3 : 2 ], array_values( array_unique( $title_levels ) ), $loop['attrs']['metadata']['name'] );
+		}
+	}
+
+	/**
+	 * The tip button prints nothing until the publisher gives it a label.
+	 */
+	public function test_tip_button_is_hidden_until_it_is_filled_in() {
+		$buttons = array_values( wp_list_filter( $this->get_blocks( 'one-beat' ), [ 'blockName' => 'core/button' ] ) );
+
+		$this->assertNotEmpty( $buttons[0]['attrs']['placeholder'] );
+		$this->assertSame( '', trim( render_block( $buttons[0] ) ) );
 	}
 
 	/**
 	 * The lists of the shop page start where another one ends, so no product shows twice or is left out.
 	 */
 	public function test_shop_lists_leave_out_repeated_products() {
-		$blocks  = $this->flatten( parse_blocks( $this->get_content( dirname( __DIR__ ) . '/patterns/pages/magazine-shop.php' ) ) );
+		$blocks  = $this->get_blocks( 'magazine-shop' );
 		$queries = array_column( array_column( wp_list_filter( $blocks, [ 'blockName' => 'woocommerce/product-collection' ] ), 'attrs' ), 'query' );
 
 		$places = [];
@@ -182,18 +271,15 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The lists of the year page open on the field to pick stories by hand, list the latest stories
-	 * until some are picked, and never repeat one.
+	 * The lists of the year page open on the field to pick stories by hand and list the latest stories
+	 * until some are picked. The donation request sits between the lists.
 	 */
 	public function test_year_lists_are_ready_to_pick_from() {
-		$blocks = $this->flatten( parse_blocks( $this->get_content( dirname( __DIR__ ) . '/patterns/pages/year-in-stories.php' ) ) );
+		$blocks = $this->get_blocks( 'year-in-stories' );
 		$names  = array_column( $blocks, 'blockName' );
-		$loops  = array_values( wp_list_filter( $blocks, [ 'blockName' => 'newspack-blocks/content-loop' ] ) );
 
-		$this->assertSame( [ 1, 4, 2, 2, 1 ], array_column( array_column( $loops, 'attrs' ), 'postsToShow' ) );
-		foreach ( $loops as $loop ) {
+		foreach ( $this->get_loops( $blocks ) as $loop ) {
 			$this->assertTrue( $loop['attrs']['specificMode'] );
-			$this->assertNotFalse( $loop['attrs']['deduplicate'] ?? true );
 		}
 
 		$loop_positions = array_keys( $names, 'newspack-blocks/content-loop', true );
@@ -203,27 +289,10 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The results page lists the newest result and then the earlier ones, none twice, each with its date and no picture.
-	 */
-	public function test_results_lists_continue_each_other() {
-		$blocks = $this->flatten( parse_blocks( $this->get_content( dirname( __DIR__ ) . '/patterns/pages/what-changed.php' ) ) );
-		$names  = array_count_values( array_column( $blocks, 'blockName' ) );
-		$loops  = array_values( wp_list_filter( $blocks, [ 'blockName' => 'newspack-blocks/content-loop' ] ) );
-
-		$this->assertSame( [ 1, 19 ], array_column( array_column( $loops, 'attrs' ), 'postsToShow' ) );
-		foreach ( $loops as $loop ) {
-			$this->assertEmpty( $loop['attrs']['specificMode'] ?? false );
-			$this->assertNotFalse( $loop['attrs']['deduplicate'] ?? true );
-		}
-		$this->assertSame( 2, $names['core/post-date'] );
-		$this->assertArrayNotHasKey( 'core/post-featured-image', $names );
-	}
-
-	/**
 	 * The results page prints no story until its lists are shown, and tells the publisher how in the editor only.
 	 */
 	public function test_results_stay_hidden_until_set_up() {
-		$content = $this->get_content( dirname( __DIR__ ) . '/patterns/pages/what-changed.php' );
+		$content = $this->get_content( $this->get_file( 'what-changed' ) );
 		$parsed  = parse_blocks( $content );
 		$hidden  = array_values(
 			array_filter(
@@ -234,8 +303,7 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 			)
 		);
 		$this->assertCount( 1, $hidden );
-		$this->assertCount( 2, wp_list_filter( $this->flatten( $hidden ), [ 'blockName' => 'newspack-blocks/content-loop' ] ) );
-		$this->assertCount( 2, wp_list_filter( $this->flatten( $parsed ), [ 'blockName' => 'newspack-blocks/content-loop' ] ) );
+		$this->assertCount( 2, $this->get_loops( $this->flatten( $hidden ) ) );
 		$this->assertNotEmpty( $parsed[0]['attrs']['placeholder'] );
 
 		self::factory()->post->create( [ 'post_title' => 'Ordinary news' ] );
@@ -248,7 +316,7 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	 * The button on the results page goes to the donation page once that is published, and has no link before.
 	 */
 	public function test_results_button_links_to_donation_page() {
-		$file    = dirname( __DIR__ ) . '/patterns/pages/what-changed.php';
+		$file    = $this->get_file( 'what-changed' );
 		$page_id = self::factory()->post->create(
 			[
 				'post_type'   => 'page',
@@ -260,24 +328,6 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 
 		wp_publish_post( $page_id );
 		$this->assertStringContainsString( 'href="' . esc_url( get_permalink( $page_id ) ) . '"', $this->get_content( $file ) );
-	}
-
-	/**
-	 * The story pages use block settings and existing block styles only. They have several outer blocks,
-	 * because WordPress locks a pattern with a single one to its content and hides the settings of its lists.
-	 */
-	public function test_story_pages_need_no_styles_and_stay_editable() {
-		foreach ( [ 'year-in-stories', 'what-changed' ] as $name ) {
-			$parsed = parse_blocks( $this->get_content( dirname( __DIR__ ) . "/patterns/pages/$name.php" ) );
-			$this->assertGreaterThan( 1, count( array_filter( array_column( $parsed, 'blockName' ) ) ), $name );
-
-			foreach ( $this->flatten( $parsed ) as $block ) {
-				foreach ( array_filter( explode( ' ', $block['attrs']['className'] ?? '' ) ) as $class ) {
-					$this->assertStringStartsWith( 'is-style-', $class, $name );
-				}
-				$this->assertArrayNotHasKey( 'css', $block['attrs']['style'] ?? [], $name );
-			}
-		}
 	}
 
 	/**

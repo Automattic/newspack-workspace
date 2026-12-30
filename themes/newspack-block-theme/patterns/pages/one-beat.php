@@ -1,7 +1,7 @@
 <?php
 /**
  * Title: One beat
- * Slug: newspack-block-theme/page-beat
+ * Slug: newspack-block-theme/page-one-beat
  * Categories: newspack-block-theme-pages
  * Keywords: reporter, topic, subject, issue, tips, coverage, full page
  * Block Types: core/post-content
