@@ -289,27 +289,17 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The results page prints no story until its lists are shown, and tells the publisher how in the editor only.
+	 * The results page asks for a category in the editor only, and shows its lists to every reader.
 	 */
-	public function test_results_stay_hidden_until_set_up() {
+	public function test_results_prompt_shows_in_the_editor_only() {
 		$content = $this->get_content( $this->get_file( 'what-changed' ) );
-		$parsed  = parse_blocks( $content );
-		$hidden  = array_values(
-			array_filter(
-				$parsed,
-				function ( $block ) {
-					return false === ( $block['attrs']['metadata']['blockVisibility'] ?? null );
-				}
-			)
-		);
-		$this->assertCount( 1, $hidden );
-		$this->assertCount( 2, $this->get_loops( $this->flatten( $hidden ) ) );
-		$this->assertNotEmpty( $parsed[0]['attrs']['placeholder'] );
+		$prompt  = parse_blocks( $content )[0];
 
-		self::factory()->post->create( [ 'post_title' => 'Ordinary news' ] );
-		$output = do_blocks( $content );
-		$this->assertStringNotContainsString( 'Ordinary news', $output );
-		$this->assertStringNotContainsString( $parsed[0]['attrs']['placeholder'], $output );
+		$this->assertNotEmpty( $prompt['attrs']['placeholder'] );
+		$this->assertStringNotContainsString( $prompt['attrs']['placeholder'], do_blocks( $content ) );
+		foreach ( $this->flatten( parse_blocks( $content ) ) as $block ) {
+			$this->assertNotFalse( $block['attrs']['metadata']['blockVisibility'] ?? null, $block['blockName'] );
+		}
 	}
 
 	/**

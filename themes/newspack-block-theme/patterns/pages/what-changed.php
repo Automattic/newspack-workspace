@@ -7,7 +7,7 @@
  * Block Types: core/post-content
  * Post Types: page
  * Viewport Width: 1400
- * Description: For showing donors and grant makers what your reporting led to. Write one short post for each result, with the result as the headline, and put them in one category. Choose that category in both lists; the newest comes first. No pictures needed. The lists stay hidden until you show them, so ordinary news never appears as a result.
+ * Description: For showing donors and grant makers what your reporting led to. Write one short post for each result, with the result as the headline, and put them in one category. Choose that category in both lists; the newest comes first. No pictures needed.
  *
  * @package Newspack_Block_Theme
  */
@@ -15,12 +15,11 @@
 $newspack_block_theme_donate_url = \Newspack_Block_Theme\Patterns::get_donation_page_url();
 
 ?>
-<!-- wp:paragraph {"placeholder":"<?php esc_attr_e( 'The results are hidden until you set them up. In List View, select Results, click Hidden in the toolbar and untick “Omit from published content”. Then choose the category of your results in both lists.', 'newspack-block-theme' ); ?>","metadata":{"name":"<?php esc_attr_e( 'How to start', 'newspack-block-theme' ); ?>"}} -->
+<!-- wp:paragraph {"placeholder":"<?php esc_attr_e( 'These are your latest stories. Before you publish, choose the category for your results in both lists.', 'newspack-block-theme' ); ?>","metadata":{"name":"<?php esc_attr_e( 'How to start', 'newspack-block-theme' ); ?>"}} -->
 <p></p>
 <!-- /wp:paragraph -->
 
-<!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Results: show this, then choose the category', 'newspack-block-theme' ); ?>","blockVisibility":false},"align":"full","layout":{"type":"constrained"}} -->
-<div class="wp-block-group alignfull"><!-- wp:paragraph {"metadata":{"name":"<?php esc_attr_e( 'Introduction', 'newspack-block-theme' ); ?>"},"fontSize":"large"} -->
+<!-- wp:paragraph {"metadata":{"name":"<?php esc_attr_e( 'Introduction', 'newspack-block-theme' ); ?>"},"fontSize":"large"} -->
 <p class="has-large-font-size"><?php esc_html_e( 'What happened after we reported on it, newest first.', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
@@ -52,8 +51,7 @@ $newspack_block_theme_donate_url = \Newspack_Block_Theme\Patterns::get_donation_
 <!-- /wp:group --></div>
 <!-- /wp:group -->
 <!-- /wp:newspack-blocks/content-loop-item -->
-<!-- /wp:newspack-blocks/content-loop --></div>
-<!-- /wp:group -->
+<!-- /wp:newspack-blocks/content-loop -->
 
 <!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Donation request', 'newspack-block-theme' ); ?>"},"align":"full","className":"is-style-section-accent","style":{"spacing":{"blockGap":"var:preset|spacing|40","margin":{"top":"var:preset|spacing|80"},"padding":{"top":"var:preset|spacing|80","bottom":"var:preset|spacing|80"}}},"layout":{"type":"constrained"}} -->
 <div class="wp-block-group alignfull is-style-section-accent" style="margin-top:var(--wp--preset--spacing--80);padding-top:var(--wp--preset--spacing--80);padding-bottom:var(--wp--preset--spacing--80)"><!-- wp:heading {"fontSize":"xxx-large"} -->
