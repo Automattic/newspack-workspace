@@ -203,6 +203,41 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The results page lists the newest result and then the earlier ones, none twice, each with its date and no picture.
+	 */
+	public function test_results_lists_continue_each_other() {
+		$blocks = $this->flatten( parse_blocks( $this->get_content( dirname( __DIR__ ) . '/patterns/pages/what-changed.php' ) ) );
+		$names  = array_count_values( array_column( $blocks, 'blockName' ) );
+		$loops  = array_values( wp_list_filter( $blocks, [ 'blockName' => 'newspack-blocks/content-loop' ] ) );
+
+		$this->assertSame( [ 1, 19 ], array_column( array_column( $loops, 'attrs' ), 'postsToShow' ) );
+		foreach ( $loops as $loop ) {
+			$this->assertEmpty( $loop['attrs']['specificMode'] ?? false );
+			$this->assertNotFalse( $loop['attrs']['deduplicate'] ?? true );
+		}
+		$this->assertSame( 2, $names['core/post-date'] );
+		$this->assertArrayNotHasKey( 'core/post-featured-image', $names );
+	}
+
+	/**
+	 * The button on the results page goes to the donation page once that is published, and has no link before.
+	 */
+	public function test_results_button_links_to_donation_page() {
+		$file    = dirname( __DIR__ ) . '/patterns/pages/what-changed.php';
+		$page_id = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+			]
+		);
+		update_option( 'newspack_donation_page_id', $page_id );
+		$this->assertStringNotContainsString( 'href=', $this->get_content( $file ) );
+
+		wp_publish_post( $page_id );
+		$this->assertStringContainsString( 'href="' . esc_url( get_permalink( $page_id ) ) . '"', $this->get_content( $file ) );
+	}
+
+	/**
 	 * A page pattern stays with its plugin's block, and goes when the block is missing or a stand-in.
 	 */
 	public function test_removes_page_patterns_without_their_plugin() {

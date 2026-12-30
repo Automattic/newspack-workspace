@@ -22,6 +22,7 @@ final class Patterns {
 		'newspack-block-theme/page-long-reads'      => 'newspack-blocks/content-loop',
 		'newspack-block-theme/page-magazine-news'   => 'newspack-blocks/content-loop',
 		'newspack-block-theme/page-magazine-shop'   => 'woocommerce/product-collection',
+		'newspack-block-theme/page-what-changed'    => 'newspack-blocks/content-loop',
 		'newspack-block-theme/page-year-in-stories' => 'newspack-blocks/content-loop',
 	];
 
