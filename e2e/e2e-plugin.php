@@ -35,6 +35,12 @@ if ( ! defined( 'NEWSPACK_IS_E2E' ) || ! NEWSPACK_IS_E2E ) { // phpcs:ignore php
 // Prevent the admin email confirmation screen.
 add_filter( 'admin_email_check_interval', '__return_false' );
 
+// Let Yoast SEO build its post index outside production. Yoast skips indexing on
+// any site whose environment type isn't production, so a local env, whose docker
+// tooling sets the type to local, would otherwise behave differently from the
+// staging site the nightly runs on, where the editor depends on that index.
+add_filter( 'Yoast\\WP\\SEO\\should_index_indexables', '__return_true' );
+
 // Register custom post type for email logs.
 add_action(
 	'init',
