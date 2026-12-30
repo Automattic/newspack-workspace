@@ -250,29 +250,6 @@ class ModelTest extends WP_UnitTestCase {
 				$close->getAttribute( 'style' ),
 				'The close icon follows the site text color.'
 			);
-			self::assertStringContainsString(
-				'--newspack-popup-background: var(--wp--preset--color--base, #fff)',
-				$close->getAttribute( 'style' ),
-				'The close button takes the site background, so it stays readable over an image.'
-			);
-
-			$popup_object_yellow = Newspack_Popups_Model::create_popup_object(
-				get_post( self::$popup_id ),
-				false,
-				[
-					'placement'        => 'center',
-					'trigger_type'     => 'time',
-					'background_color' => '#FFE9A8',
-				]
-			);
-			$dom = new DomDocument();
-			@$dom->loadHTML( Newspack_Popups_Model::generate_popup( $popup_object_yellow ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			$xpath = new DOMXpath( $dom );
-			self::assertStringContainsString(
-				'--newspack-popup-background: #FFE9A8',
-				$xpath->query( '//*[contains(concat(" ", normalize-space(@class), " "), " newspack-lightbox__close ")]' )->item( 0 )->getAttribute( 'style' ),
-				'The close button takes the background chosen for the prompt.'
-			);
 
 			$popup_object_translucent_close = Newspack_Popups_Model::create_popup_object(
 				get_post( self::$popup_id ),
@@ -298,7 +275,6 @@ class ModelTest extends WP_UnitTestCase {
 				$close_style,
 				'Its hover state mixes the icon color, not a color computed against white.'
 			);
-			self::assertStringNotContainsString( '--newspack-popup-background', $close_style, 'A background set for the close button wins over the prompt\'s.' );
 		} finally {
 			Newspack_Popups_Model::set_block_theme_override( null );
 		}
