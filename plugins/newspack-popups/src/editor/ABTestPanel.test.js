@@ -98,6 +98,7 @@ import ABTestPanel from './ABTestPanel';
 const AB_TESTING = {
 	enabled: true,
 	can_manage_tests: true,
+	can_view_results: true,
 	goals: {
 		form_submission: 'Form submission',
 		link_click: 'Link or button click',
@@ -353,6 +354,19 @@ describe( 'version A', () => {
 		await screen.findByText( 'Spring drive (B)' );
 		expect( screen.queryByRole( 'button', { name: 'Create Version B' } ) ).toBeNull();
 	} );
+
+	it.each( [
+		[ 'tells someone who cannot open the results where they are while the test runs', 'publish', true ],
+		[ 'keeps that note off while B is a draft, since the test has no results yet', 'draft', false ],
+	] )( '%s', async ( _, bStatus, shown ) => {
+		Object.assign( window.newspack_popups_data.ab_testing, { can_view_results: false, results_url: '' } );
+		mockEditor.status = 'publish';
+		apiFetch.mockResolvedValue( [ versionA(), versionB( { status: bStatus } ) ] );
+		inTest( 'a', { postId: 1 } );
+		await screen.findByText( 'Spring drive (B)' );
+
+		expect( !! screen.queryByText( 'Ask an administrator to see this test’s results or end it.' ) ).toBe( shown );
+	} );
 } );
 
 describe( 'version B', () => {
@@ -402,6 +416,46 @@ describe( 'version B', () => {
 		expect( await screen.findByRole( 'link', { name: 'View results' } ) ).toBeTruthy();
 		expect( screen.queryByRole( 'note' ) ).toBeNull();
 		expect( screen.queryByRole( 'link', { name: 'Change these on version A' } ) ).toBeNull();
+	} );
+
+	it( 'tells someone who cannot open the results where they are, once B is live', async () => {
+		Object.assign( window.newspack_popups_data.ab_testing, { can_view_results: false, results_url: '' } );
+		mockEditor.status = 'publish';
+		apiFetch.mockResolvedValue( [ versionA(), versionB( { status: 'publish' } ) ] );
+		inTest( 'b', { postId: 3 } );
+
+		expect( await screen.findByText( 'Ask an administrator to see this test’s results or end it.' ) ).toBeTruthy();
+		expect( screen.queryByRole( 'link', { name: 'View results' } ) ).toBeNull();
+	} );
+
+	it( 'keeps that note off a draft B, where the panel asks for B to be published instead', async () => {
+		Object.assign( window.newspack_popups_data.ab_testing, { can_view_results: false, results_url: '' } );
+		apiFetch.mockResolvedValue( [ versionA(), versionB() ] );
+		inTest( 'b', { postId: 3 } );
+
+		expect( await screen.findByText( 'Publish B to start the test.' ) ).toBeTruthy();
+		expect( screen.queryByText( /Ask an administrator/ ) ).toBeNull();
+	} );
+
+	it( 'keeps that note off a published B while A is a draft, since the test is not running', async () => {
+		Object.assign( window.newspack_popups_data.ab_testing, { can_view_results: false, results_url: '' } );
+		mockEditor.status = 'publish';
+		apiFetch.mockResolvedValue( [ versionA( { status: 'draft', status_label: 'Draft' } ), versionB( { status: 'publish' } ) ] );
+		inTest( 'b', { postId: 3 } );
+
+		expect( await screen.findByText( 'Publish A to start the test.' ) ).toBeTruthy();
+		expect( screen.queryByText( /Ask an administrator/ ) ).toBeNull();
+	} );
+
+	it( 'does not tell an administrator to ask one when the site has no results tab', async () => {
+		window.newspack_popups_data.ab_testing.results_url = '';
+		mockEditor.status = 'publish';
+		apiFetch.mockResolvedValue( [ versionA(), versionB( { status: 'publish' } ) ] );
+		inTest( 'b', { postId: 3 } );
+
+		await screen.findByText( 'Version B in the Spring drive test.' );
+		expect( screen.queryByText( /Ask an administrator/ ) ).toBeNull();
+		expect( screen.queryByRole( 'link', { name: 'View results' } ) ).toBeNull();
 	} );
 
 	it( 'asks for another placement on an older B that sits on a manual or custom one', async () => {

@@ -713,9 +713,15 @@ final class Newspack_Popups_AB_Tests {
 
 	/**
 	 * What the prompt editor needs to show the A/B test panel: whether the
-	 * feature is on, whether this user may change the fields, and the vocabulary
-	 * the fields offer. Variants stop at B because the editor supports two-arm
-	 * tests; the server keeps accepting c and d so stored ones are not lost.
+	 * feature is on, whether this user may change the fields or see results, and
+	 * the vocabulary the fields offer. Variants stop at B because the editor
+	 * supports two-arm tests; the server keeps accepting c and d so stored ones
+	 * are not lost.
+	 *
+	 * `can_view_results` follows the capability the results and list routes
+	 * check. It is separate from `results_url`, which is also empty for
+	 * an administrator when newspack-plugin has no results tab, and the editor
+	 * must not tell an administrator to ask one.
 	 *
 	 * @param int $post_id Prompt post ID, or 0 for a prompt not yet created.
 	 * @return array
@@ -724,6 +730,7 @@ final class Newspack_Popups_AB_Tests {
 		return [
 			'enabled'               => self::is_enabled(),
 			'can_manage_tests'      => self::can_manage_tests( get_current_user_id(), (int) $post_id ),
+			'can_view_results'      => current_user_can( 'manage_options' ),
 			'goals'                 => self::get_goal_labels(),
 			'ineligible_placements' => self::get_ineligible_placements(),
 			'results_url'           => class_exists( 'Newspack_Popups_AB_Dashboard' ) ? Newspack_Popups_AB_Dashboard::get_page_url() : '',
