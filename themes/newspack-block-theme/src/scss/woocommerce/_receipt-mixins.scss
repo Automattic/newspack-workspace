@@ -1,3 +1,23 @@
+@use "frame";
+
+@mixin framed-picture($picture: "img") {
+	@include frame.frame;
+	aspect-ratio: 1;
+	box-sizing: border-box;
+	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	padding: 8%;
+	place-items: center;
+
+	#{$picture} {
+		@include frame.picture;
+		height: 100%;
+		max-width: none;
+		object-fit: contain;
+		width: 100%;
+	}
+}
+
 @mixin detail {
 	color: var(--wp--preset--color--contrast-3);
 	font-size: var(--wp--preset--font-size--x-small);

@@ -147,46 +147,88 @@ class Test_Checkout extends WP_UnitTestCase {
 	}
 
 	/**
-	 * In the empty cart a product without a picture shows the publication's name. Other
-	 * pages and other pictures are left alone.
+	 * A product with the given picture.
+	 *
+	 * @param int $image_id Attachment ID, or 0 for none.
+	 * @return object
 	 */
-	public function test_empty_cart_placeholder() {
-		update_option( 'blogname', 'The Gazette' );
-		$html    = '<li><img src="https://example.org/wp-content/uploads/woocommerce-placeholder-300x300.webp" class="woocommerce-placeholder"/></li>';
-		$product = function ( $image_id ) {
-			return new class( $image_id ) {
-				/**
-				 * Picture of the product.
-				 *
-				 * @var int
-				 */
-				private $image_id;
+	private function get_product( $image_id ) {
+		return new class( $image_id ) {
+			/**
+			 * Attachment ID.
+			 *
+			 * @var int
+			 */
+			private $image_id;
 
-				/**
-				 * Constructor.
-				 *
-				 * @param int $image_id Picture of the product.
-				 */
-				public function __construct( $image_id ) {
-					$this->image_id = $image_id;
-				}
+			/**
+			 * Constructor.
+			 *
+			 * @param int $image_id Attachment ID.
+			 */
+			public function __construct( $image_id ) {
+				$this->image_id = $image_id;
+			}
 
-				/**
-				 * Picture of the product.
-				 *
-				 * @return int
-				 */
-				public function get_image_id() {
-					return $this->image_id;
-				}
-			};
+			/**
+			 * Attachment ID.
+			 *
+			 * @return int
+			 */
+			public function get_image_id() {
+				return $this->image_id;
+			}
+
+			/**
+			 * Picture in the given size.
+			 *
+			 * @param string $size Image size.
+			 * @return string
+			 */
+			public function get_image( $size ) {
+				return '<img src="' . $size . '.jpg">';
+			}
 		};
+	}
 
-		$this->assertSame( $html, Checkout::replace_grid_placeholder( $html, null, $product( 0 ) ) );
+	/**
+	 * The empty cart shows the publication's name on a product without a picture, and the
+	 * whole picture of the others. Lists on other pages are left alone.
+	 */
+	public function test_pictures_in_the_empty_cart() {
+		update_option( 'blogname', 'The Gazette' );
+		$placeholder = '<li><img src="https://example.org/wp-content/uploads/woocommerce-placeholder-300x300.webp"/></li>';
+		$cropped     = '<li><img src="https://example.org/mug-300x300.jpg"/></li>';
+		$this->assertSame( $placeholder, Checkout::replace_grid_picture( $placeholder, null, $this->get_product( 0 ) ) );
 
 		$GLOBALS['newspack_block_theme_wc_conditionals'] = [ 'is_cart' ];
-		$this->assertStringContainsString( 'The Gazette', Checkout::replace_grid_placeholder( $html, null, $product( 0 ) ) );
-		$this->assertStringNotContainsString( '<img', Checkout::replace_grid_placeholder( $html, null, $product( 0 ) ) );
-		$this->assertSame( $html, Checkout::replace_grid_placeholder( $html, null, $product( 7 ) ) );
+		$nameplate                                       = Checkout::replace_grid_picture( $placeholder, null, $this->get_product( 0 ) );
+		$this->assertStringContainsString( 'The Gazette', $nameplate );
+		$this->assertStringNotContainsString( '<img', $nameplate );
+		$this->assertSame( '<li><img src="medium.jpg"></li>', Checkout::replace_grid_picture( $cropped, null, $this->get_product( 7 ) ) );
+		$this->assertSame( $cropped, Checkout::replace_grid_picture( $cropped, null, $this->get_product( 0 ) ) );
+	}
+
+	/**
+	 * The cart gets a size that isn't cropped. A picture that is gone stays as it was.
+	 */
+	public function test_cart_pictures_are_whole() {
+		$id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+
+		$images = Checkout::uncrop_cart_pictures(
+			[
+				(object) [
+					'id'        => $id,
+					'thumbnail' => 'cropped.jpg',
+				],
+				(object) [
+					'id'        => 999999,
+					'thumbnail' => 'cropped.jpg',
+				],
+			]
+		);
+
+		$this->assertSame( wp_get_attachment_image_src( $id, 'medium' )[0], $images[0]->thumbnail );
+		$this->assertSame( 'cropped.jpg', $images[1]->thumbnail );
 	}
 }

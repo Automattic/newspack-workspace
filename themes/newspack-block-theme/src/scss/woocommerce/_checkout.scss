@@ -325,6 +325,7 @@ $typed-input: 'input:is([type="text"], [type="email"], [type="tel"], [type="numb
 	.wc-block-components-radio-control__input.wc-block-components-radio-control__input {
 		@include mixins.checkbox-radio;
 		@include mixins.radio;
+		font-size: var(--wp--preset--font-size--small);
 		inset-block-start: calc(var(--wp--preset--spacing--30) + (1lh - var(--wp--custom--spacing--35)) / 2);
 		inset-inline-start: var(--wp--preset--spacing--30);
 		line-height: var(--wp--custom--line-height--small);
@@ -521,17 +522,10 @@ $typed-input: 'input:is([type="text"], [type="email"], [type="tel"], [type="numb
 		padding: 0;
 	}
 
-	.wc-block-components-order-summary-item__image {
+	.wc-block-components-order-summary-item > .wc-block-components-order-summary-item__image.wc-block-components-order-summary-item__image {
+		@include receipt.framed-picture("> img");
 		margin-block: var(--wp--preset--spacing--20) 0;
-		padding: 0;
 		width: 100%;
-
-		> img {
-			border-radius: 0;
-			margin: 0;
-			max-width: 100%;
-			width: 100%;
-		}
 	}
 
 	.wc-block-components-order-summary-item__quantity {

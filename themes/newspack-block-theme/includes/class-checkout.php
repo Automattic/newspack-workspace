@@ -26,7 +26,8 @@ final class Checkout {
 		\add_filter( 'render_block_woocommerce/order-confirmation-status', [ __CLASS__, 'style_buttons' ] );
 		\add_filter( 'render_block_woocommerce/order-confirmation-downloads', [ __CLASS__, 'style_buttons' ] );
 		\add_filter( 'render_block_woocommerce/order-confirmation-downloads', [ __CLASS__, 'label_download_cells' ] );
-		\add_filter( 'woocommerce_blocks_product_grid_item_html', [ __CLASS__, 'replace_grid_placeholder' ], 10, 3 );
+		\add_filter( 'woocommerce_blocks_product_grid_item_html', [ __CLASS__, 'replace_grid_picture' ], 10, 3 );
+		\add_filter( 'woocommerce_store_api_cart_item_images', [ __CLASS__, 'uncrop_cart_pictures' ] );
 	}
 
 	/**
@@ -106,25 +107,47 @@ final class Checkout {
 	}
 
 	/**
-	 * Show the publication's name on a product without a picture in the empty cart, as the
-	 * shop does.
+	 * Show products in the empty cart as the shop does: the whole picture, or the
+	 * publication's name on a product without one. A placeholder the publisher chose is kept.
 	 *
 	 * @param string      $html    Product markup.
 	 * @param object      $data    Parts of the markup.
 	 * @param \WC_Product $product Product.
 	 * @return string
 	 */
-	public static function replace_grid_placeholder( $html, $data, $product ) {
-		if ( ! \is_cart() || $product->get_image_id() ) {
+	public static function replace_grid_picture( $html, $data, $product ) {
+		if ( ! \is_cart() ) {
 			return $html;
 		}
 
-		return (string) preg_replace_callback(
-			'#<img\b[^>]*\bsrc="[^"]*/(?:woocommerce-placeholder|assets/images/placeholder)[^/"]*"[^>]*>#',
-			[ Shop::class, 'get_nameplate' ],
-			$html,
-			1
-		);
+		$has_picture = (bool) $product->get_image_id();
+		$picture     = $has_picture ? $product->get_image( 'medium' ) : Shop::get_nameplate();
+		$pattern     = $has_picture ? '#<img\b[^>]*>#' : '#<img\b[^>]*\bsrc="[^"]*/(?:woocommerce-placeholder|assets/images/placeholder)[^/"]*"[^>]*>#';
+
+		return (string) preg_replace_callback( $pattern, fn() => $picture, $html, 1 );
+	}
+
+	/**
+	 * Give the cart and the order summary the whole picture of a product. WooCommerce
+	 * sends them the size it crops for lists.
+	 *
+	 * @param object[] $images Pictures of a product in the cart.
+	 * @return object[]
+	 */
+	public static function uncrop_cart_pictures( $images ) {
+		if ( ! is_array( $images ) ) {
+			return $images;
+		}
+
+		foreach ( $images as $image ) {
+			$picture = empty( $image->id ) ? false : \wp_get_attachment_image_src( $image->id, 'medium' );
+			if ( $picture ) {
+				$image->thumbnail        = $picture[0];
+				$image->thumbnail_srcset = (string) \wp_get_attachment_image_srcset( $image->id, 'medium' );
+				$image->thumbnail_sizes  = (string) \wp_get_attachment_image_sizes( $image->id, 'medium' );
+			}
+		}
+		return $images;
 	}
 }
 
