@@ -440,6 +440,11 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 			}
 		}
 
+		.product-thumbnail a {
+			@include receipt.framed-picture;
+			width: 5rem;
+		}
+
 		.product-name a {
 			@include receipt.product-name;
 		}

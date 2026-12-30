@@ -213,4 +213,16 @@ class Test_Checkout extends WP_UnitTestCase {
 		$this->assertSame( wp_get_attachment_image_src( $id, 'medium' )[0], $images[0]->thumbnail );
 		$this->assertSame( 'cropped.jpg', $images[1]->thumbnail );
 	}
+
+	/**
+	 * The cart shortcode gets the whole picture too. A list of the cart on another page is
+	 * left alone.
+	 */
+	public function test_shortcode_cart_pictures_are_whole() {
+		$cart_item = [ 'data' => $this->get_product( 7 ) ];
+		$this->assertSame( 'cropped', Checkout::uncrop_shortcode_cart_picture( 'cropped', $cart_item ) );
+
+		$GLOBALS['newspack_block_theme_wc_conditionals'] = [ 'is_cart' ];
+		$this->assertSame( '<img src="medium.jpg">', Checkout::uncrop_shortcode_cart_picture( 'cropped', $cart_item ) );
+	}
 }

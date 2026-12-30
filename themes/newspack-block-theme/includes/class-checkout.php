@@ -28,6 +28,7 @@ final class Checkout {
 		\add_filter( 'woocommerce_blocks_product_grid_item_html', [ __CLASS__, 'replace_grid_picture' ], 10, 3 );
 		\add_filter( 'woocommerce_order_shipping_to_display_shipped_via', [ __CLASS__, 'break_before_shipping_method' ] );
 		\add_filter( 'woocommerce_store_api_cart_item_images', [ __CLASS__, 'uncrop_cart_pictures' ] );
+		\add_filter( 'woocommerce_cart_item_thumbnail', [ __CLASS__, 'uncrop_shortcode_cart_picture' ], 1, 2 );
 	}
 
 	/**
@@ -151,6 +152,17 @@ final class Checkout {
 			}
 		}
 		return $images;
+	}
+
+	/**
+	 * Show the whole picture of a product in a cart page that still has the shortcode.
+	 *
+	 * @param string $picture   Picture markup.
+	 * @param array  $cart_item Product in the cart.
+	 * @return string
+	 */
+	public static function uncrop_shortcode_cart_picture( $picture, $cart_item ) {
+		return \is_cart() ? $cart_item['data']->get_image( 'medium' ) : $picture;
 	}
 }
 
