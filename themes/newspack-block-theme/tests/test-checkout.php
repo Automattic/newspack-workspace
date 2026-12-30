@@ -28,7 +28,6 @@ class Test_Checkout extends WP_UnitTestCase {
 	public function tear_down() {
 		unset( $GLOBALS['newspack_block_theme_wc_conditionals'] );
 		\Newspack_Blocks\Modal_Checkout::$is_modal = false;
-		wp_dequeue_style( Shop::STYLE_HANDLE );
 		parent::tear_down();
 	}
 
@@ -77,38 +76,6 @@ class Test_Checkout extends WP_UnitTestCase {
 			$this->assertStringContainsString( '<!-- wp:post-title {"level":1} /-->', $markup, $name );
 			$this->assertStringContainsString( '<!-- wp:post-content ', $markup, $name );
 		}
-	}
-
-	/**
-	 * The stylesheet loads on the cart and checkout, and stays out of modal checkout.
-	 *
-	 * @dataProvider styled_requests
-	 *
-	 * @param string $conditional WooCommerce conditional that is true.
-	 * @param bool   $is_modal    Whether the request is for modal checkout.
-	 * @param bool   $expected    Whether the stylesheet loads.
-	 */
-	public function test_styles_load_outside_modal_checkout( $conditional, $is_modal, $expected ) {
-		$GLOBALS['newspack_block_theme_wc_conditionals'] = [ $conditional ];
-		\Newspack_Blocks\Modal_Checkout::$is_modal       = $is_modal;
-
-		Checkout::enqueue_styles();
-		$this->assertSame( $expected, wp_style_is( Shop::STYLE_HANDLE ) );
-	}
-
-	/**
-	 * Data provider for test_styles_load_outside_modal_checkout.
-	 *
-	 * @return array[]
-	 */
-	public function styled_requests() {
-		return [
-			'cart'           => [ 'is_cart', false, true ],
-			'checkout'       => [ 'is_checkout', false, true ],
-			'modal checkout' => [ 'is_checkout', true, false ],
-			'account'        => [ 'is_account_page', false, false ],
-			'any other page' => [ '', false, false ],
-		];
 	}
 
 	/**

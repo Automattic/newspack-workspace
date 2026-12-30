@@ -43,10 +43,17 @@ class Test_WooCommerce_Styles extends WP_UnitTestCase {
 		$rendered = new ReflectionProperty( WooCommerce::class, 'has_rendered_woocommerce_block' );
 		$rendered->setAccessible( true );
 		$rendered->setValue( null, false );
+		$parts = new ReflectionProperty( WooCommerce::class, 'style_parts' );
+		$parts->setAccessible( true );
+		$parts->setValue( null, [] );
 		remove_filter( 'render_block', [ WooCommerce::class, 'note_woocommerce_block' ] );
 		set_current_screen( 'front' );
 		wp_dequeue_style( 'woocommerce-blocktheme' );
 		wp_deregister_style( 'woocommerce-blocktheme' );
+		foreach ( [ '', '-shop', '-checkout' ] as $part ) {
+			wp_dequeue_style( WooCommerce::STYLE_HANDLE . $part );
+			wp_deregister_style( WooCommerce::STYLE_HANDLE . $part );
+		}
 		parent::tear_down();
 	}
 
@@ -238,5 +245,146 @@ class Test_WooCommerce_Styles extends WP_UnitTestCase {
 		set_current_screen( 'post' );
 
 		$this->assertSame( self::STYLES, WooCommerce::remove_woocommerce_general_styles( self::STYLES ) );
+	}
+
+	/**
+	 * Asserts which of the theme's own WooCommerce stylesheets load.
+	 *
+	 * @param string[] $expected Parts, with 'shared' for the one they have in common.
+	 */
+	private function assert_theme_styles( $expected ) {
+		$handles = [
+			'shared'   => WooCommerce::STYLE_HANDLE,
+			'shop'     => WooCommerce::STYLE_HANDLE . '-shop',
+			'checkout' => WooCommerce::STYLE_HANDLE . '-checkout',
+		];
+		$this->assertSame( $expected, array_keys( array_filter( $handles, 'wp_style_is' ) ) );
+	}
+
+	/**
+	 * Each page loads its own part of the theme's styles, and not the other one.
+	 *
+	 * @dataProvider data_styled_pages
+	 *
+	 * @param string[] $conditionals WooCommerce conditionals that are true.
+	 * @param bool     $is_modal     Whether the request is for modal checkout.
+	 * @param string[] $expected     Parts that load.
+	 */
+	public function test_theme_styles_follow_the_page( $conditionals, $is_modal, $expected ) {
+		$GLOBALS['newspack_block_theme_wc_conditionals'] = $conditionals;
+		\Newspack_Blocks\Modal_Checkout::$is_modal       = $is_modal;
+
+		WooCommerce::enqueue_styles();
+		$this->assert_theme_styles( $expected );
+	}
+
+	/**
+	 * Data provider for test_theme_styles_follow_the_page.
+	 *
+	 * @return array[]
+	 */
+	public function data_styled_pages() {
+		return [
+			'shop'           => [ [ 'is_woocommerce' ], false, [ 'shared', 'shop' ] ],
+			'cart'           => [ [ 'is_cart' ], false, [ 'shared', 'checkout' ] ],
+			'checkout'       => [ [ 'is_checkout' ], false, [ 'shared', 'checkout' ] ],
+			'pay for order'  => [ [ 'is_checkout', 'is_checkout_pay_page' ], false, [ 'shared', 'checkout' ] ],
+			'modal checkout' => [ [ 'is_checkout' ], true, [] ],
+			'account'        => [ [ 'is_account_page' ], false, [] ],
+			'any other page' => [ [], false, [] ],
+		];
+	}
+
+	/**
+	 * A block brings its part of the theme's styles to any page it is on.
+	 *
+	 * @dataProvider data_styled_blocks
+	 *
+	 * @param string   $name     Block name.
+	 * @param string[] $expected Parts that load.
+	 */
+	public function test_theme_styles_follow_the_block( $name, $expected ) {
+		WooCommerce::note_woocommerce_block( '<div></div>', [ 'blockName' => $name ] );
+		WooCommerce::enqueue_styles();
+		$this->assert_theme_styles( $expected );
+	}
+
+	/**
+	 * Data provider for test_theme_styles_follow_the_block.
+	 *
+	 * @return array[]
+	 */
+	public function data_styled_blocks() {
+		$shop     = [ 'shared', 'shop' ];
+		$checkout = [ 'shared', 'checkout' ];
+		return [
+			'products'                   => [ 'woocommerce/product-template', $shop ],
+			'filters'                    => [ 'woocommerce/product-filters', $shop ],
+			'reviews'                    => [ 'woocommerce/product-reviews', $shop ],
+			'add to cart'                => [ 'woocommerce/add-to-cart-with-options', $shop ],
+			'cart'                       => [ 'woocommerce/cart', $checkout ],
+			'checkout'                   => [ 'woocommerce/checkout', $checkout ],
+			'mini-cart'                  => [ 'woocommerce/mini-cart', $checkout ],
+			'shortcode'                  => [ 'woocommerce/classic-shortcode', $checkout ],
+			'order'                      => [ 'woocommerce/order-confirmation-status', $checkout ],
+			'notices'                    => [ 'woocommerce/store-notices', [ 'shared' ] ],
+			'products in the empty cart' => [ 'woocommerce/product-new', [ 'shared' ] ],
+			'block of another plugin'    => [ 'newspack-blocks/donate', [] ],
+		];
+	}
+
+	/**
+	 * Products a publisher adds to the cart page bring their part along with the page's own.
+	 */
+	public function test_theme_styles_add_up() {
+		$GLOBALS['newspack_block_theme_wc_conditionals'] = [ 'is_cart' ];
+		WooCommerce::note_woocommerce_block( '<div></div>', [ 'blockName' => 'woocommerce/product-template' ] );
+		WooCommerce::enqueue_styles();
+		$this->assert_theme_styles( [ 'shared', 'shop', 'checkout' ] );
+	}
+
+	/**
+	 * The cart always has a place for cross-sells. Without any, the shop's part stays out.
+	 */
+	public function test_theme_styles_skip_an_empty_list() {
+		WooCommerce::note_woocommerce_block( "\n", [ 'blockName' => 'woocommerce/product-template' ] );
+		WooCommerce::enqueue_styles();
+		$this->assert_theme_styles( [ 'shared' ] );
+	}
+
+	/**
+	 * The theme's styles wait for WooCommerce's to load first, and a block that renders
+	 * after that, such as one in the footer, still gets them.
+	 */
+	public function test_theme_styles_load_after_woocommerce() {
+		global $wp_actions;
+		$done = $wp_actions['wp_enqueue_scripts'] ?? null;
+		unset( $wp_actions['wp_enqueue_scripts'] );
+		WooCommerce::note_woocommerce_block( '<div></div>', [ 'blockName' => 'woocommerce/cart' ] );
+		$this->assert_theme_styles( [] );
+
+		$wp_actions['wp_enqueue_scripts'] = 1; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Stands in for the action.
+		WooCommerce::note_woocommerce_block( '<div></div>', [ 'blockName' => 'woocommerce/cart' ] );
+		$this->assert_theme_styles( [ 'shared', 'checkout' ] );
+
+		unset( $wp_actions['wp_enqueue_scripts'] );
+		if ( null !== $done ) {
+			$wp_actions['wp_enqueue_scripts'] = $done; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Puts it back.
+		}
+	}
+
+	/**
+	 * Blocks stay without the theme's styles on the account page and in modal checkout.
+	 */
+	public function test_theme_styles_stay_out_of_other_designs() {
+		WooCommerce::note_woocommerce_block( '<div></div>', [ 'blockName' => 'woocommerce/product-template' ] );
+		$GLOBALS['newspack_block_theme_wc_conditionals'] = [ 'is_account_page' ];
+		WooCommerce::enqueue_styles();
+		$this->assert_theme_styles( [] );
+
+		$GLOBALS['newspack_block_theme_wc_conditionals'] = [];
+		\Newspack_Blocks\Modal_Checkout::$is_modal       = true;
+		WooCommerce::enqueue_styles();
+		$this->assert_theme_styles( [] );
 	}
 }

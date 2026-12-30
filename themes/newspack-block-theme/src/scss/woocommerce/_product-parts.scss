@@ -1,0 +1,33 @@
+@use "frame";
+
+.newspack-product-nameplate {
+	@include frame.frame;
+	aspect-ratio: 1;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	padding: var(--wp--preset--spacing--30);
+	width: 100%;
+
+	span {
+		display: block;
+		font-size: var(--wp--preset--font-size--small);
+		font-weight: 700;
+		line-height: var(--wp--custom--line-height--large);
+		overflow-wrap: break-word;
+	}
+}
+
+:root .wc-block-components-product-price {
+	font-variant-numeric: tabular-nums;
+
+	del {
+		color: var(--wp--preset--color--contrast-3);
+		opacity: 1;
+	}
+
+	ins {
+		background: none;
+		font-weight: inherit;
+	}
+}

@@ -21,7 +21,6 @@ final class Checkout {
 			return;
 		}
 
-		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_styles' ], 20 );
 		\add_filter( 'render_block_woocommerce/order-confirmation-status', [ __CLASS__, 'add_order_title' ] );
 		\add_filter( 'render_block_woocommerce/order-confirmation-status', [ __CLASS__, 'style_buttons' ] );
 		\add_filter( 'render_block_woocommerce/order-confirmation-downloads', [ __CLASS__, 'style_buttons' ] );
@@ -32,32 +31,12 @@ final class Checkout {
 	}
 
 	/**
-	 * Whether the request is for modal checkout, which has a design of its own.
-	 *
-	 * @return bool
-	 */
-	private static function is_modal_checkout() {
-		return method_exists( '\Newspack_Blocks\Modal_Checkout', 'is_modal_checkout' )
-			&& \Newspack_Blocks\Modal_Checkout::is_modal_checkout();
-	}
-
-	/**
-	 * Load the shop stylesheet on the cart, checkout and order pages.
-	 */
-	public static function enqueue_styles() {
-		if ( ( \is_cart() || \is_checkout() ) && ! self::is_modal_checkout() ) {
-			Shop::enqueue_stylesheet();
-			\wp_add_inline_style( Shop::STYLE_HANDLE, self::get_heading_font_css() );
-		}
-	}
-
-	/**
 	 * The font of the site's headings. WooCommerce's order summary has a title that isn't
 	 * a heading element, so the site's heading styles don't reach it.
 	 *
 	 * @return string CSS, or nothing when headings use the font of the text.
 	 */
-	private static function get_heading_font_css() {
+	public static function get_heading_font_css() {
 		$font = \wp_get_global_styles( [ 'elements', 'heading', 'typography', 'fontFamily' ] );
 		return is_string( $font ) && '' !== $font ? ':root{--newspack-block-theme-heading-font-family:' . \wp_strip_all_tags( $font ) . '}' : '';
 	}
@@ -127,7 +106,7 @@ final class Checkout {
 	 * @return string
 	 */
 	public static function break_before_shipping_method( $method ) {
-		return \is_checkout_pay_page() && ! self::is_modal_checkout() ? (string) preg_replace( '/^(?:&nbsp;|\s)+/', ' ', $method ) : $method;
+		return \is_checkout_pay_page() && ! WooCommerce::is_modal_checkout() ? (string) preg_replace( '/^(?:&nbsp;|\s)+/', ' ', $method ) : $method;
 	}
 
 	/**
