@@ -15,12 +15,12 @@ defined( 'ABSPATH' ) || exit;
 
 		<?php do_action( 'woocommerce_before_lost_password_confirmation_message' ); ?>
 
-		<p><?php echo esc_html( apply_filters( 'woocommerce_lost_password_confirmation_message', esc_html__( 'We sent a link to set a new password to the email address on your account. It can take a few minutes to arrive.', 'newspack-plugin' ) ) ); ?></p>
+		<p><?php echo esc_html( apply_filters( 'woocommerce_lost_password_confirmation_message', esc_html__( 'If there is an account for that address, we\'ve emailed a link to set a new password. It can take a few minutes to arrive.', 'newspack-plugin' ) ) ); ?></p>
 
 		<?php do_action( 'woocommerce_after_lost_password_confirmation_message' ); ?>
 
 		<div class="newspack-ui__auth-links newspack-ui__spacing-top--3">
-			<a class="newspack-ui__link" href="<?php echo esc_url( \Newspack\My_Account::get_endpoint_url() ); ?>"><?php \Newspack\Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?><?php esc_html_e( 'Back to sign in', 'newspack-plugin' ); ?></a>
+			<a class="newspack-ui__link newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-center newspack-ui__stack--gap-half" href="<?php echo esc_url( \Newspack\My_Account::get_endpoint_url() ); ?>"><?php \Newspack\Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?><?php esc_html_e( 'Back to sign in', 'newspack-plugin' ); ?></a>
 		</div>
 	</div>
 </div>

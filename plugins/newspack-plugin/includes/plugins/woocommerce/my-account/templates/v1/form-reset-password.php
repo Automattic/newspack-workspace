@@ -9,7 +9,11 @@
  * @var array $args Template arguments: `key` and `login`, from the emailed link.
  */
 
+use Newspack\My_Account_UI_V1;
+
 defined( 'ABSPATH' ) || exit;
+
+$form_errors = My_Account_UI_V1::take_form_errors();
 
 do_action( 'woocommerce_before_reset_password_form' );
 ?>
@@ -18,6 +22,7 @@ do_action( 'woocommerce_before_reset_password_form' );
 		<h1 class="newspack-ui__font--l"><?php esc_html_e( 'Set your password', 'newspack-plugin' ); ?></h1>
 
 		<form method="post" class="woocommerce-ResetPassword lost_reset_password newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-4">
+			<?php My_Account_UI_V1::print_form_errors( $form_errors, 'form-error' ); ?>
 			<p>
 				<?php
 				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped before the filter, as in WooCommerce's template.
@@ -27,7 +32,7 @@ do_action( 'woocommerce_before_reset_password_form' );
 			<div>
 				<label for="password_1"><?php esc_html_e( 'New password', 'newspack-plugin' ); ?></label>
 				<div class="newspack-ui__password-field">
-					<input type="password" name="password_1" id="password_1" autocomplete="new-password" required />
+					<input type="password" name="password_1" id="password_1" autocomplete="new-password" required <?php My_Account_UI_V1::print_form_error_attributes( $form_errors, 'form-error' ); ?> />
 					<?php \Newspack\Newspack_UI::print_password_toggle(); ?>
 				</div>
 			</div>

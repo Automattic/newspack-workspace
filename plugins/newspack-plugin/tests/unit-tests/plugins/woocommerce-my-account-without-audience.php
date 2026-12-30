@@ -425,4 +425,158 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 		$this->assertStringContainsString( 'name="login"', $html );
 		$this->assertStringNotContainsString( 'name="register"', $html );
 	}
+
+	/**
+	 * Sign in through one of the site's forms.
+	 *
+	 * @param string $login    Username or email address.
+	 * @param string $password Password.
+	 * @param bool   $our_form Whether it is the My Account form.
+	 * @return WP_User|WP_Error
+	 */
+	private function sign_in( $login, $password, $our_form = true ) {
+		if ( $our_form ) {
+			$_POST['woocommerce-login-nonce'] = 'nonce';
+		}
+		$result = wp_authenticate( $login, $password );
+		unset( $_POST['woocommerce-login-nonce'] );
+		return $result;
+	}
+
+	/**
+	 * The sign-in form says the same for an unknown address, an unknown username and a
+	 * wrong password. Plugins that count attempts still get WordPress's error codes, and
+	 * other forms and the classic theme keep WordPress's messages.
+	 */
+	public function test_sign_in_errors_do_not_tell_who_has_an_account() {
+		$this->use_theme( 'newspack-block-theme' );
+		$user = get_userdata( $this->sign_in_reader() );
+		wp_set_password( 'the-password', $user->ID );
+		My_Account_UI_V1::init();
+
+		$unknown_email    = $this->sign_in( 'nobody@example.test', 'x' );
+		$unknown_username = $this->sign_in( 'nobody', 'x' );
+		$wrong_password   = $this->sign_in( $user->user_email, 'x' );
+		$this->assertSame( 'Email address or password is incorrect.', $unknown_email->get_error_message() );
+		$this->assertSame( $unknown_email->get_error_message(), $unknown_username->get_error_message() );
+		$this->assertSame( $unknown_email->get_error_message(), $wrong_password->get_error_message() );
+		$this->assertSame( [ 'invalid_email', 'invalid_username', 'incorrect_password' ], [ $unknown_email->get_error_code(), $unknown_username->get_error_code(), $wrong_password->get_error_code() ] );
+		$this->assertInstanceOf( WP_User::class, $this->sign_in( $user->user_email, 'the-password' ) );
+
+		$this->assertNotSame( $unknown_email->get_error_message(), $this->sign_in( 'nobody', 'x', false )->get_error_message(), 'Another form.' );
+		$this->use_theme( 'newspack-theme' );
+		$this->assertNotSame( $unknown_email->get_error_message(), $this->sign_in( 'nobody', 'x' )->get_error_message(), 'The classic theme.' );
+	}
+
+	/**
+	 * What a login limiter or a captcha says still reaches the reader.
+	 */
+	public function test_other_plugins_sign_in_errors_come_through() {
+		$this->use_theme( 'newspack-block-theme' );
+		My_Account_UI_V1::init();
+		add_filter( 'authenticate', fn() => new WP_Error( 'too_many_retries', 'Too many attempts. Try again in 20 minutes.' ), 99999 );
+
+		$this->assertSame( 'Too many attempts. Try again in 20 minutes.', $this->sign_in( 'nobody', 'x' )->get_error_message() );
+	}
+
+	/**
+	 * Where a lost password request is sent before WooCommerce answers it.
+	 *
+	 * @param WP_User|false $user   The account asked for.
+	 * @param WP_Error|null $errors Errors other plugins found.
+	 * @return string|null The URL, or null when WooCommerce goes on.
+	 */
+	private function get_lost_password_redirect( $user, $errors = null ) {
+		$redirect = null;
+		$capture  = function( $location ) use ( &$redirect ) {
+			$redirect = $location;
+			throw new Exception( 'redirect_intercepted' );
+		};
+		add_filter( 'wp_redirect', $capture, 1 );
+		add_filter( 'allowed_redirect_hosts', fn( $hosts ) => array_merge( $hosts, [ 'example.com' ] ) );
+		$_POST['woocommerce-lost-password-nonce'] = 'nonce';
+		try {
+			My_Account_UI_V1::confirm_unknown_lost_password_request( $errors ?? new WP_Error(), $user );
+		} catch ( Exception $e ) {
+			$this->assertSame( 'redirect_intercepted', $e->getMessage() );
+		}
+		unset( $_POST['woocommerce-lost-password-nonce'] );
+		remove_filter( 'wp_redirect', $capture, 1 );
+		return $redirect;
+	}
+
+	/**
+	 * An unknown account, and one that can't reset its password, get the confirmation a
+	 * known one does. A captcha's error comes first.
+	 */
+	public function test_lost_password_does_not_tell_who_has_an_account() {
+		$this->use_theme( 'newspack-block-theme' );
+		$user         = get_userdata( $this->sign_in_reader() );
+		$confirmation = add_query_arg( 'reset-link-sent', 'true', wc_get_account_endpoint_url( 'lost-password' ) );
+
+		$this->assertNull( $this->get_lost_password_redirect( $user ), 'WooCommerce emails the link and redirects.' );
+		$this->assertSame( $confirmation, $this->get_lost_password_redirect( false ) );
+		$this->assertNull( $this->get_lost_password_redirect( false, new WP_Error( 'captcha', 'Please try the captcha again.' ) ) );
+
+		add_filter( 'allow_password_reset', '__return_false' );
+		$this->assertSame( $confirmation, $this->get_lost_password_redirect( $user ) );
+
+		$this->use_theme( 'newspack-theme' );
+		$this->assertNull( $this->get_lost_password_redirect( false ), 'The classic theme keeps WooCommerce\'s answer.' );
+	}
+
+	/**
+	 * Creating an account with a registered address says what our own sign-up says, after
+	 * other plugins' errors.
+	 */
+	public function test_registered_address_follows_our_sign_up() {
+		$this->use_theme( 'newspack-block-theme' );
+		$this->sign_in_reader();
+		$_POST['woocommerce-register-nonce'] = 'nonce';
+
+		$errors = My_Account_UI_V1::add_registered_email_error( new WP_Error(), '', '', 'reader@example.test' );
+		$this->assertSame( [ 'An account was already registered with this email. Please sign in to continue.' ], $errors->get_error_messages() );
+		$this->assertFalse( My_Account_UI_V1::add_registered_email_error( new WP_Error(), '', '', 'new@example.test' )->has_errors() );
+		$captcha = My_Account_UI_V1::add_registered_email_error( new WP_Error( 'captcha', 'Please try the captcha again.' ), '', '', 'reader@example.test' );
+		unset( $_POST['woocommerce-register-nonce'] );
+		$this->assertSame( [ 'Please try the captcha again.' ], $captcha->get_error_messages() );
+	}
+
+	/**
+	 * An error prints once, in the form it belongs to, with that form's first field
+	 * focused and described by it. Other notices stay queued.
+	 *
+	 * @testWith ["login", "username", "sign-in-error"]
+	 *           ["register", "reg_email", "create-account-error"]
+	 *
+	 * @param string $button   Name of the submitted button.
+	 * @param string $field    ID of the form's first field.
+	 * @param string $error_id ID of the error.
+	 */
+	public function test_errors_print_in_the_card( $button, $field, $error_id ) {
+		$this->use_theme( 'newspack-block-theme' );
+		update_option( 'woocommerce_enable_myaccount_registration', 'yes' );
+		if ( ! function_exists( 'wc_kses_notice' ) ) {
+			eval( 'function wc_kses_notice( $notice ) { return wp_kses_post( $notice ); }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stub, isolated to a separate process.
+		}
+		$success = [ [ 'notice' => 'Saved.' ] ];
+		wc_set_notices(
+			[
+				'success' => $success,
+				'error'   => [ [ 'notice' => '<strong>Error:</strong> Something to fix.' ] ],
+			]
+		);
+		$_POST[ $button ] = '1';
+		ob_start();
+		include My_Account_UI_V1::wc_get_template( '', 'myaccount/form-login.php' );
+		$html = ob_get_clean();
+		unset( $_POST[ $button ] );
+
+		$this->assertSame( 1, substr_count( $html, 'Something to fix.' ) );
+		$this->assertStringNotContainsString( 'Error:', $html );
+		$this->assertStringContainsString( 'id="' . $error_id . '"', $html );
+		$this->assertMatchesRegularExpression( '/id="' . $field . '"[^>]* autofocus aria-invalid="true" aria-describedby="' . $error_id . '"/', $html );
+		$this->assertSame( 1, substr_count( $html, 'autofocus' ) );
+		$this->assertSame( [ 'success' => $success ], wc_get_notices() );
+	}
 }

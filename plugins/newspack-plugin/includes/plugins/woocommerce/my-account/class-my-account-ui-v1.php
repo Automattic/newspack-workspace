@@ -34,6 +34,9 @@ class My_Account_UI_V1 {
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_template' ], 1, 5 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_notice_template' ], 11, 2 );
 		\add_filter( 'render_block_core/post-title', [ __CLASS__, 'hide_signed_out_page_title' ], 10, 3 );
+		\add_filter( 'authenticate', [ __CLASS__, 'neutralize_sign_in_errors' ], PHP_INT_MAX );
+		\add_action( 'lostpassword_post', [ __CLASS__, 'confirm_unknown_lost_password_request' ], PHP_INT_MAX, 2 );
+		\add_filter( 'woocommerce_process_registration_errors', [ __CLASS__, 'add_registered_email_error' ], PHP_INT_MAX, 4 );
 		\add_action( 'wp', [ __CLASS__, 'remove_related_subscriptions' ] );
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1001 );
 		\add_filter( 'woocommerce_account_menu_item_classes', [ __CLASS__, 'menu_item_classes' ], 11, 2 );
@@ -359,6 +362,137 @@ class My_Account_UI_V1 {
 			return $block_content;
 		}
 		return '';
+	}
+
+	/**
+	 * Whether the request submits one of WooCommerce's signed-out forms on a site that
+	 * shows ours. The nonce field tells it from every other way to sign in.
+	 *
+	 * @param string $nonce_field Name of the form's nonce field.
+	 * @return bool
+	 */
+	private static function is_signed_out_form_request( string $nonce_field ): bool {
+		return Block_Theme_Guard::is_block_theme_active() && isset( $_POST[ $nonce_field ] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verifies it before it acts on the form.
+	}
+
+	/**
+	 * Say the same whether the address, the username or the password is wrong, so the
+	 * form doesn't tell who has an account. The error codes stay, for the plugins that
+	 * count failed attempts by them, and so do other plugins' own errors.
+	 *
+	 * @param \WP_User|\WP_Error|null $user The result of the sign-in.
+	 * @return \WP_User|\WP_Error|null
+	 */
+	public static function neutralize_sign_in_errors( $user ) {
+		if ( ! \is_wp_error( $user ) || ! self::is_signed_out_form_request( 'woocommerce-login-nonce' ) ) {
+			return $user;
+		}
+		$neutral = new \WP_Error();
+		foreach ( $user->get_error_codes() as $code ) {
+			$messages = in_array( $code, [ 'invalid_username', 'invalid_email', 'invalidcombo', 'incorrect_password' ], true )
+				? [ __( 'Email address or password is incorrect.', 'newspack-plugin' ) ]
+				: $user->get_error_messages( $code );
+			foreach ( $messages as $message ) {
+				$neutral->add( $code, $message, $user->get_error_data( $code ) );
+			}
+		}
+		return $neutral;
+	}
+
+	/**
+	 * Send someone who asks for a password link for an account that doesn't exist, or
+	 * can't reset its password, to the same confirmation as everyone else. Runs last, so
+	 * errors from other plugins, such as a captcha's, still show.
+	 *
+	 * @param \WP_Error      $errors Errors other plugins found.
+	 * @param \WP_User|false $user   The account, if there is one.
+	 */
+	public static function confirm_unknown_lost_password_request( $errors, $user = false ): void {
+		if ( ! self::is_signed_out_form_request( 'woocommerce-lost-password-nonce' ) || ( $errors instanceof \WP_Error && $errors->has_errors() ) ) {
+			return;
+		}
+		/** This filter is documented in wp-includes/user.php */
+		if ( $user instanceof \WP_User && true === \apply_filters( 'allow_password_reset', true, $user->ID ) ) {
+			return;
+		}
+		\wp_safe_redirect( \add_query_arg( 'reset-link-sent', 'true', \wc_get_account_endpoint_url( 'lost-password' ) ) );
+		exit;
+	}
+
+	/**
+	 * Tell someone creating an account with an address that already has one what the
+	 * Audience Management sign-up says. Runs last, so a captcha is checked first.
+	 *
+	 * @param \WP_Error $errors   Errors so far.
+	 * @param string    $username Username, unless WooCommerce makes one.
+	 * @param string    $password Password, unless WooCommerce makes one.
+	 * @param string    $email    Email address.
+	 * @return \WP_Error
+	 */
+	public static function add_registered_email_error( $errors, $username, $password, $email ) {
+		if (
+			$errors instanceof \WP_Error
+			&& ! $errors->has_errors()
+			&& self::is_signed_out_form_request( 'woocommerce-register-nonce' )
+			&& \email_exists( \sanitize_email( $email ) )
+		) {
+			$errors->add( 'registration-error-email-exists', __( 'An account was already registered with this email. Please sign in to continue.', 'newspack-plugin' ) );
+		}
+		return $errors;
+	}
+
+	/**
+	 * Take the errors out of WooCommerce's queue, for a signed-out form to print in its
+	 * card. Other notices stay queued.
+	 *
+	 * @return string[] Messages, unescaped.
+	 */
+	public static function take_form_errors(): array {
+		$notices = \wc_get_notices();
+		if ( empty( $notices['error'] ) ) {
+			return [];
+		}
+		$errors = array_map( fn( $notice ) => is_array( $notice ) ? (string) ( $notice['notice'] ?? '' ) : (string) $notice, $notices['error'] );
+		unset( $notices['error'] );
+		\wc_set_notices( $notices );
+		// The notice's icon already says it is an error.
+		$prefix = '<strong>' . __( 'Error:', 'woocommerce' ) . '</strong> '; // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- WooCommerce's own prefix, matched to remove it.
+		return array_values( array_filter( array_map( fn( $error ) => str_replace( $prefix, '', $error ), $errors ) ) );
+	}
+
+	/**
+	 * Print a signed-out form's errors. Its first field takes focus and points here, so a
+	 * screen reader announces them when the page loads.
+	 *
+	 * @param string[] $errors Messages from take_form_errors().
+	 * @param string   $id     ID for the field to point at.
+	 */
+	public static function print_form_errors( array $errors, string $id ): void {
+		if ( ! $errors ) {
+			return;
+		}
+		?>
+		<div id="<?php echo \esc_attr( $id ); ?>" class="newspack-ui__notice newspack-ui__notice--error">
+			<?php Newspack_UI::print_notice_icon( 'error' ); ?>
+			<div>
+				<?php foreach ( $errors as $error ) : ?>
+				<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"><?php echo \wc_kses_notice( $error ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+				<?php endforeach; ?>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Print the attributes that focus a form's first field after an error and tie it to the message.
+	 *
+	 * @param string[] $errors Messages from take_form_errors().
+	 * @param string   $id     The ID given to print_form_errors().
+	 */
+	public static function print_form_error_attributes( array $errors, string $id ): void {
+		if ( $errors ) {
+			printf( 'autofocus aria-invalid="true" aria-describedby="%s"', \esc_attr( $id ) );
+		}
 	}
 
 	/**
@@ -1192,6 +1326,10 @@ class My_Account_UI_V1 {
 	 */
 	private static function maybe_redirect_dead_end_endpoint( $endpoint ) {
 		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
+			return;
+		}
+		// Without the sign-in modal a signed-out reader signs in here, and then comes back to this endpoint.
+		if ( ! \is_user_logged_in() && ! Reader_Activation::is_enabled() ) {
 			return;
 		}
 		global $wp;
