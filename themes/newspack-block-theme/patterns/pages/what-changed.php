@@ -15,12 +15,12 @@
 $newspack_block_theme_donate_url = \Newspack_Block_Theme\Patterns::get_donation_page_url();
 
 ?>
-<!-- wp:paragraph {"placeholder":"<?php esc_attr_e( 'These are your latest stories. Before you publish, choose the category for your results in both lists.', 'newspack-block-theme' ); ?>","metadata":{"name":"<?php esc_attr_e( 'How to start', 'newspack-block-theme' ); ?>"}} -->
-<p></p>
-<!-- /wp:paragraph -->
-
 <!-- wp:paragraph {"metadata":{"name":"<?php esc_attr_e( 'Introduction', 'newspack-block-theme' ); ?>"},"fontSize":"large"} -->
 <p class="has-large-font-size"><?php esc_html_e( 'What happened after we reported on it, newest first.', 'newspack-block-theme' ); ?></p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph {"placeholder":"<?php esc_attr_e( 'These are your latest stories. Before you publish, choose the category for your results in both lists.', 'newspack-block-theme' ); ?>","metadata":{"name":"<?php esc_attr_e( 'How to start', 'newspack-block-theme' ); ?>"}} -->
+<p></p>
 <!-- /wp:paragraph -->
 
 <!-- wp:newspack-blocks/content-loop {"metadata":{"name":"<?php esc_attr_e( 'Newest result: choose the category', 'newspack-block-theme' ); ?>"},"postsToShow":1,"align":"wide","style":{"spacing":{"margin":{"top":"var:preset|spacing|80"}}}} -->

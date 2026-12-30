@@ -293,7 +293,7 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	 */
 	public function test_results_prompt_shows_in_the_editor_only() {
 		$content = $this->get_content( $this->get_file( 'what-changed' ) );
-		$prompt  = parse_blocks( $content )[0];
+		$prompt  = $this->get_blocks( 'what-changed' )[1];
 
 		$this->assertNotEmpty( $prompt['attrs']['placeholder'] );
 		$this->assertStringNotContainsString( $prompt['attrs']['placeholder'], do_blocks( $content ) );
