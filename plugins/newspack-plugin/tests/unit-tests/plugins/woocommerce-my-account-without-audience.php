@@ -635,80 +635,82 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 	}
 
 	/**
-	 * A page with the account page's title, as the block theme prints it.
+	 * Render a post's title on the account page.
 	 *
-	 * @param string|null $template Template WooCommerce loads below the title, if any.
-	 * @param string|null $located  File it loads. Ours by default.
+	 * @param array $query_vars Endpoint query vars of the request.
+	 * @param array $query_args Its query string arguments.
+	 * @param bool  $own_title  Whether it is the account page's own title, or another post's.
 	 * @return string
 	 */
-	private function get_signed_out_page( $template, $located = null ) {
-		$page_id = self::factory()->post->create(
-			[
-				'post_type'  => 'page',
-				'post_title' => 'My account',
-			]
-		);
+	private function render_title( $query_vars = [], $query_args = [], $own_title = true ) {
+		global $wp;
+		$page_id  = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$title_id = $own_title ? $page_id : self::factory()->post->create();
 		update_option( 'woocommerce_myaccount_page_id', $page_id );
 		if ( ! function_exists( 'wc_get_page_id' ) ) {
 			eval( 'function wc_get_page_id( $page ) { return (int) get_option( "woocommerce_{$page}_page_id" ); }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stub, isolated to a separate process.
 		}
-		$this->go_to( get_permalink( $page_id ) );
-		My_Account_UI_V1::watch_signed_out_page();
-		$title = ( new WP_Block( [ 'blockName' => 'core/post-title' ], [ 'postId' => $page_id, 'postType' => 'page' ] ) )->render(); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
-		if ( $template ) {
-			do_action( 'woocommerce_before_template_part', $template, '', $located ?? My_Account_UI_V1::wc_get_template( '', $template ) );
-		}
-		return apply_filters( 'wp_template_enhancement_output_buffer', '<header></header>' . $title . '<main></main>', '' );
+		$this->go_to( add_query_arg( $query_args, get_permalink( $page_id ) ) );
+		$wp->query_vars = array_merge( $wp->query_vars, $query_vars );
+		My_Account_UI_V1::init();
+		$context = [
+			'postId'   => $title_id,
+			'postType' => get_post_type( $title_id ),
+		];
+		return ( new WP_Block( [ 'blockName' => 'core/post-title' ], $context ) )->render();
 	}
 
 	/**
-	 * Templates below the account page's title, with whether the title stays.
+	 * Requests a signed-out reader makes, with whether the page's title stays.
 	 *
 	 * @return array[]
 	 */
 	public function titles() {
+		$link = [
+			'wc_verify_email_key'  => 'key',
+			'wc_verify_email_user' => '1',
+		];
 		return [
-			'our sign-in form'                  => [ 'myaccount/form-login.php', null, false ],
-			'our lost password form'            => [ 'myaccount/form-lost-password.php', null, false ],
-			'our password form'                 => [ 'myaccount/form-reset-password.php', null, false ],
-			'our confirmation'                  => [ 'myaccount/lost-password-confirmation.php', null, false ],
-			'another plugin\'s sign-in form'    => [ 'myaccount/form-login.php', '/plugins/teams/form-login.php', true ],
-			'WooCommerce\'s confirm email form' => [ 'myaccount/form-confirm-email.php', '/plugins/woocommerce/form-confirm-email.php', true ],
-			'WooCommerce\'s withdrawal form'    => [ 'myaccount/form-order-withdrawal.php', '/plugins/woocommerce/form-order-withdrawal.php', true ],
-			'no template'                       => [ null, null, true ],
+			'sign in'                    => [ false, [], [], false ],
+			'lost password'              => [ false, [ 'lost-password' => '' ], [], false ],
+			'order withdrawal'           => [ false, [ 'order-withdrawal' => '' ], [], true ],
+			'email confirmation link'    => [ false, [], $link, true ],
+			'sign in, audience on'       => [ true, [], [], true ],
+			'lost password, audience on' => [ true, [ 'lost-password' => '' ], [], false ],
 		];
 	}
 
 	/**
-	 * The page's title goes only when one of our forms, whose card has the heading, renders.
+	 * The page's title goes while one of our cards has the heading, and stays on
+	 * WooCommerce's other screens.
 	 *
 	 * @dataProvider titles
 	 *
-	 * @param string|null $template Template name.
-	 * @param string|null $located  File, when it isn't ours.
-	 * @param bool        $stays    Whether the title stays.
+	 * @param bool  $audience_on Whether Audience Management is on.
+	 * @param array $query_vars  Endpoint query vars.
+	 * @param array $query_args  Query string arguments.
+	 * @param bool  $stays       Whether the title stays.
 	 */
-	public function test_page_title_goes_only_for_our_forms( $template, $located, $stays ) {
+	public function test_page_title_goes_only_above_our_forms( $audience_on, $query_vars, $query_args, $stays ) {
 		$this->use_theme( 'newspack-block-theme' );
-		$html = $this->get_signed_out_page( $template, $located );
-
-		$this->assertSame( $stays, str_contains( $html, 'My account' ) );
-		$this->assertStringNotContainsString( 'newspack-account-title', $html, 'No marker is left.' );
-		$this->assertStringContainsString( '<main></main>', $html );
+		if ( $audience_on ) {
+			remove_all_filters( 'newspack_reader_activation_enabled' );
+		}
+		$this->assertSame( $stays, '' !== $this->render_title( $query_vars, $query_args ) );
 	}
 
 	/**
-	 * A signed-in reader's title, and the classic theme's, are left alone.
+	 * Other posts' titles on that page, a signed-in reader's title and the classic theme's
+	 * are left alone.
 	 */
 	public function test_page_title_stays_for_everyone_else() {
+		$this->use_theme( 'newspack-block-theme' );
+		$this->assertNotSame( '', $this->render_title( [], [], false ), 'Another post.' );
 		$this->use_theme( 'newspack-theme' );
-		$this->assertStringContainsString( 'My account', $this->get_signed_out_page( 'myaccount/form-login.php', 'any.php' ) );
-		$this->assertFalse( has_filter( 'wp_template_enhancement_output_buffer', [ My_Account_UI_V1::class, 'remove_signed_out_page_title' ] ), 'The page is not buffered.' );
-
+		$this->assertNotSame( '', $this->render_title(), 'The classic theme.' );
 		$this->use_theme( 'newspack-block-theme' );
 		$this->sign_in_reader();
-		$this->get_signed_out_page( null );
-		$this->assertFalse( has_filter( 'wp_template_enhancement_output_buffer', [ My_Account_UI_V1::class, 'remove_signed_out_page_title' ] ) );
+		$this->assertNotSame( '', $this->render_title(), 'A signed-in reader.' );
 	}
 
 	/**

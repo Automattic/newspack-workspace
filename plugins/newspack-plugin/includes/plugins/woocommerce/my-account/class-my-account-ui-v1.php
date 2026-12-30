@@ -23,23 +23,6 @@ defined( 'ABSPATH' ) || exit;
  */
 class My_Account_UI_V1 {
 	/**
-	 * WooCommerce's signed-out templates that have a version of ours, for the Newspack Block Theme.
-	 */
-	const SIGNED_OUT_TEMPLATES = [ 'myaccount/form-login.php', 'myaccount/form-lost-password.php', 'myaccount/form-reset-password.php', 'myaccount/lost-password-confirmation.php' ];
-
-	/**
-	 * What surrounds the account page's title until the page has rendered.
-	 */
-	const TITLE_MARKERS = [ '<!-- newspack-account-title -->', '<!-- /newspack-account-title -->' ];
-
-	/**
-	 * Whether one of our signed-out forms has rendered in this request.
-	 *
-	 * @var bool
-	 */
-	private static $has_signed_out_form = false;
-
-	/**
 	 * Initialize.
 	 *
 	 * @codeCoverageIgnore
@@ -50,7 +33,7 @@ class My_Account_UI_V1 {
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_assets' ], 11 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_template' ], 1, 5 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_notice_template' ], 11, 2 );
-		\add_action( 'template_redirect', [ __CLASS__, 'watch_signed_out_page' ], PHP_INT_MAX );
+		\add_filter( 'render_block_core/post-title', [ __CLASS__, 'hide_signed_out_page_title' ], 10, 3 );
 		\add_filter( 'authenticate', [ __CLASS__, 'neutralize_sign_in_errors' ], PHP_INT_MAX );
 		\add_action( 'lostpassword_post', [ __CLASS__, 'confirm_unknown_lost_password_request' ], PHP_INT_MAX, 2 );
 		\add_filter( 'woocommerce_process_registration_errors', [ __CLASS__, 'add_registered_email_error' ], PHP_INT_MAX, 4 );
@@ -358,62 +341,40 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Get ready to take the account page's title out for a signed-out reader. Whether it
-	 * goes depends on what WooCommerce shows below it: the card of our own forms carries
-	 * the page's heading, and WooCommerce's other screens don't. That renders after the
-	 * title, so the title is marked, and removed from the finished page.
-	 */
-	public static function watch_signed_out_page(): void {
-		if ( \is_user_logged_in() || ! Block_Theme_Guard::is_block_theme_active() || ! function_exists( 'wc_get_page_id' ) || ! \is_page( \wc_get_page_id( 'myaccount' ) ) ) {
-			return;
-		}
-		\add_filter( 'render_block_core/post-title', [ __CLASS__, 'mark_signed_out_page_title' ], 10, 3 );
-		\add_action( 'woocommerce_before_template_part', [ __CLASS__, 'note_signed_out_form' ], 10, 3 );
-		\add_filter( 'wp_template_enhancement_output_buffer', [ __CLASS__, 'remove_signed_out_page_title' ] );
-	}
-
-	/**
-	 * Mark the account page's title.
+	 * Leave the account page's title out while a signed-out reader sees one of our forms,
+	 * whose card carries the page's heading. WooCommerce's other signed-out screens, to
+	 * withdraw from an order and to confirm an email address, keep it. With Audience
+	 * Management on, signing in has its own form, so only the lost password page loses it.
 	 *
 	 * @param string    $block_content The rendered title.
 	 * @param array     $block         The parsed block.
 	 * @param \WP_Block $instance      The block instance.
 	 * @return string
 	 */
-	public static function mark_signed_out_page_title( $block_content, $block, $instance ) {
-		if ( (int) ( $instance->context['postId'] ?? 0 ) !== (int) \wc_get_page_id( 'myaccount' ) ) {
+	public static function hide_signed_out_page_title( $block_content, $block, $instance ) {
+		global $wp;
+		$is_lost_password = isset( $wp->query_vars['lost-password'] );
+		if (
+			\is_user_logged_in()
+			|| ! Block_Theme_Guard::is_block_theme_active()
+			|| ! function_exists( 'wc_get_page_id' )
+			|| (int) ( $instance->context['postId'] ?? 0 ) !== (int) \wc_get_page_id( 'myaccount' )
+			|| ! \is_page( \wc_get_page_id( 'myaccount' ) )
+			|| ( ! $is_lost_password && ( Reader_Activation::is_enabled() || self::is_woocommerce_signed_out_screen() ) )
+		) {
 			return $block_content;
 		}
-		return self::TITLE_MARKERS[0] . $block_content . self::TITLE_MARKERS[1];
+		return '';
 	}
 
 	/**
-	 * Take the marked title out of the finished page if one of our signed-out forms
-	 * rendered, and otherwise only its markers.
+	 * Whether the account page shows a signed-out screen we have no version of.
 	 *
-	 * @param string $html The page.
-	 * @return string
+	 * @return bool
 	 */
-	public static function remove_signed_out_page_title( $html ) {
-		if ( ! self::$has_signed_out_form ) {
-			return str_replace( self::TITLE_MARKERS, '', $html );
-		}
-		$pattern = '/' . preg_quote( self::TITLE_MARKERS[0], '/' ) . '.*?' . preg_quote( self::TITLE_MARKERS[1], '/' ) . '/s';
-		return preg_replace( $pattern, '', $html ) ?? $html;
-	}
-
-	/**
-	 * Remember that one of our signed-out forms renders. Goes by the file WooCommerce is
-	 * about to load, since other plugins can replace the template.
-	 *
-	 * @param string $template_name Template name.
-	 * @param string $template_path Template path.
-	 * @param string $located       File to load.
-	 */
-	public static function note_signed_out_form( $template_name, $template_path = '', $located = '' ): void {
-		if ( in_array( $template_name, self::SIGNED_OUT_TEMPLATES, true ) && __DIR__ . '/templates/v1/' . basename( $template_name ) === $located ) {
-			self::$has_signed_out_form = true;
-		}
+	private static function is_woocommerce_signed_out_screen(): bool {
+		global $wp;
+		return isset( $wp->query_vars['order-withdrawal'] ) || isset( $_GET['wc_verify_email_key'], $_GET['wc_verify_email_user'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only decides whether a title shows.
 	}
 
 	/**
