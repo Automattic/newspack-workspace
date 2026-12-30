@@ -166,7 +166,7 @@ final class Shop {
 		if ( ! str_contains( $block_content, 'data-image-id="0"' ) || ! preg_match( '/<img\b[^>]*woocommerce-placeholder[^>]*>/', $block_content, $image ) ) {
 			return $block_content;
 		}
-		if ( ! preg_match( '#\bsrc="[^"]*/(?:woocommerce-placeholder|assets/images/placeholder)[^/"]*"#', $image[0] ) ) {
+		if ( ! self::is_placeholder( $image[0] ) ) {
 			return $block_content;
 		}
 
@@ -183,6 +183,16 @@ final class Shop {
 			$link->set_attribute( 'tabindex', '-1' );
 		}
 		return $link->get_updated_html();
+	}
+
+	/**
+	 * Whether a picture is WooCommerce's own placeholder, not one the publisher chose.
+	 *
+	 * @param string $image Image tag.
+	 * @return bool
+	 */
+	public static function is_placeholder( $image ) {
+		return (bool) preg_match( '#\bsrc="[^"]*/(?:woocommerce-placeholder|assets/images/placeholder)[^/"]*"#', $image );
 	}
 
 	/**

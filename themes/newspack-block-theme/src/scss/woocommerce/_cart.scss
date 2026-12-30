@@ -1,4 +1,6 @@
+@use "frame";
 @use "../mixins";
+@use "quantity";
 @use "receipt-mixins" as receipt;
 @use "newspack-motion" as motion;
 
@@ -34,7 +36,7 @@
 		padding-inline-end: var(--wp--preset--spacing--40);
 
 		a {
-			@include receipt.framed-picture;
+			@include frame.framed-picture;
 		}
 	}
 
@@ -90,43 +92,19 @@
 :root .wc-block-cart {
 	margin-block-end: 0;
 
-	.wc-block-components-quantity-selector {
-		border: mixins.$field-border;
-		border-radius: mixins.$field-radius;
-		height: auto;
-		margin: 0;
-		width: calc(3 * var(--wp--custom--spacing--75));
+	@include quantity.quantity-field(calc(3 * var(--wp--custom--spacing--75)), calc(var(--wp--custom--spacing--75) - 1px), calc(var(--wp--custom--spacing--75) - 2px));
 
-		&::after {
-			content: none;
-		}
+	.wc-block-components-quantity-selector::after {
+		content: none;
 	}
 
 	.wc-block-components-quantity-selector__input {
-		background: transparent;
-		border: 0;
 		color: var(--wp--preset--color--contrast);
-		font-size: var(--wp--preset--font-size--small);
 		font-weight: 600;
-		min-height: calc(var(--wp--custom--spacing--75) - 2px);
-		min-width: 0;
-		padding: 0;
 	}
 
-	.wc-block-components-quantity-selector__button {
-		color: var(--wp--preset--color--contrast);
-		font-size: var(--wp--preset--font-size--medium);
-		min-width: calc(var(--wp--custom--spacing--75) - 1px);
-		opacity: 1;
-
-		&:disabled {
-			color: color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--disabled-text), transparent);
-		}
-	}
-
-	.wc-block-components-quantity-selector > :is(input, button):focus-visible {
-		@include mixins.focus-line-inset(var(--wp--preset--color--contrast));
-		border-radius: calc(#{mixins.$field-radius} - 1px);
+	.wc-block-components-quantity-selector__button:disabled {
+		color: color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--disabled-text), transparent);
 	}
 
 	.wp-block-woocommerce-cart-order-summary-block {
@@ -245,7 +223,7 @@
 	}
 
 	.wc-block-grid__product-image {
-		@include receipt.framed-picture;
+		@include frame.framed-picture;
 		margin: 0 0 var(--wp--preset--spacing--30);
 		max-width: none;
 		width: 100%;

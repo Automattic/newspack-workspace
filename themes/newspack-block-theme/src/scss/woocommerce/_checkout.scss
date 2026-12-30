@@ -1,3 +1,4 @@
+@use "frame";
 @use "../mixins";
 @use "receipt-mixins" as receipt;
 @use "newspack-motion" as motion;
@@ -539,7 +540,7 @@ $typed-input: 'input:is([type="text"], [type="email"], [type="tel"], [type="numb
 	}
 
 	.wc-block-components-order-summary-item > .wc-block-components-order-summary-item__image.wc-block-components-order-summary-item__image {
-		@include receipt.framed-picture("> img");
+		@include frame.framed-picture("> img");
 		margin-block: var(--wp--preset--spacing--20) 0;
 		width: 100%;
 	}

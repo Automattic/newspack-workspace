@@ -1,6 +1,6 @@
 @use "../mixins";
+@use "pages";
 
-$pages: ".woocommerce-cart, .woocommerce-checkout";
 $text: var(--newspack-ui-color-error-text, var(--wp--custom--color--error-text));
 
 :root .wc-block-components-validation-error {
@@ -47,7 +47,7 @@ $text: var(--newspack-ui-color-error-text, var(--wp--custom--color--error-text))
 	}
 }
 
-:root :is(#{$pages}) .wc-block-components-notices {
+:root :is(#{pages.$classic}) .wc-block-components-notices {
 	margin-block: 0;
 
 	&:has(.wc-block-components-notice-banner) {

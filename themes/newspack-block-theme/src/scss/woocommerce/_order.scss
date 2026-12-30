@@ -291,12 +291,7 @@
 
 	@container (width < 40rem) {
 		table thead {
-			clip-path: inset(50%);
-			height: 1px;
-			overflow: hidden;
-			position: absolute;
-			white-space: nowrap;
-			width: 1px;
+			@include receipt.visually-hidden;
 		}
 
 		table :is(tbody, tr, td) {

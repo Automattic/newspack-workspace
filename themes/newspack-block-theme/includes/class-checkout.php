@@ -24,7 +24,6 @@ final class Checkout {
 		\add_filter( 'render_block_woocommerce/order-confirmation-status', [ __CLASS__, 'add_order_title' ] );
 		\add_filter( 'render_block_woocommerce/order-confirmation-status', [ __CLASS__, 'style_buttons' ] );
 		\add_filter( 'render_block_woocommerce/order-confirmation-downloads', [ __CLASS__, 'style_buttons' ] );
-		\add_filter( 'render_block_woocommerce/order-confirmation-downloads', [ __CLASS__, 'label_download_cells' ] );
 		\add_filter( 'woocommerce_blocks_product_grid_item_html', [ __CLASS__, 'replace_grid_picture' ], 10, 3 );
 		\add_filter( 'woocommerce_order_shipping_to_display_shipped_via', [ __CLASS__, 'break_before_shipping_method' ] );
 		\add_filter( 'woocommerce_store_api_cart_item_images', [ __CLASS__, 'uncrop_cart_pictures' ] );
@@ -80,26 +79,6 @@ final class Checkout {
 	}
 
 	/**
-	 * Name each cell of the downloads after its column, for when the table is too narrow
-	 * for columns and the cells stand under each other.
-	 *
-	 * @param string $block_content Block markup.
-	 * @return string
-	 */
-	public static function label_download_cells( $block_content ) {
-		$columns = \wc_get_account_downloads_columns();
-		$tags    = new \WP_HTML_Tag_Processor( $block_content );
-		while ( $tags->next_tag( 'td' ) ) {
-			foreach ( $columns as $column => $label ) {
-				if ( $tags->has_class( $column ) ) {
-					$tags->set_attribute( 'data-title', \wp_strip_all_tags( $label ) );
-				}
-			}
-		}
-		return $tags->get_updated_html();
-	}
-
-	/**
 	 * Let the shipping method go under its price where an order is paid for. WooCommerce
 	 * ties them together with a space that doesn't break.
 	 *
@@ -125,10 +104,11 @@ final class Checkout {
 		}
 
 		$has_picture = (bool) $product->get_image_id();
-		$picture     = $has_picture ? $product->get_image( 'medium' ) : Shop::get_nameplate();
-		$pattern     = $has_picture ? '#<img\b[^>]*>#' : '#<img\b[^>]*\bsrc="[^"]*/(?:woocommerce-placeholder|assets/images/placeholder)[^/"]*"[^>]*>#';
+		if ( ! preg_match( '/<img\b[^>]*>/', $html, $image ) || ( ! $has_picture && ! Shop::is_placeholder( $image[0] ) ) ) {
+			return $html;
+		}
 
-		return (string) preg_replace_callback( $pattern, fn() => $picture, $html, 1 );
+		return str_replace( $image[0], $has_picture ? $product->get_image( 'medium' ) : Shop::get_nameplate(), $html );
 	}
 
 	/**

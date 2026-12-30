@@ -18,6 +18,7 @@ class Test_Template_Patterns extends WP_UnitTestCase {
 	 * - archive-newspack_nl_cpt, single-newspack_nl_cpt: the newsletter archive and default newsletter template exist from the start.
 	 * - 404, search, home, front-page: the theme ships them, so they exist from the start.
 	 * - archive-product, product-search-results, single-product: the same, and WooCommerce uses the first for its taxonomies.
+	 * - page-cart, page-checkout, order-confirmation: the same, and each only fits the one page WooCommerce shows it for.
 	 *
 	 * @var string[]
 	 */

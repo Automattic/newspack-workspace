@@ -105,12 +105,30 @@ class Test_Checkout extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each cell of the downloads carries the name of its column.
+	 * The order summary's title takes the font of the site's headings, when they have one.
 	 */
-	public function test_download_cells_are_named() {
-		$output = Checkout::label_download_cells( '<table><tr><td class="download-remaining">3</td><td class="other">x</td></tr></table>' );
-		$this->assertStringContainsString( 'data-title="Downloads remaining"', $output );
-		$this->assertSame( 1, substr_count( $output, 'data-title' ) );
+	public function test_heading_font_reaches_the_order_summary() {
+		$font     = null;
+		$set_font = function ( $theme_json ) use ( &$font ) {
+			return $theme_json->update_with(
+				[
+					'version' => 3,
+					'styles'  => [ 'elements' => [ 'heading' => [ 'typography' => [ 'fontFamily' => $font ] ] ] ],
+				]
+			);
+		};
+		add_filter( 'wp_theme_json_data_user', $set_font );
+
+		$font = 'Georgia, serif';
+		WP_Theme_JSON_Resolver::clean_cached_data();
+		$this->assertSame( ':root{--newspack-block-theme-heading-font-family:Georgia, serif}', Checkout::get_heading_font_css() );
+
+		$font = '';
+		WP_Theme_JSON_Resolver::clean_cached_data();
+		$this->assertSame( '', Checkout::get_heading_font_css() );
+
+		remove_filter( 'wp_theme_json_data_user', $set_font );
+		WP_Theme_JSON_Resolver::clean_cached_data();
 	}
 
 	/**

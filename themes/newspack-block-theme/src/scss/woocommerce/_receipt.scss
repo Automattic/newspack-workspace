@@ -1,9 +1,8 @@
+@use "badge";
 @use "../mixins";
 @use "buttons";
 @use "receipt-mixins" as receipt;
 @use "newspack-motion" as motion;
-
-$receipt: ".wc-block-cart, .wc-block-checkout";
 
 :root :is(.wp-block-woocommerce-cart, .wp-block-woocommerce-checkout, .newspack-order) {
 	--wc-separator-color: var(--wp--preset--color--base-3);
@@ -205,15 +204,7 @@ $receipt: ".wc-block-cart, .wc-block-checkout";
 	}
 
 	.wc-block-components-product-badge {
-		background: color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--fill), transparent);
-		border: 0;
-		border-radius: var(--wp--custom--border--radius-small);
-		color: var(--wp--preset--color--contrast);
-		font-size: var(--wp--preset--font-size--xx-small);
-		font-weight: 600;
-		line-height: var(--wp--custom--line-height--xx-small);
-		padding: var(--wp--custom--spacing--10) var(--wp--custom--spacing--15);
-		text-transform: none;
+		@include badge.badge(var(--wp--custom--spacing--15));
 		white-space: nowrap;
 	}
 }

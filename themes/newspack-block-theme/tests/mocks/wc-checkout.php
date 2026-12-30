@@ -24,11 +24,3 @@ function WC() { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.Fu
 		},
 	];
 }
-
-function wc_get_account_downloads_columns() {
-	return [
-		'download-product'   => 'Product',
-		'download-remaining' => 'Downloads remaining',
-		'download-file'      => 'Download',
-	];
-}

@@ -1,10 +1,10 @@
+@use "frame";
 @use "../mixins";
+@use "pages";
 @use "receipt-mixins" as receipt;
 @use "newspack-motion" as motion;
 
-$classic: ".woocommerce-cart, .woocommerce-checkout";
-
-:root :is(#{$classic}) .wp-block-post-content > .woocommerce {
+:root :is(#{pages.$classic}) .wp-block-post-content > .woocommerce {
 	--wc-separator-color: var(--wp--preset--color--base-3);
 	container-type: inline-size;
 	font-variant-numeric: tabular-nums;
@@ -100,7 +100,7 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 	}
 }
 
-:root :is(#{$classic}) #payment {
+:root :is(#{pages.$classic}) #payment {
 	background: none;
 	border-radius: 0;
 
@@ -213,7 +213,7 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 	}
 }
 
-:root :is(#{$classic}) .woocommerce-terms-and-conditions-wrapper {
+:root :is(#{pages.$classic}) .woocommerce-terms-and-conditions-wrapper {
 	@include receipt.detail;
 	display: grid;
 	gap: var(--wp--preset--spacing--30);
@@ -290,7 +290,7 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 	padding: 0;
 }
 
-:root :is(#{$classic}) .woocommerce form.login {
+:root :is(#{pages.$classic}) .woocommerce form.login {
 	display: grid;
 	gap: var(--wp--preset--spacing--30);
 
@@ -329,7 +329,7 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 	}
 }
 
-:root :is(#{$classic}) .woocommerce form {
+:root :is(#{pages.$classic}) .woocommerce form {
 	.form-row {
 		margin: 0 0 var(--wp--preset--spacing--30);
 		padding: 0;
@@ -374,8 +374,8 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 	}
 }
 
-:root :is(#{$classic}) .woocommerce form .form-row,
-:root :is(#{$classic}) .woocommerce [id="ship-to-different-address"] {
+:root :is(#{pages.$classic}) .woocommerce form .form-row,
+:root :is(#{pages.$classic}) .woocommerce [id="ship-to-different-address"] {
 	:is(.woocommerce-form__label-for-checkbox, .checkbox) {
 		@include mixins.choice-layout;
 		font-size: var(--wp--preset--font-size--small);
@@ -407,12 +407,12 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 		margin-block-end: var(--wp--preset--spacing--30);
 	}
 
-	.woocommerce-checkout-review-order-table {
-		margin-block-end: var(--wp--preset--spacing--50) !important;
+	table.shop_table.woocommerce-checkout-review-order-table {
+		margin-block-end: var(--wp--preset--spacing--50);
 	}
 }
 
-:root :is(#{$classic}) .woocommerce [id="shipping_method"] {
+:root :is(#{pages.$classic}) .woocommerce [id="shipping_method"] {
 	display: grid;
 	gap: var(--wp--custom--spacing--10);
 	list-style: none;
@@ -441,7 +441,7 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 		}
 
 		.product-thumbnail a {
-			@include receipt.framed-picture;
+			@include frame.framed-picture;
 			width: 5rem;
 		}
 

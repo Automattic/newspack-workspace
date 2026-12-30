@@ -13,3 +13,25 @@
 	margin: 0;
 	mix-blend-mode: multiply;
 }
+
+@mixin framed-picture($picture: "img") {
+	@include frame;
+	aspect-ratio: 1;
+	box-sizing: border-box;
+	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	padding: 8%;
+	place-items: center;
+
+	#{$picture} {
+		@include picture;
+		height: 100%;
+		max-width: none;
+		object-fit: contain;
+		width: 100%;
+	}
+
+	#{$picture}:is([src*="/woocommerce-placeholder"], [src*="/assets/images/placeholder"]) {
+		visibility: hidden;
+	}
+}

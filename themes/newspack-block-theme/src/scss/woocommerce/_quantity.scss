@@ -1,0 +1,32 @@
+@use "../mixins";
+
+@mixin quantity-field($width, $button-width, $input-height: 0) {
+	.wc-block-components-quantity-selector {
+		border: mixins.$field-border;
+		border-radius: mixins.$field-radius;
+		height: auto;
+		margin: 0;
+		width: $width;
+	}
+
+	.wc-block-components-quantity-selector__input {
+		background: transparent;
+		border: 0;
+		font-size: var(--wp--preset--font-size--small);
+		min-height: $input-height;
+		min-width: 0;
+		padding: 0;
+	}
+
+	.wc-block-components-quantity-selector__button {
+		color: var(--wp--preset--color--contrast);
+		font-size: var(--wp--preset--font-size--medium);
+		min-width: $button-width;
+		opacity: 1;
+	}
+
+	.wc-block-components-quantity-selector > :is(input, button):focus-visible {
+		@include mixins.focus-line-inset(var(--wp--preset--color--contrast));
+		border-radius: calc(#{mixins.$field-radius} - 1px);
+	}
+}
