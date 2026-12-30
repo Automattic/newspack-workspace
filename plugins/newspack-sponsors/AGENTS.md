@@ -125,8 +125,8 @@ This single filter covers CPT registration, taxonomy registration, editor asset 
 
 1. Add a key/default to `Settings::get_default_settings()`.
 2. Add a `get_option()` call in `Settings::get_settings()`.
-3. Add an entry to `Settings::get_settings_list()` (supports `input`, `textarea`, `checkbox` types).
-4. If the setting should be available in the editor, it will be included automatically via `wp_localize_script` in `Editor::enqueue_block_editor_assets()`.
+3. Add an entry to `Settings::get_settings_list()` (supports `input`, `textarea`, `checkbox` types, and an optional `description`).
+4. If the setting should be available in the editor, it will be included automatically via `wp_localize_script` in `Editor::enqueue_block_editor_assets()`. Add its type to `NewspackSponsorsSettings` in `src/types/globals.d.ts`.
 
 ## Hooks and extension points
 
@@ -137,7 +137,7 @@ grep -rn 'apply_filters\|do_action' includes/
 
 `includes/class-byline.php` hooks newspack-plugin's **`newspack_byline_sponsors`** filter, so the Byline and Avatar blocks show a post's native sponsors.
 
-`includes/class-body-links.php` hooks **`the_content`** to mark the links editors put in a sponsored post as paid links. Off unless `newspack_sponsors_mark_body_links` is on. It runs at priority 1000 on purpose: newspack-popups adds no prompts to a body that differs from the saved post, and newspack-plugin's content gate swaps in the free part of the post at 999.
+`includes/class-body-links.php` hooks **`the_content`** to mark the external links in the saved body of a sponsored post as paid links. Off unless `newspack_sponsors_mark_body_links` is on. Links that embeds, shortcodes, synced patterns and dynamic blocks add on display aren't marked. A site's own subdomains count as external; add them with core's `wp_internal_hosts` filter if they shouldn't. It runs at priority 1000 on purpose: newspack-popups adds no prompts to a body that differs from the saved post, and newspack-plugin's content gate swaps in the free part of the post at 999.
 
 Key filter: **`newspack_sponsors_post_types`** - controls which post types can be sponsored, appear in the editor sidebar, and are queried by theme helpers. Default: `['post', 'page']`.
 
