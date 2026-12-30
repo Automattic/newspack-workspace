@@ -152,7 +152,7 @@ declare module 'newspack-components' {
 	/**
 	 * Mirrors `packages/components/src/dataviews` (a wrapper over `@wordpress/dataviews`'
 	 * `DataViews`). The real props are `ComponentProps< typeof BaseDataViews< Item > >` plus
-	 * `countLabel`/`fitColumns`; widened here (the view, fields, data and actions this plugin
+	 * `countLabel`/`partialCountLabel`/`fitColumns`; widened here (the view, fields, data and actions this plugin
 	 * passes are its own store-level shapes, which don't match `@wordpress/dataviews`' generic
 	 * `View`/`Field`/`Action` types -- the same untyped-boundary gap handled by casts elsewhere).
 	 */
@@ -166,6 +166,7 @@ declare module 'newspack-components' {
 		paginationInfo?: { totalItems: number; totalPages: number };
 		defaultLayouts?: unknown;
 		countLabel?: ( count: number, formattedCount: string ) => string;
+		partialCountLabel?: ( formattedShown: string, totalText: string ) => string;
 		fitColumns?: string[];
 		className?: string;
 		children?: import( 'react' ).ReactNode;
