@@ -113,7 +113,9 @@
 	.wc-block-product-gallery-thumbnails__thumbnail {
 		@include frame.frame;
 		aspect-ratio: 1;
+		box-sizing: border-box;
 		height: auto;
+		padding: var(--wp--preset--spacing--20);
 		width: 20%;
 
 		@include sass-utils.media(small) {
