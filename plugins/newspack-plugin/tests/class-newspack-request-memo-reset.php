@@ -89,6 +89,13 @@ class Newspack_Request_Memo_Reset implements BeforeTestHook {
 		$article_restriction->setAccessible( true );
 		$article_restriction->setValue( null, [] );
 
+		// What a checkout button's render leaves for the footer. Left set, later tests
+		// would print a checkout dialog nothing asked for.
+		if ( class_exists( \Newspack_Blocks\Modal_Checkout::class ) ) {
+			( new \ReflectionProperty( \Newspack_Blocks\Modal_Checkout::class, 'has_modal' ) )->setValue( null, false );
+			( new \ReflectionProperty( \Newspack_Blocks\Modal_Checkout::class, 'products' ) )->setValue( null, [] );
+		}
+
 		// Every full or filtered run has these stores. A run scoped to files that don't
 		// create them at file scope may lack them; leave them absent there rather than
 		// adding mock globals to a run that isn't using the mocks.

@@ -57,6 +57,11 @@
 	&__main {
 		overflow: hidden;
 		padding-bottom: 1px; /* Prevents borders from being cut off */
+
+		&:has(.newspack-split-section) {
+			display: flow-root;
+			overflow: clip;
+		}
 	}
 
 

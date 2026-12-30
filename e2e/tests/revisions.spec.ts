@@ -21,9 +21,11 @@ test(
     const editor = await getEditorCanvas(page);
     const postTitle = `Revisions test #${randomString(4)}`;
     await editor.getByLabel("Add title").fill(postTitle);
-    await editor
-      .getByLabel("Empty block; start writing or")
-      .fill("First version.");
+    // A new post opens with no blocks unless a plugin adds one (Yoast SEO does
+    // once a site has five indexed posts), so make the paragraph rather than
+    // look for one: Enter in the title adds it and moves the cursor there.
+    await editor.getByLabel("Add title").press("Enter");
+    await page.keyboard.type("First version.");
 
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await page

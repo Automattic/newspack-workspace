@@ -2185,27 +2185,153 @@ class Content_Gate {
 			return;
 		}
 
-		$handle = 'newspack-content-gate';
-		\wp_enqueue_script(
-			$handle,
-			Newspack::plugin_url() . '/dist/content-gate.js',
-			[],
-			filemtime( dirname( NEWSPACK_PLUGIN_FILE ) . '/dist/content-gate.js' ),
-			true
-		);
-		\wp_script_add_data( $handle, 'async', true );
-		\wp_localize_script( $handle, 'newspack_content_gate', self::get_frontend_script_data( $renders_gate, $is_preview ) );
+		self::enqueue_gate_script( $renders_gate, $is_preview );
 
 		// Only a rendering gate needs the styles.
 		if ( ! $renders_gate ) {
 			return;
 		}
-		\wp_enqueue_style(
+		self::enqueue_gate_style();
+	}
+
+	/**
+	 * Enqueue the gate's own front-end script.
+	 *
+	 * Always localize the payload with it: gate.ts throws on load without it.
+	 *
+	 * @param bool $renders_gate Whether a gate renders on this request.
+	 * @param bool $is_preview   Whether this is a gate preview request.
+	 *
+	 * @return void
+	 */
+	private static function enqueue_gate_script( bool $renders_gate, bool $is_preview ) {
+		$handle = 'newspack-content-gate';
+		$path   = dirname( NEWSPACK_PLUGIN_FILE ) . '/dist/content-gate.js';
+		\wp_enqueue_script(
 			$handle,
+			Newspack::plugin_url() . '/dist/content-gate.js',
+			[],
+			file_exists( $path ) ? filemtime( $path ) : NEWSPACK_PLUGIN_VERSION,
+			true
+		);
+		\wp_script_add_data( $handle, 'async', true );
+		\wp_localize_script( $handle, 'newspack_content_gate', self::get_frontend_script_data( $renders_gate, $is_preview ) );
+	}
+
+	/**
+	 * Enqueue the gate's own stylesheet.
+	 *
+	 * @return void
+	 */
+	private static function enqueue_gate_style() {
+		$path = dirname( NEWSPACK_PLUGIN_FILE ) . '/dist/content-gate.css';
+		\wp_enqueue_style(
+			'newspack-content-gate',
 			Newspack::plugin_url() . '/dist/content-gate.css',
 			[],
-			filemtime( dirname( NEWSPACK_PLUGIN_FILE ) . '/dist/content-gate.css' )
+			// Not Newspack::asset_version(), which tracks the script and can miss a CSS-only change.
+			file_exists( $path ) ? filemtime( $path ) : NEWSPACK_PLUGIN_VERSION
 		);
+	}
+
+	/**
+	 * Enqueue every asset a gate needs, for a page that never fires `wp_enqueue_scripts`.
+	 *
+	 * @return void
+	 */
+	private static function stage_gate_assets() {
+		\wp_enqueue_style( 'wp-block-library' );
+		Newspack_UI::enqueue_assets();
+		// The theme's button colors. Only one of these two adds them, depending on the theme.
+		Newspack_UI_Theme_Style::print_css();
+		if ( \wp_theme_has_theme_json() ) {
+			Newspack_UI::colors_css_wrap();
+		}
+		self::enqueue_gate_style();
+		// Column dividers and gaps for the tiered paywalls.
+		if ( method_exists( '\Newspack_Blocks', 'enqueue_block_styles_assets' ) ) {
+			\Newspack_Blocks::enqueue_block_styles_assets();
+		}
+		// Hides a Responsive Container's desktop or mobile half. Loaded on block themes only.
+		if ( class_exists( 'Newspack\\Blocks\\Responsive_Container\\Responsive_Container_Block' ) ) {
+			Blocks\Responsive_Container\Responsive_Container_Block::enqueue_visibility_style();
+		}
+		Content_Gate\Block_Patterns::enqueue_styles();
+		self::enqueue_gate_script( true, Content_Gate\Gate_Preview::is_preview_request() );
+		// Must come before the reader activation library, which depends on it when a
+		// captcha is configured and won't print if it's missing.
+		Recaptcha::register_scripts();
+		Reader_Activation::enqueue_scripts();
+		// Must come after the library. Without it, this page uses a different localStorage
+		// prefix, and clearing its reader data also clears the rest of the site's.
+		Reader_Data::config_script();
+		Blocks\ReaderRegistration\enqueue_scripts();
+
+		// The layout's own spacing and flex rules, which core collects as blocks render.
+		\wp_enqueue_stored_styles();
+	}
+
+	/**
+	 * The gate's styles, dialogs and scripts, for a page without `wp_head` or `wp_footer`.
+	 *
+	 * Used by newspack-newsletters for public newsletters on the Minimal template.
+	 * Call it once, after the gate has rendered, because its blocks enqueue assets as
+	 * they render. Empty if `wp_head` has fired, since these would print twice.
+	 *
+	 * @return array{head: string, body: string} Markup for the end of the head and of the body.
+	 */
+	public static function get_gate_document_assets(): array {
+		if ( ! self::is_gating_active() || \did_action( 'wp_head' ) ) {
+			return [
+				'head' => '',
+				'body' => '',
+			];
+		}
+
+		// First, so any style a dialog enqueues is still printed.
+		$dialogs = self::get_gate_dialogs();
+		self::stage_gate_assets();
+
+		return [
+			'head' => self::print_queue( \wp_styles() ),
+			'body' => $dialogs . self::print_queue( \wp_scripts() ),
+		];
+	}
+
+	/**
+	 * The sign-in and checkout dialogs, which a page normally prints on `wp_footer`.
+	 *
+	 * Without them, an existing reader can't sign in from the gate, and the checkout
+	 * button only reloads the page.
+	 *
+	 * @return string
+	 */
+	private static function get_gate_dialogs(): string {
+		ob_start();
+		Reader_Activation::render_auth_modal();
+		Reader_Activation::render_verification_modal();
+		Reader_Activation::render_confirmation_modal();
+		Reader_Activation::render_newsletters_signup_modal();
+		if ( class_exists( 'Newspack_Blocks\Modal_Checkout' ) ) {
+			\Newspack_Blocks\Modal_Checkout::render_modal_markup();
+			\Newspack_Blocks\Modal_Checkout::render_variation_selection();
+		}
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * The tags for everything a register has queued.
+	 *
+	 * @param \WP_Dependencies $register The style or script register.
+	 *
+	 * @return string
+	 */
+	private static function print_queue( \WP_Dependencies $register ): string {
+		// Print everything, including handles printed earlier into output that was discarded.
+		$register->done = [];
+		ob_start();
+		$register->do_items();
+		return (string) ob_get_clean();
 	}
 
 	/**

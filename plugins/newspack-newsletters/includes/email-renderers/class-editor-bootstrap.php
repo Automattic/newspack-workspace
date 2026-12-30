@@ -378,12 +378,8 @@ class Editor_Bootstrap {
 	 * enforce_public_status_gate() stays on `template_redirect` because it has to
 	 * correct a status before another handler can end the request.
 	 *
-	 * What this does not restore is what the gate prints outside the content: its
-	 * styles and scripts are enqueued for `wp_head`, which the canvas never calls,
-	 * so the layout renders without them. Every layout renders inline here, an
-	 * overlay one included, so the reader always gets a call to action; what is
-	 * missing is how it looks and the behavior its scripts carry. The theme template
-	 * has neither gap.
+	 * The canvas never calls `wp_head` or `wp_footer`, so add_gate_assets() adds the
+	 * gate's styles and scripts. Every layout renders inline here, overlays included.
 	 *
 	 * No return type: the callback hands `$template` back as it found it, and an
 	 * earlier callback that returned null would otherwise throw.
@@ -415,52 +411,167 @@ class Editor_Bootstrap {
 		// stands the injection down explicitly.
 		\add_filter( 'newspack_can_render_overlay_gate', '__return_false' );
 
-		// The canvas enqueues nothing, so the gate arrives without its stylesheet.
-		// A couple of rules have to travel with it; see add_gate_critical_styles().
-		\add_filter( 'newspack_gate_content', [ __CLASS__, 'add_gate_critical_styles' ] );
-		try {
-			\Newspack\Content_Gate::restrict_rendered_post( $newsletter );
-		} finally {
-			// A throwing block inside the gate layout would otherwise leave this
-			// attached for the rest of the request.
-			\remove_filter( 'newspack_gate_content', [ __CLASS__, 'add_gate_critical_styles' ] );
+		// The canvas has no dark version. Set this before the gate renders, which is when
+		// its logo picks one.
+		\add_filter( 'newspack_dark_mode_enabled', '__return_false' );
+
+		if ( \Newspack\Content_Gate::restrict_rendered_post( $newsletter ) ) {
+			\add_filter( 'woocommerce_email_editor_preview_post_template_html', [ __CLASS__, 'add_gate_assets' ], 11 );
+
+			// The remaining groups are the email's, which render as tables. Core's callback
+			// would edit a group inside the gate instead and break a tiered paywall's columns.
+			\remove_filter( 'render_block_core/group', 'wp_restore_group_inner_container' );
 		}
 
 		return $template;
 	}
 
 	/**
-	 * Carry the few rules the gate's markup needs to read correctly.
+	 * Add the gate's styles, dialogs and scripts to the canvas page.
 	 *
-	 * Two classes in the registration form rely on the stylesheet to keep
-	 * elements out of sight. The honeypot input renders as a second email field,
-	 * which a reader may fill in, and that submission is refused as a bot. The
-	 * response and success boxes announce an account that was never created.
+	 * Without them the gate is unstyled, and sign-up fails on a site with a captcha.
 	 *
-	 * Correctness only: the gate's full styling doesn't load on the canvas.
+	 * Runs on the canvas's own filter, after the package renders the page at 10. Don't
+	 * move this into the renderer: that also builds the emails we send.
 	 *
-	 * @param string $content The gate's HTML.
-	 * @return string The same HTML, preceded by the rules.
+	 * @param mixed $html The rendered canvas document.
+	 * @return mixed The document with the gate's assets in it.
 	 */
-	public static function add_gate_critical_styles( $content ) {
-		if ( '' === trim( (string) $content ) ) {
-			return $content;
+	public static function add_gate_assets( $html ) {
+		// newspack-plugin may be missing or older.
+		if ( ! is_string( $html ) || ! method_exists( \Newspack\Content_Gate::class, 'get_gate_document_assets' ) ) {
+			return $html;
 		}
 
-		// `newspack_gate_content` also runs over the restricted article's teaser,
-		// which Content_Gate_Layout::get_visible_content() sends through the same
-		// filter, and a teaser can be cached past this render. The gate's wrapper
-		// class is what separates the two.
-		if ( ! str_contains( $content, 'newspack-content-gate__gate' ) ) {
-			return $content;
+		$assets = \Newspack\Content_Gate::get_gate_document_assets();
+		if ( '' !== $assets['head'] ) {
+			$html = self::splice_before(
+				$html,
+				'</head>',
+				self::get_global_style_variables() . $assets['head'] . self::get_canvas_gate_corrections(),
+				true
+			);
 		}
 
-		$rules = '.newspack-registration--hidden{display:none}'
-			. '.newspack-registration .nphp,.newspack-registration input[type="email"].nphp'
-			. '{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;border:0;'
-			. 'overflow:hidden;clip:rect(1px,1px,1px,1px);clip-path:inset(50%)}';
+		return self::splice_before( $html, '</body>', $assets['body'] );
+	}
 
-		return '<style>' . $rules . '</style>' . $content;
+	/**
+	 * Insert markup into a document, before a closing tag.
+	 *
+	 * Newsletter copy can contain a literal closing tag, so the document's own `</head>`
+	 * is the first one and its own `</body>` is the last. With no such tag, the markup
+	 * goes at the end.
+	 *
+	 * Don't use `preg_replace()` here: it would drop the `$5` out of a price.
+	 *
+	 * @param string $html   The document.
+	 * @param string $needle The closing tag to insert before.
+	 * @param string $insert The markup to insert.
+	 * @param bool   $first  Take the first occurrence; default the last.
+	 *
+	 * @return string The document, with the markup in it.
+	 */
+	public static function splice_before( string $html, string $needle, string $insert, bool $first = false ): string {
+		if ( '' === $insert ) {
+			return $html;
+		}
+		$at = $first ? stripos( $html, $needle ) : strripos( $html, $needle );
+		if ( false === $at ) {
+			return $html . $insert;
+		}
+		return substr_replace( $html, $insert, $at, 0 );
+	}
+
+	/**
+	 * The site's global style variables, which the gate's buttons take their colors from.
+	 *
+	 * Only the variables: the rest of the stylesheet would restyle the newsletter.
+	 *
+	 * @return string A style element, or '' when the theme has no global styles.
+	 */
+	private static function get_global_style_variables(): string {
+		$variables = trim( (string) \wp_get_global_stylesheet( [ 'variables' ] ) );
+		if ( '' === $variables ) {
+			return '';
+		}
+		// A closing tag in a theme's own values would spill the CSS onto the page.
+		if ( false !== stripos( $variables, '</style' ) ) {
+			return '';
+		}
+		return '<style id="newspack-newsletters-canvas-variables">' . $variables . '</style>';
+	}
+
+	/**
+	 * Styles the theme would give the gate, so it matches a regular post.
+	 *
+	 * The email renderer styles the button's wrapper, so this clears the wrapper and
+	 * styles the button itself. A button with its own colors keeps them. `!important`
+	 * is there to beat the renderer's inline styles.
+	 *
+	 * @return string A style element, or '' when it would carry nothing.
+	 */
+	private static function get_canvas_gate_corrections(): string {
+		// Keeps newspack-ui's full-width buttons inside their dialog.
+		$css = '.newspack-ui,.newspack-ui *,.newspack-ui *::before,.newspack-ui *::after{box-sizing:border-box}';
+
+		$css .= '.newspack-content-gate__gate .wp-block-button{'
+			. 'background-color:transparent !important;'
+			. 'border-radius:0 !important;'
+			. 'border-width:0 !important;'
+			. 'color:inherit !important;'
+			. 'padding:0 !important}';
+
+		// Styles set on the Button block win over the button element's.
+		$styles = \wp_get_global_styles();
+		$button = array_replace_recursive( $styles['elements']['button'] ?? [], $styles['blocks']['core/button'] ?? [] );
+		$fill   = $button['color']['background'] ?? '';
+		$text   = $button['color']['text'] ?? '';
+		unset( $button['color'], $button['border']['width'] );
+		$gate    = '.newspack-content-gate__gate';
+		$link    = '.wp-block-button__link';
+		$solid   = "$gate .wp-block-button:not(.is-style-outline) $link";
+		$outline = "$gate .is-style-outline $link";
+
+		// The classic theme sets its corner radius in its own stylesheet, not theme.json.
+		$css .= "$gate $link{border-radius:5px}";
+		$css .= \wp_style_engine_get_styles( $button, [ 'selector' => "$gate $link" ] )['css'] ?? '';
+		$css .= "$gate $link{text-decoration:none !important}$solid{border:0}$outline{border:1px solid;background-color:transparent}";
+		if ( $fill && $text ) {
+			$css .= "$solid:not(.has-text-color.has-background){background-color:$fill}"
+				. "$solid:not(.has-text-color){color:$text !important}"
+				. "$outline:not(.has-text-color){color:$fill !important}";
+		}
+
+		// The renderer inlines its own top margins on text: its block gap between paragraphs,
+		// 0 elsewhere. These replace them. Any other `margin-top` is the publisher's and
+		// `margin-block` is their group's spacing, so both stay.
+		$gap        = Theme_Json_Builder::BLOCK_GAP;
+		$paragraph  = "p[style*='margin-top: $gap']";
+		$text_block = ":is(:is(p,pre):not([style*=margin-top]),$paragraph,:is(h1,h2,h3,h4,h5,h6,ul,ol)[style*='margin-top: 0;']):not([style*=margin-block])";
+
+		// `:where()` lets a block's own gap or margin win.
+		$space = 'var(--wp--preset--spacing--50,24px)';
+		$css  .= "body :where($gate .is-layout-flex){display:flex;flex-wrap:wrap;align-items:center;gap:$space}"
+			. "body :where($gate .is-layout-flex>*){margin:0}"
+			. "$gate .is-layout-flex>$paragraph{margin-top:0 !important}"
+			. "body :where($gate>*+*,$gate :is(.is-layout-constrained,.is-layout-flow)>*+*){margin-block-start:$space}"
+			. ":is($gate,$gate .is-layout-constrained,$gate .is-layout-flow)>*+$text_block{margin-block-start:$space !important}"
+			// Leaves room for the divider block_styles.css draws between columns.
+			. "$gate .wp-block-columns.is-style-borders{gap:64px}"
+			. "$gate .align-items--baseline{align-items:baseline}"
+			. "$gate .is-style-checked{list-style-type:'\\2713\\a0\\a0'}"
+			. "$gate .newspack-ui__badge{display:inline-flex !important}";
+
+		// Core's palette and gradient classes, nested so they reach only the gate.
+		$css .= "$gate{" . \wp_get_global_stylesheet( [ 'presets' ] ) . '}';
+
+		// The same guard as get_global_style_variables().
+		if ( false !== stripos( $css, '</style' ) ) {
+			return '';
+		}
+
+		return '<style id="newspack-newsletters-canvas-gate-corrections">' . $css . '</style>';
 	}
 
 	/**

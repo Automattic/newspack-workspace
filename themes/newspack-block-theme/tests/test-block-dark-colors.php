@@ -13,6 +13,20 @@ use Newspack_Block_Theme\Dark_Palette;
  * Tests the newspackDark attribute and its render_block filter.
  */
 class Test_Block_Dark_Colors extends WP_UnitTestCase {
+	const BUTTON_BLOCK = 'newspack-test/button';
+
+	const BUTTON_HTML = '<div class="wp-block-button"><a class="wp-block-button__link has-background wp-element-button">Donate</a></div>';
+
+	/**
+	 * Remove the test block.
+	 */
+	public function tear_down() {
+		if ( WP_Block_Type_Registry::get_instance()->is_registered( self::BUTTON_BLOCK ) ) {
+			unregister_block_type( self::BUTTON_BLOCK );
+		}
+		parent::tear_down();
+	}
+
 	/**
 	 * Run the filter on a block.
 	 *
@@ -378,6 +392,166 @@ class Test_Block_Dark_Colors extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'wp-block-button has-newspack-dark-background', $html );
 		$this->assertMatchesRegularExpression( '/--newspack--dark--background-hover:#[0-9a-f]{6};--newspack--dark--background-pressed:#[0-9a-f]{6}"/', $html );
+	}
+
+	/**
+	 * Register a block that renders a core button with its own attributes.
+	 *
+	 * @param array $args Block type arguments that replace the defaults.
+	 * @return string The block name.
+	 */
+	private function register_button_block( $args = [] ) {
+		register_block_type(
+			self::BUTTON_BLOCK,
+			array_merge(
+				[
+					'supports'        => [
+						'color'              => [
+							'gradients' => true,
+							'__experimentalSkipSerialization' => true,
+						],
+						'newspackDarkColors' => 'button',
+					],
+					'render_callback' => fn( $attrs ) => render_block(
+						[
+							'blockName'    => 'core/button',
+							'attrs'        => $attrs,
+							'innerBlocks'  => [],
+							'innerHTML'    => self::BUTTON_HTML,
+							'innerContent' => [ self::BUTTON_HTML ],
+						]
+					),
+				],
+				$args
+			)
+		);
+
+		return self::BUTTON_BLOCK;
+	}
+
+	/**
+	 * A block that opts in as a button gets the attribute, and one that only skips color serialization does not.
+	 */
+	public function test_button_block_attribute() {
+		$registry = WP_Block_Type_Registry::get_instance();
+		$name     = $this->register_button_block();
+		$this->assertSame( [ 'type' => 'object' ], $registry->get_registered( $name )->attributes['newspackDark'] ?? null );
+		unregister_block_type( $name );
+
+		$this->register_button_block( [ 'supports' => [ 'color' => [ '__experimentalSkipSerialization' => true ] ] ] );
+		$this->assertArrayNotHasKey( 'newspackDark', $registry->get_registered( $name )->attributes );
+	}
+
+	/**
+	 * Only the documented value opts a block in, and only along with color support.
+	 */
+	public function test_button_block_support_values() {
+		$skip = [ '__experimentalSkipSerialization' => true ];
+
+		$this->assertTrue(
+			Block_Dark_Colors::takes_dark_colors(
+				self::BUTTON_BLOCK,
+				[
+					'color'              => $skip,
+					'newspackDarkColors' => 'button',
+				]
+			)
+		);
+		$this->assertFalse(
+			Block_Dark_Colors::takes_dark_colors(
+				self::BUTTON_BLOCK,
+				[
+					'color'              => $skip,
+					'newspackDarkColors' => true,
+				]
+			)
+		);
+		$this->assertFalse( Block_Dark_Colors::takes_dark_colors( self::BUTTON_BLOCK, [ 'newspackDarkColors' => 'button' ] ) );
+	}
+
+	/**
+	 * A block that registers the attribute itself keeps its definition.
+	 */
+	public function test_button_block_keeps_its_own_attribute() {
+		$definition = [
+			'type'    => 'object',
+			'default' => [ 'text' => '#ffffff' ],
+		];
+		$name       = $this->register_button_block(
+			[
+				'attributes' => [ 'newspackDark' => $definition ],
+				'supports'   => [
+					'color'              => true,
+					'newspackDarkColors' => 'button',
+				],
+			]
+		);
+
+		$this->assertSame( $definition, WP_Block_Type_Registry::get_instance()->get_registered( $name )->attributes['newspackDark'] );
+	}
+
+	/**
+	 * A block that opts in as a button renders exactly what the core button inside it renders, wrapper or not.
+	 *
+	 * @dataProvider data_button_block_render
+	 *
+	 * @param array  $attrs    The block attributes.
+	 * @param string $expected A class the button has to have.
+	 * @param bool   $pinned   Whether the button keeps its light colors.
+	 */
+	public function test_button_block_render( $attrs, $expected, $pinned ) {
+		$button = render_block(
+			[
+				'blockName'    => 'core/button',
+				'attrs'        => $attrs,
+				'innerBlocks'  => [],
+				'innerHTML'    => self::BUTTON_HTML,
+				'innerContent' => [ self::BUTTON_HTML ],
+			]
+		);
+		$this->assertStringContainsString( $expected, $button );
+		$this->assertSame( $pinned, str_contains( $button, 'newspack-keep-light' ) );
+
+		$comment = sprintf( '<!-- wp:%s %s /-->', self::BUTTON_BLOCK, wp_json_encode( $attrs ) );
+		$this->register_button_block();
+		$this->assertSame( $button, do_blocks( $comment ) );
+		unregister_block_type( self::BUTTON_BLOCK );
+
+		$this->register_button_block( [ 'render_callback' => fn() => '<div class="wrapper has-background">' . $button . '</div>' ] );
+		$this->assertSame( '<div class="wrapper has-background">' . $button . '</div>', do_blocks( $comment ) );
+	}
+
+	/**
+	 * Button colors.
+	 *
+	 * @return array[]
+	 */
+	public function data_button_block_render() {
+		$light = [ 'color' => [ 'background' => '#b3261e' ] ];
+
+		return [
+			'custom background with dark colors' => [
+				[
+					'style'        => $light,
+					'newspackDark' => [
+						'background' => '#ffa496',
+						'text'       => '#1e1e1e',
+					],
+				],
+				'has-newspack-dark-background',
+				false,
+			],
+			'dark colors only'                   => [ [ 'newspackDark' => [ 'background' => '#ffa496' ] ], 'has-newspack-dark-background', false ],
+			'custom background only'             => [ [ 'style' => $light ], 'newspack-keep-light', true ],
+			'palette background kept light'      => [
+				[
+					'backgroundColor' => 'accent',
+					'newspackDark'    => [ 'keepLight' => true ],
+				],
+				'newspack-keep-light',
+				true,
+			],
+		];
 	}
 
 	/**
