@@ -39,6 +39,7 @@ final class Shop {
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_styles' ], 20 );
 		\add_filter( 'render_block_woocommerce/product-collection', [ __CLASS__, 'enqueue_collection_styles' ] );
 		\add_filter( 'render_block_woocommerce/product-filters', [ __CLASS__, 'hide_unneeded_tools' ] );
+		\add_filter( 'render_block_woocommerce/product-filters', [ __CLASS__, 'count_active_filters' ] );
 		\add_filter( 'render_block_core/group', [ __CLASS__, 'hide_unneeded_toolbar' ], 10, 2 );
 		\add_filter( 'render_block_woocommerce/product-filter-taxonomy', [ __CLASS__, 'hide_single_option_filter' ] );
 		\add_filter( 'render_block_woocommerce/product-filter-status', [ __CLASS__, 'hide_single_option_filter' ] );
@@ -145,6 +146,33 @@ final class Shop {
 	 */
 	public static function hide_unneeded_tools( $block_content ) {
 		return ! \is_woocommerce() || self::needs_tools() ? $block_content : '';
+	}
+
+	/**
+	 * Say on the button that opens the filters how many are set. On a phone the filters are
+	 * out of sight, and nothing else on the page tells the list is filtered.
+	 *
+	 * @param string $block_content Block markup.
+	 * @return string
+	 */
+	public static function count_active_filters( $block_content ) {
+		$block = new \WP_HTML_Tag_Processor( $block_content );
+		if ( ! $block->next_tag( [ 'class_name' => 'wc-block-product-filters' ] ) ) {
+			return $block_content;
+		}
+
+		$context = json_decode( (string) $block->get_attribute( 'data-wp-context' ), true );
+		$count   = count( $context['activeFilters'] ?? [] );
+		if ( ! $count ) {
+			return $block_content;
+		}
+
+		return (string) preg_replace(
+			'#(wc-block-product-filters__open-overlay.*?<span>[^<]*)(</span>)#s',
+			'${1} <span class="newspack-shop__filter-count">(' . \number_format_i18n( $count ) . ')</span>${2}',
+			$block_content,
+			1
+		);
 	}
 
 	/**

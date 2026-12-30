@@ -37,6 +37,10 @@
 			padding: 0;
 		}
 
+		&:has(.newspack-shop__filter-count) > svg {
+			display: none;
+		}
+
 		&:focus-visible {
 			@include mixins.focus-edge;
 		}
@@ -89,6 +93,10 @@
 	cursor: pointer;
 	font-weight: 400;
 	gap: var(--wp--custom--spacing--25);
+}
+
+:root .wc-block-product-filter-checkbox-list__input-wrapper {
+	display: flex;
 }
 
 :root .wc-block-product-filter-checkbox-list__text-wrapper {

@@ -167,6 +167,19 @@ class Test_Shop extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The button that opens the filters says how many are set.
+	 */
+	public function test_filter_button_counts_the_filters_set() {
+		$filters = '<div class="wc-block-product-filters" data-wp-context="%s"><button class="wc-block-product-filters__open-overlay"><span>Filter products</span></button><span>Other</span></div>';
+		$none    = sprintf( $filters, esc_attr( '{"activeFilters":[]}' ) );
+		$this->assertSame( $none, Shop::count_active_filters( $none ) );
+
+		$two = Shop::count_active_filters( sprintf( $filters, esc_attr( '{"activeFilters":[{"value":"books"},{"value":"prints"}]}' ) ) );
+		$this->assertStringContainsString( '<span>Filter products (2)</span>', str_replace( [ '<span class="newspack-shop__filter-count">', ')</span></span>' ], [ '', ')</span>' ], $two ) );
+		$this->assertStringContainsString( '<span>Other</span>', $two );
+	}
+
+	/**
 	 * WooCommerce's placeholder becomes the publication's name, and the link around it is
 	 * skipped by screen readers and the keyboard.
 	 */

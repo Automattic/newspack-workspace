@@ -119,6 +119,21 @@
 		@include sass-utils.media(small) {
 			width: calc(var(--wc-block-product-gallery-thumbnails-size) * 1%);
 		}
+
+		&:has(> .wc-block-product-gallery-thumbnails__thumbnail__image--is-active) {
+			outline: 2px solid currentcolor;
+			outline-offset: -5px;
+		}
+
+		&:has(> :focus-visible) {
+			outline: 4px solid currentcolor;
+			outline-offset: -7px;
+		}
+
+		> :focus-visible {
+			box-shadow: none;
+			outline: none;
+		}
 	}
 
 	.wc-block-product-gallery-thumbnails__thumbnail__image {
@@ -127,16 +142,10 @@
 		object-fit: contain;
 		width: 100%;
 
-		&:focus-visible {
-			@include mixins.focus-line(var(--wp--preset--color--contrast));
+		&--is-active {
+			filter: none;
+			opacity: 1;
 		}
-	}
-
-	.wc-block-product-gallery-thumbnails__thumbnail__image--is-active {
-		filter: none;
-		opacity: 1;
-		outline: 2px solid var(--wp--preset--color--contrast);
-		outline-offset: -2px;
 	}
 }
 
@@ -245,8 +254,94 @@
 	}
 }
 
-:root .newspack-product form.cart {
-	margin: 0;
+:root .newspack-product .single_add_to_cart_button {
+	line-height: var(--wp--custom--line-height--small);
+
+	&:is(:disabled, .disabled, .nyp-disabled) {
+		opacity: 0.5;
+	}
+}
+
+:root .newspack-product .wp-block-woocommerce-add-to-cart-with-options-grouped-product-selector {
+	font-size: var(--wp--preset--font-size--small);
+	line-height: var(--wp--custom--line-height--small);
+
+	.wc-block-components-product-price,
+	.wp-block-woocommerce-add-to-cart-with-options-grouped-product-item-label {
+		font-size: inherit;
+		font-weight: 400;
+		line-height: inherit;
+	}
+
+	.wp-block-add-to-cart-with-options-grouped-product-item-selector,
+	.wp-block-woocommerce-add-to-cart-with-options-grouped-product-item-selector {
+		flex: none;
+		margin: 0;
+		text-align: start;
+		width: 8rem;
+	}
+
+	a.button.wp-element-button {
+		background: none;
+		color: inherit;
+		display: inline;
+		font-weight: 400;
+		min-height: 0;
+		padding: 0;
+		text-decoration: underline;
+		width: auto;
+	}
+
+	.wc-block-components-product-stock-indicator {
+		font-size: var(--wp--preset--font-size--x-small);
+		font-weight: 400;
+		text-align: end;
+		white-space: nowrap;
+	}
+}
+
+:root .newspack-product.newspack-product form.cart {
+	margin-block-end: 0;
+
+	&::before,
+	&::after {
+		content: none;
+	}
+
+	.quantity {
+		margin: 0;
+	}
+
+	.reset_variations {
+		display: inline-block;
+		font-size: var(--wp--preset--font-size--x-small);
+		margin-block-start: var(--wp--preset--spacing--20);
+
+		&[style*="hidden"] {
+			display: none;
+		}
+	}
+
+	.woocommerce-variation-add-to-cart {
+		&::before,
+		&::after {
+			content: none;
+		}
+	}
+
+	.minimum-price {
+		color: var(--wp--preset--color--contrast-3);
+		font-size: var(--wp--preset--font-size--x-small);
+		line-height: var(--wp--custom--line-height--x-small);
+		margin: var(--wp--preset--spacing--20) 0 0;
+		opacity: 1;
+	}
+
+	.nyp {
+		flex: none;
+		margin-block-end: var(--wp--preset--spacing--20);
+		width: 100%;
+	}
 
 	&:not(.variations_form, .grouped_form),
 	.woocommerce-variation-add-to-cart {
@@ -350,6 +445,10 @@
 :root .wp-block-woocommerce-product-details .wp-block-accordion-panel {
 	font-size: var(--wp--preset--font-size--small);
 	line-height: var(--wp--custom--line-height--medium);
+}
+
+:root .wp-block-woocommerce-product-details :is(.wp-block-woocommerce-product-description, .wp-block-woocommerce-product-review-content) > :is(p, ul, ol, blockquote, h2, h3, h4, h5, h6) {
+	max-width: 55ch;
 }
 
 :root .wp-block-woocommerce-product-details .wp-block-woocommerce-product-description {

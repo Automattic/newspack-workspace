@@ -10,6 +10,10 @@
 		gap: var(--wp--preset--spacing--70);
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 
+		@container newspack-shop-list (width < 40rem) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+
 		&.columns-4 {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
