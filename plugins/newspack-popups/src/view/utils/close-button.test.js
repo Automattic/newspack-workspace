@@ -1,4 +1,4 @@
-import { alignCloseButton, getCutoutPath } from './close-button';
+import { makeRoomForCloseButton, getCutoutPath } from './close-button';
 
 const HEADING = '<h2 data-top="32" style="line-height: 56px">Title</h2>';
 const TEXT = '<p data-top="120">Text</p>';
@@ -23,71 +23,61 @@ const mockLayout = () => {
 	jest.spyOn( Element.prototype, 'clientWidth', 'get' ).mockImplementation( () => 400 );
 };
 
-const align = ( content, { blockTheme = true, before = '' } = {} ) => {
+const makeRoom = ( content, { blockTheme = true, before = '' } = {} ) => {
 	document.body.innerHTML = `<div class="newspack-lightbox ${
 		blockTheme ? 'newspack-popup--block-theme' : ''
-	}"><div class="newspack-popup-wrapper">${ before }<div class="newspack-popup__content" style="padding: 32px">${ content }</div><button class="newspack-lightbox__close" data-width="40"></button></div></div>`;
+	}"><div class="newspack-popup-wrapper">${ before }<div class="newspack-popup__content">${ content }</div><button class="newspack-lightbox__close" data-top="16" data-left="346" data-width="40" data-height="40"></button></div></div>`;
 	const prompt = document.querySelector( '.newspack-lightbox' );
-	alignCloseButton( prompt );
+	makeRoomForCloseButton( prompt );
 	return {
-		top: prompt.style.getPropertyValue( '--newspack-popup-close-top' ),
 		isAbove: prompt.classList.contains( 'newspack-popup--close-above' ),
-		text: document.querySelector( '.newspack-popup__beside-close' )?.textContent ?? null,
+		text: [ ...document.querySelectorAll( '.newspack-popup__beside-close' ) ].map( element => element.textContent ),
 		cutout: document.querySelector( '.newspack-popup__cutout' )?.tagName ?? null,
 	};
 };
 
-describe( 'alignCloseButton', () => {
+describe( 'makeRoomForCloseButton', () => {
 	beforeEach( mockLayout );
 	afterEach( () => jest.restoreAllMocks() );
 
 	it.each( [
-		[ 'a title', HEADING + TEXT, 'Title', '40px' ],
-		[ 'a title with padding of its own', HEADING.replace( 'style="', 'style="padding-top: 20px; ' ), 'Title', '60px' ],
-		[ 'a title in a group', `<div class="wp-block-group">${ HEADING }${ TEXT }</div>`, 'Title', '40px' ],
-		[ 'the title in the last column', columns( column( IMAGE ), column( HEADING, 100 ) ), 'Title', '40px' ],
+		[ 'a title', HEADING + TEXT, [ 'Title' ] ],
+		[ 'every line beside the button', '<p data-top="32">Label</p>' + HEADING.replace( '32', '50' ) + TEXT, [ 'Label', 'Title' ] ],
+		[ 'a title in a group', `<div class="wp-block-group" data-top="32">${ HEADING }${ TEXT }</div>`, [ 'Title' ] ],
+		[ 'the title in the last column', columns( column( IMAGE ), column( HEADING, 10 ) ), [ 'Title' ] ],
 		[
 			'the title of a registration block',
-			`<div class="newspack-registration"><form><div class="newspack-registration__header" data-top="32">${ HEADING }</div>${ TEXT }</form></div>`,
-			'Title',
-			'40px',
+			`<div class="newspack-registration" data-top="32"><form data-top="32"><div class="newspack-registration__header" data-top="32">${ HEADING }</div>${ TEXT }</form></div>`,
+			[ 'Title' ],
 		],
-		[ 'the place of a title when there is only text', '<p data-top="32">Text</p>', 'Text', '34px' ],
-		[ 'the same place when the title starts lower', columns( column( IMAGE ), column( HEADING.replace( '32', '60' ), 100 ) ), 'Title', '34px' ],
-	] )( 'lines up with %s', ( _, content, text, top ) => {
-		expect( align( content ) ).toEqual( { top, isAbove: false, text, cutout: null } );
+	] )( 'wraps %s', ( _, content, text ) => {
+		expect( makeRoom( content ) ).toEqual( { isAbove: false, text, cutout: null } );
 	} );
 
 	it.each( [
-		[ 'an image', IMAGE + TEXT, 'IMG' ],
-		[ 'an image in the last column', columns( column( HEADING ), column( IMAGE, 100 ) ), 'IMG' ],
-	] )( 'cuts the corner of %s', ( _, content, cutout ) => {
-		expect( align( content ) ).toEqual( { top: '22px', isAbove: false, text: null, cutout } );
-	} );
-
-	it( 'cuts the corner of a featured image', () => {
-		const before = '<div class="newspack-popup__featured-image" data-width="400"></div>';
-		expect( align( HEADING, { before } ) ).toEqual( { top: '4px', isAbove: false, text: null, cutout: 'DIV' } );
+		[ 'an image', IMAGE + TEXT, {}, 'IMG' ],
+		[ 'an image in the last column', columns( column( HEADING ), column( IMAGE, 10 ) ), {}, 'IMG' ],
+		[ 'a featured image', HEADING, { before: '<div class="newspack-popup__featured-image" data-width="400"></div>' }, 'DIV' ],
+	] )( 'cuts the corner of %s', ( _, content, options, cutout ) => {
+		expect( makeRoom( content, options ) ).toEqual( { isAbove: false, text: [], cutout } );
 	} );
 
 	it.each( [
 		[ 'a form', '<div class="wp-block-newspack-blocks-donate" data-top="32"></div>' ],
 		[ 'a circular image', IMAGE.replace( '<img', '<img style="border-top-right-radius: 9999px"' ) ],
-		[ 'an image too small to cut', IMAGE.replace( '<img', '<img data-height="60"' ) ],
+		[ 'an image too small to cut', IMAGE.replace( '<img', '<img data-height="40"' ) ],
 		[ 'a group with a section style', `<div class="wp-block-group is-style-section-boxed" data-top="32">${ HEADING }</div>` ],
 		[ 'text with a background', '<p class="has-background" data-top="32">Text</p>' ],
-		[ 'a group with a background', `<div class="wp-block-group has-background" data-top="32">${ HEADING }</div>` ],
-	] )( 'gets a row of its own above %s', ( _, content ) => {
-		expect( align( content ) ).toEqual( { top: '16px', isAbove: true, text: null, cutout: null } );
+	] )( 'moves %s below the button', ( _, content ) => {
+		expect( makeRoom( content ) ).toEqual( { isAbove: true, text: [], cutout: null } );
 	} );
 
-	it( 'leaves an image that ends before the button alone', () => {
-		const logo = IMAGE.replace( '<img', '<img data-width="100" data-left="150"' );
-		expect( align( logo ) ).toEqual( { top: '34px', isAbove: false, text: null, cutout: null } );
-	} );
-
-	it( 'does nothing outside a block theme', () => {
-		expect( align( HEADING, { blockTheme: false } ) ).toEqual( { top: '', isAbove: false, text: null, cutout: null } );
+	it.each( [
+		[ 'the button is in the padding', HEADING.replace( '32', '64' ), {} ],
+		[ 'an image ends before the button', IMAGE.replace( '<img', '<img data-width="100" data-left="150"' ), {} ],
+		[ 'the theme is not a block theme', HEADING, { blockTheme: false } ],
+	] )( 'changes nothing when %s', ( _, content, options ) => {
+		expect( makeRoom( content, options ) ).toEqual( { isAbove: false, text: [], cutout: null } );
 	} );
 } );
 

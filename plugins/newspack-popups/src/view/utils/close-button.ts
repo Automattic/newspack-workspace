@@ -4,7 +4,6 @@ const CONTAINERS =
 
 const COLORED = '.has-background, .has-border-color, [class*="is-style-section-"]';
 
-const ICON_SIZE = 20;
 const GAP = 4;
 // How far down a block can start and still meet the button.
 const REACH = 48;
@@ -68,113 +67,81 @@ export const getCutoutPath = ( width: number, height: number, cutX: number, cutY
 	].join( '' );
 };
 
-const placeCloseButton = ( prompt: HTMLElement, wrapper: HTMLElement, content: HTMLElement, button: HTMLElement ): void => {
-	prompt.classList.remove( 'newspack-popup--close-placed', 'newspack-popup--close-above' );
+const makeRoom = ( prompt: HTMLElement, wrapper: HTMLElement, content: HTMLElement, button: HTMLElement ): void => {
+	prompt.classList.remove( 'newspack-popup--close-above' );
 	content.querySelectorAll( '.newspack-popup__beside-close' ).forEach( element => element.classList.remove( 'newspack-popup__beside-close' ) );
 	wrapper.querySelectorAll< HTMLElement >( '.newspack-popup__cutout' ).forEach( element => {
 		element.classList.remove( 'newspack-popup__cutout' );
 		element.style.removeProperty( 'clip-path' );
 	} );
 
-	const size = button.offsetWidth;
-	if ( ! size ) {
+	if ( ! isVisible( button ) ) {
 		return;
 	}
-	const { direction, paddingLeft, paddingRight, paddingTop } = getComputedStyle( content );
-	const isRTL = direction === 'rtl';
-	const padding = parseFloat( isRTL ? paddingLeft : paddingRight ) || 0;
-	const contentTop = getOffset( content, wrapper ).top + ( parseFloat( paddingTop ) || 0 );
-	const isPhone = window.innerWidth < 600;
-
-	const iconInset = ( size - ICON_SIZE ) / 2;
-
+	const isRTL = getComputedStyle( content ).direction === 'rtl';
 	const getEnd = ( element: HTMLElement ) => {
 		const { left } = getOffset( element, wrapper );
 		return isRTL ? left : wrapper.clientWidth - left - element.offsetWidth;
 	};
-	// Not always zero: a scrollbar takes up space, and a full-width prompt centers its content.
-	const contentEnd = getEnd( content );
+	const getTop = ( element: HTMLElement ) => getOffset( element, wrapper ).top;
+	const buttonBottom = button.offsetTop + button.offsetHeight + GAP;
+	const buttonStart = getEnd( button ) + button.offsetWidth + GAP;
+	const isUnderButton = ( element: HTMLElement ) => getTop( element ) < buttonBottom && getEnd( element ) < buttonStart;
 
-	const place = ( top: number, end = contentEnd + padding - iconInset ) => {
-		prompt.style.setProperty( '--newspack-popup-close-top', `${ Math.max( 0, top ) }px` );
-		prompt.style.setProperty( '--newspack-popup-close-end', `${ Math.max( contentEnd + GAP, end ) }px` );
-		prompt.classList.add( 'newspack-popup--close-placed' );
-	};
-	const placeBesideLine = ( top: number, height = isPhone ? 30 : 44 ) => place( top + ( height - size ) / 2 );
-	const placeAbove = () => {
-		place( isPhone ? 12 : Math.max( 16, padding / 2 ) );
-		prompt.classList.add( 'newspack-popup--close-above' );
-	};
-	const placeInCutout = ( image: HTMLElement ) => {
-		const { top } = getOffset( image, wrapper );
+	const cutOut = ( image: HTMLElement ) => {
 		const { offsetWidth: width, offsetHeight: height } = image;
-		const end = getEnd( image );
-		const buttonTop = Math.max( GAP, top - iconInset );
-		const buttonEnd = Math.max( contentEnd + GAP, end - iconInset );
-		const cutX = buttonEnd + size + GAP - end;
-		const cutY = buttonTop + size + GAP - top;
+		const cutX = buttonStart - getEnd( image );
+		const cutY = buttonBottom - getTop( image );
 		const style = getComputedStyle( image );
 		const radius = parseFloat( isRTL ? style.borderTopLeftRadius : style.borderTopRightRadius ) || 0;
-		const isShaped = radius > size || style.borderTopRightRadius.includes( '%' ) || ( style.clipPath || 'none' ) !== 'none';
-		if ( isShaped || end > contentEnd + padding + 2 || width < 2 * cutX || height < 2 * cutY ) {
+		const isShaped = radius > button.offsetWidth || style.borderTopRightRadius.includes( '%' ) || ( style.clipPath || 'none' ) !== 'none';
+		if ( isShaped || width < 2 * cutX || height < 2 * cutY ) {
 			return false;
 		}
 		image.classList.add( 'newspack-popup__cutout' );
 		image.style.setProperty( 'clip-path', `path("${ getCutoutPath( width, height, cutX, cutY, radius, isRTL ) }")` );
-		place( buttonTop, buttonEnd );
 		return true;
 	};
 
 	const featuredImage = wrapper.querySelector< HTMLElement >( '.newspack-popup__featured-image' );
 	if ( featuredImage && isVisible( featuredImage ) ) {
-		placeInCutout( featuredImage );
+		cutOut( featuredImage );
 		return;
 	}
 
 	const block = getCornerBlock( content, isRTL );
-	const offset = block ? getOffset( block, wrapper ).top - contentTop : 0;
-	if ( ! block || offset > REACH ) {
-		placeBesideLine( contentTop );
+	if ( ! block || ! isUnderButton( block ) ) {
 		return;
 	}
 
 	if ( block.matches( TEXT ) && ! block.matches( COLORED ) ) {
-		block.classList.add( 'newspack-popup__beside-close' );
-		const title = block.matches( 'h1, h2, h3, h4, h5, h6' ) ? block : block.querySelector< HTMLElement >( 'h1, h2, h3, h4, h5, h6' );
-		// Text that starts lower, such as a title centered beside an image, would pull the button down with it.
-		if ( ! title || offset > 2 ) {
-			placeBesideLine( contentTop );
-		} else {
-			const style = getComputedStyle( title );
-			const inset = ( parseFloat( style.borderTopWidth ) || 0 ) + ( parseFloat( style.paddingTop ) || 0 );
-			placeBesideLine( getOffset( title, wrapper ).top + inset, parseFloat( style.lineHeight ) || parseFloat( style.fontSize ) * 1.2 );
-		}
-		// A short first line, such as a label above the title, leaves the next one beside the button too.
-		const bottom = parseFloat( prompt.style.getPropertyValue( '--newspack-popup-close-top' ) ) + size;
-		let next = block.nextElementSibling;
-		while ( next instanceof HTMLElement && next.matches( TEXT ) && getOffset( next, wrapper ).top < bottom ) {
-			next.classList.add( 'newspack-popup__beside-close' );
-			next = next.nextElementSibling;
+		prompt.style.setProperty( '--newspack-popup-close-room', `${ buttonStart - getEnd( block ) }px` );
+		let text: Element | null = block;
+		while ( text instanceof HTMLElement && text.matches( TEXT ) && isUnderButton( text ) ) {
+			text.classList.add( 'newspack-popup__beside-close' );
+			text = text.nextElementSibling;
 		}
 		return;
 	}
 
 	const image = block.matches( 'img' ) ? block : block.matches( '.wp-block-image, a' ) && block.querySelector< HTMLElement >( 'img' );
-	if ( image && getEnd( image ) > contentEnd + Math.max( GAP, padding - iconInset ) + size ) {
-		placeBesideLine( contentTop );
-	} else if ( ! image || offset > 2 || ! placeInCutout( image ) ) {
-		placeAbove();
+	if ( image && ! isUnderButton( image ) ) {
+		return;
+	}
+	if ( ! image || ! cutOut( image ) ) {
+		prompt.style.setProperty( '--newspack-popup-close-bottom', `${ buttonBottom }px` );
+		prompt.classList.add( 'newspack-popup--close-above' );
 	}
 };
 
 /**
- * Place the close button of an overlay in a block theme, and keep it in place when the layout changes.
+ * Make room for the close button of an overlay in a block theme, and keep it when the layout changes.
  *
- * It lines up with the first line of text, sits in a cutout in the corner of an image, and gets a row of its own above anything else, such as a form.
+ * The button stays in one place in every prompt. Text wraps before it, an image loses the corner it covers, and anything else, such as a form, moves below it.
  *
  * @param prompt Prompt element.
  */
-export const alignCloseButton = ( prompt: HTMLElement ): void => {
+export const makeRoomForCloseButton = ( prompt: HTMLElement ): void => {
 	const wrapper = prompt.querySelector< HTMLElement >( '.newspack-popup-wrapper' );
 	const content = prompt.querySelector< HTMLElement >( '.newspack-popup__content' );
 	const button = prompt.querySelector< HTMLElement >( '.newspack-lightbox__close' );
@@ -183,18 +150,18 @@ export const alignCloseButton = ( prompt: HTMLElement ): void => {
 	}
 
 	const scroller = content.parentElement;
-	const place = () => {
+	const update = () => {
 		const scrollTop = scroller?.scrollTop;
-		placeCloseButton( prompt, wrapper, content, button );
+		makeRoom( prompt, wrapper, content, button );
 		if ( scroller && scrollTop ) {
 			scroller.scrollTop = scrollTop;
 		}
 	};
 
-	place();
-	content.addEventListener( 'load', place, true );
+	update();
+	content.addEventListener( 'load', update, true );
 	if ( 'ResizeObserver' in window ) {
-		const observer = new ResizeObserver( place );
+		const observer = new ResizeObserver( update );
 		observer.observe( wrapper );
 		observer.observe( content, { box: 'border-box' } );
 		const featuredImage = prompt.querySelector( '.newspack-popup__featured-image' );
