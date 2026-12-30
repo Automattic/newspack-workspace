@@ -44,6 +44,8 @@ interface NewspackBlocksContentGateData {
 interface NewspackBlocksScriptData {
 	has_newsletters: boolean | string;
 	has_reader_activation: boolean | string;
+	/** Whether readers get Newspack's My Account, which the Newspack Block Theme has without Reader Activation. */
+	has_newspack_account: boolean | string;
 	newsletters_url: string;
 	has_google_oauth: boolean | string;
 	google_logo_svg: string;

@@ -75,7 +75,7 @@ class Perfmatters {
 			'adsbygoogle.js',
 			'ai_insert_code',
 			'doubleclick.net',
-			// Kept out of the delay queue while reader activation is enabled; see get_defaults().
+			// Kept out of the delay queue on sites with Newspack's My Account; see get_defaults().
 			'newspack-plugin',
 		];
 
@@ -255,11 +255,11 @@ class Perfmatters {
 		if ( $reveal_above_header ) {
 			$delay_js_inclusions = array_diff( $delay_js_inclusions, self::above_header_reveal_scripts() );
 		}
-		// With reader activation enabled, newspack-plugin drives the sign-in button and the
-		// `#signin_modal` links, which must work on the first click. Subtracted from the merged
-		// list for the same reason as above: a list saved while reader activation was off
-		// still holds it.
-		if ( Reader_Activation::is_enabled() ) {
+		// On sites with Newspack's My Account, newspack-plugin drives the account pages, and with
+		// reader activation the sign-in button and the `#signin_modal` links, which must work on
+		// the first click. Subtracted from the merged list for the same reason as above: a list
+		// saved while the site had neither still holds it.
+		if ( WooCommerce_My_Account::is_newspack_account_active() ) {
 			$delay_js_inclusions = array_diff( $delay_js_inclusions, [ 'newspack-plugin' ] );
 		}
 		$options['assets']['delay_js_inclusions'] = array_values( array_unique( $delay_js_inclusions ) );

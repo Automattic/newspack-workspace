@@ -33,6 +33,10 @@ class My_Account_UI_V1 {
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_assets' ], 11 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_template' ], 1, 5 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_notice_template' ], 11, 2 );
+		\add_filter( 'render_block_core/post-title', [ __CLASS__, 'hide_signed_out_page_title' ], 10, 3 );
+		\add_filter( 'authenticate', [ __CLASS__, 'neutralize_sign_in_errors' ], PHP_INT_MAX );
+		\add_action( 'lostpassword_post', [ __CLASS__, 'confirm_unknown_lost_password_request' ], PHP_INT_MAX, 2 );
+		\add_filter( 'woocommerce_process_registration_errors', [ __CLASS__, 'add_registered_email_error' ], PHP_INT_MAX, 4 );
 		\add_action( 'wp', [ __CLASS__, 'remove_related_subscriptions' ] );
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1001 );
 		\add_filter( 'woocommerce_account_menu_item_classes', [ __CLASS__, 'menu_item_classes' ], 11, 2 );
@@ -288,6 +292,11 @@ class My_Account_UI_V1 {
 		switch ( $template_name ) {
 			case 'myaccount/dashboard.php':
 				return My_Account_Overview::is_shown_to_current_reader() ? __DIR__ . '/templates/v1/overview.php' : $template;
+			case 'myaccount/form-login.php':
+			case 'myaccount/form-lost-password.php':
+			case 'myaccount/form-reset-password.php':
+			case 'myaccount/lost-password-confirmation.php':
+				return Block_Theme_Guard::is_block_theme_active() && ! \is_user_logged_in() ? __DIR__ . '/templates/v1/' . basename( $template_name ) : $template;
 			case 'myaccount/navigation.php':
 				return __DIR__ . '/templates/v1/navigation.php';
 			case 'myaccount/form-edit-account.php':
@@ -328,6 +337,181 @@ class My_Account_UI_V1 {
 				return __DIR__ . '/templates/v1/order-details-customer.php';
 			default:
 				return $template;
+		}
+	}
+
+	/**
+	 * Leave the account page's title out while a signed-out reader sees one of our forms,
+	 * whose card carries the page's heading. WooCommerce's other signed-out screens, to
+	 * withdraw from an order and to confirm an email address, keep it. With Audience
+	 * Management on, signing in has its own form, so only the lost password page loses it.
+	 *
+	 * @param string    $block_content The rendered title.
+	 * @param array     $block         The parsed block.
+	 * @param \WP_Block $instance      The block instance.
+	 * @return string
+	 */
+	public static function hide_signed_out_page_title( $block_content, $block, $instance ) {
+		global $wp;
+		$is_lost_password = isset( $wp->query_vars['lost-password'] );
+		if (
+			\is_user_logged_in()
+			|| ! Block_Theme_Guard::is_block_theme_active()
+			|| ! function_exists( 'wc_get_page_id' )
+			|| (int) ( $instance->context['postId'] ?? 0 ) !== (int) \wc_get_page_id( 'myaccount' )
+			|| ! \is_page( \wc_get_page_id( 'myaccount' ) )
+			|| ( ! $is_lost_password && ( Reader_Activation::is_enabled() || self::is_woocommerce_signed_out_screen() ) )
+		) {
+			return $block_content;
+		}
+		return '';
+	}
+
+	/**
+	 * Whether the account page shows a signed-out screen we have no version of.
+	 *
+	 * @return bool
+	 */
+	private static function is_woocommerce_signed_out_screen(): bool {
+		global $wp;
+		return isset( $wp->query_vars['order-withdrawal'] ) || isset( $_GET['wc_verify_email_key'], $_GET['wc_verify_email_user'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only decides whether a title shows.
+	}
+
+	/**
+	 * Whether the request submits one of WooCommerce's signed-out forms on the Newspack
+	 * Block Theme: any of them, the checkout's sign-in form included. It goes by the fields
+	 * WooCommerce's handler acts on, since a hand-made request can leave out anything else.
+	 *
+	 * @param string[] $fields Names of those fields.
+	 * @return bool
+	 */
+	private static function is_signed_out_form_request( array $fields ): bool {
+		return Block_Theme_Guard::is_block_theme_active() && ! array_diff( $fields, array_keys( $_POST ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verifies the nonce before it acts on the form.
+	}
+
+	/**
+	 * Say the same whether the address, the username or the password is wrong, so the
+	 * message doesn't tell who has an account. Applies to every WooCommerce sign-in form on
+	 * the Newspack Block Theme. The error codes stay, for the plugins that count failed
+	 * attempts by them, and so do other plugins' own errors.
+	 *
+	 * @param \WP_User|\WP_Error|null $user The result of the sign-in.
+	 * @return \WP_User|\WP_Error|null
+	 */
+	public static function neutralize_sign_in_errors( $user ) {
+		if ( ! \is_wp_error( $user ) || ! self::is_signed_out_form_request( [ 'login', 'username', 'password' ] ) ) {
+			return $user;
+		}
+		$neutral = new \WP_Error();
+		foreach ( $user->get_error_codes() as $code ) {
+			$messages = in_array( $code, [ 'invalid_username', 'invalid_email', 'invalidcombo', 'incorrect_password' ], true )
+				? [ __( 'Your sign-in details are incorrect. Try again.', 'newspack-plugin' ) ]
+				: $user->get_error_messages( $code );
+			foreach ( $messages as $message ) {
+				$neutral->add( $code, $message, $user->get_error_data( $code ) );
+			}
+		}
+		return $neutral;
+	}
+
+	/**
+	 * Send someone who asks for a password link for an account that doesn't exist, or
+	 * can't reset its password, to the same confirmation as everyone else. Only the message
+	 * is the same: a known account's answer takes longer, since its email is sent first.
+	 * Runs last, so errors from other plugins, such as a captcha's, still show.
+	 *
+	 * @param \WP_Error      $errors Errors other plugins found.
+	 * @param \WP_User|false $user   The account, if there is one.
+	 */
+	public static function confirm_unknown_lost_password_request( $errors, $user = false ): void {
+		if ( ! function_exists( 'wc_get_account_endpoint_url' ) ) {
+			return;
+		}
+		if ( ! self::is_signed_out_form_request( [ 'wc_reset_password', 'user_login' ] ) || ( $errors instanceof \WP_Error && $errors->has_errors() ) ) {
+			return;
+		}
+		/** This filter is documented in wp-includes/user.php */
+		$allow = $user instanceof \WP_User ? \apply_filters( 'allow_password_reset', true, $user->ID ) : false;
+		if ( $allow && ! \is_wp_error( $allow ) ) {
+			return;
+		}
+		\wp_safe_redirect( \add_query_arg( 'reset-link-sent', 'true', \wc_get_account_endpoint_url( 'lost-password' ) ) );
+		exit;
+	}
+
+	/**
+	 * Tell someone creating an account with an address that already has one what the
+	 * Audience Management sign-up says. Runs last, so a captcha is checked first.
+	 *
+	 * @param \WP_Error $errors   Errors so far.
+	 * @param string    $username Username, unless WooCommerce makes one.
+	 * @param string    $password Password, unless WooCommerce makes one.
+	 * @param string    $email    Email address.
+	 * @return \WP_Error
+	 */
+	public static function add_registered_email_error( $errors, $username, $password, $email ) {
+		if (
+			$errors instanceof \WP_Error
+			&& ! $errors->has_errors()
+			&& self::is_signed_out_form_request( [ 'register', 'email' ] )
+			&& \email_exists( \sanitize_email( $email ) )
+		) {
+			$errors->add( 'registration-error-email-exists', __( 'An account was already registered with this email. Please sign in to continue.', 'newspack-plugin' ) );
+		}
+		return $errors;
+	}
+
+	/**
+	 * Take the errors out of WooCommerce's queue, for a signed-out form to print in its
+	 * card. Other notices stay queued.
+	 *
+	 * @return string[] Messages, unescaped.
+	 */
+	public static function take_form_errors(): array {
+		$notices = \wc_get_notices();
+		if ( empty( $notices['error'] ) ) {
+			return [];
+		}
+		$errors = array_map( fn( $notice ) => is_array( $notice ) ? (string) ( $notice['notice'] ?? '' ) : (string) $notice, $notices['error'] );
+		unset( $notices['error'] );
+		\wc_set_notices( $notices );
+		// The notice's icon already says it is an error.
+		$prefix = '<strong>' . __( 'Error:', 'woocommerce' ) . '</strong> '; // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- WooCommerce's own prefix, matched to remove it.
+		return array_values( array_filter( array_map( fn( $error ) => str_replace( $prefix, '', $error ), $errors ) ) );
+	}
+
+	/**
+	 * Print a signed-out form's errors. Its first field takes focus and points here, so a
+	 * screen reader announces them when the page loads.
+	 *
+	 * @param string[] $errors Messages from take_form_errors().
+	 * @param string   $id     ID for the field to point at.
+	 */
+	public static function print_form_errors( array $errors, string $id ): void {
+		if ( ! $errors ) {
+			return;
+		}
+		?>
+		<div id="<?php echo \esc_attr( $id ); ?>" class="newspack-ui__notice newspack-ui__notice--error">
+			<?php Newspack_UI::print_notice_icon( 'error' ); ?>
+			<div>
+				<?php foreach ( $errors as $error ) : ?>
+				<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"><?php echo \wc_kses_notice( $error ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+				<?php endforeach; ?>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Print the attributes that focus a form's first field after an error and tie it to the message.
+	 *
+	 * @param string[] $errors Messages from take_form_errors().
+	 * @param string   $id     The ID given to print_form_errors().
+	 */
+	public static function print_form_error_attributes( array $errors, string $id ): void {
+		if ( $errors ) {
+			printf( 'autofocus aria-invalid="true" aria-describedby="%s"', \esc_attr( $id ) );
 		}
 	}
 
@@ -425,7 +609,7 @@ class My_Account_UI_V1 {
 		// feature flag, manager-of-at-least-one-group, AND the existing `Memberships::is_active()`
 		// suppression already used by group-subscription UI.
 		// Inserted immediately after Subscriptions so the two related entries stay adjacent.
-		if ( Content_Gate::is_newspack_feature_enabled() && ! Memberships::is_active() ) {
+		if ( Content_Gate::is_newspack_feature_enabled() && Group_Subscription_MyAccount::is_group_page_available() ) {
 			$managed = Group_Subscription::get_managed_subscriptions_for_user( \get_current_user_id() );
 			$count   = count( $managed );
 			if ( $count > 0 ) {
@@ -756,8 +940,8 @@ class My_Account_UI_V1 {
 	public static function delete_account_modal() {
 		$user = \wp_get_current_user();
 
-		// Only if the user is logged in and a reader.
-		if ( ! \is_user_logged_in() || ! Reader_Activation::is_user_reader( $user ) ) {
+		// Only if the user is logged in and a reader, and can get the link that confirms it.
+		if ( ! \is_user_logged_in() || ! Reader_Activation::is_user_reader( $user ) || ! WooCommerce_My_Account::can_email_confirmation_links() ) {
 			return;
 		}
 
@@ -1162,6 +1346,10 @@ class My_Account_UI_V1 {
 	 */
 	private static function maybe_redirect_dead_end_endpoint( $endpoint ) {
 		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
+			return;
+		}
+		// Without the sign-in modal a signed-out reader signs in here, and then comes back to this endpoint.
+		if ( ! \is_user_logged_in() && ! Reader_Activation::is_enabled() ) {
 			return;
 		}
 		global $wp;

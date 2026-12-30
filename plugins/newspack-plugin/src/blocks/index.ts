@@ -79,7 +79,7 @@ export const blocks: BlockModule[] = [
 	siteLogo,
 ];
 
-const readerActivationBlocks = [ 'newspack/reader-registration', 'newspack/my-account-button' ];
+const readerActivationBlocks = [ 'newspack/reader-registration' ];
 const correctionBlocks = [ 'newspack/correction-box', 'newspack/correction-item' ];
 const collectionsBlocks = [ 'newspack/collections' ];
 const contentGateBlocks = [ 'newspack/content-gate-countdown', 'newspack/content-gate-countdown-box' ];
@@ -116,6 +116,10 @@ const registerBlock = ( block: BlockModule ) => {
 
 	/** Do not register reader activation blocks if it's disabled. */
 	if ( readerActivationBlocks.includes( name ) && ! newspack_blocks.has_reader_activation ) {
+		return;
+	}
+	/** Do not register the My Account button if the site uses WooCommerce's own My Account. */
+	if ( name === 'newspack/my-account-button' && ! newspack_blocks.has_newspack_account ) {
 		return;
 	}
 	/** Do not register correction blocks if it's disabled. */

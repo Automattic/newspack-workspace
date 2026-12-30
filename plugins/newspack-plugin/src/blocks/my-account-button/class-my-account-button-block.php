@@ -11,6 +11,7 @@ use Newspack\Reader_Activation;
 use Newspack\Newspack_UI_Icons;
 use Newspack\Newspack;
 use Newspack\Sign_In_Page;
+use Newspack\WooCommerce_My_Account;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -61,7 +62,7 @@ final class My_Account_Button_Block {
 	 * @return string
 	 */
 	public static function render_block( $attrs ) {
-		if ( ! Reader_Activation::is_enabled() ) {
+		if ( ! WooCommerce_My_Account::is_newspack_account_active() ) {
 			return '';
 		}
 
@@ -99,12 +100,15 @@ final class My_Account_Button_Block {
 
 		$account_url = self::get_account_url();
 
-		// Do not render link for authenticated readers if account page doesn't exist.
-		if ( empty( $account_url ) && \is_user_logged_in() ) {
+		// Without the sign-in modal, a signed-out reader signs in on the account page.
+		$opens_modal = ! $is_signed_in && Reader_Activation::is_enabled();
+
+		// Do not render a link to an account page that doesn't exist.
+		if ( empty( $account_url ) && ! $opens_modal ) {
 			return '';
 		}
 
-		if ( $is_signed_in ) {
+		if ( ! $opens_modal ) {
 			$href = $account_url;
 			$should_modal_trigger = '';
 		} else {

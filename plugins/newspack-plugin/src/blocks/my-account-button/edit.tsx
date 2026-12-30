@@ -69,7 +69,7 @@ function MyAccountButtonEdit( {
 		},
 	} );
 
-	const isReaderActivationEnabled = typeof newspack_blocks === 'undefined' || newspack_blocks.has_reader_activation;
+	const hasNewspackAccount = typeof newspack_blocks === 'undefined' || newspack_blocks.has_newspack_account;
 	const [ previewState, setPreviewState ] = useState( 'signedout' );
 	const isSignedOutPreview = previewState === 'signedout';
 	const activeLabel = isSignedOutPreview ? signedOutLabel : signedInLabel;
@@ -79,7 +79,7 @@ function MyAccountButtonEdit( {
 		setAttributes( isSignedOutPreview ? { signedOutLabel: stripHTML( newText ) } : { signedInLabel: stripHTML( newText ) } );
 	}
 
-	if ( ! isReaderActivationEnabled ) {
+	if ( ! hasNewspackAccount ) {
 		return <div { ...blockProps } style={ { ...blockProps.style, display: 'none' } } />;
 	}
 
