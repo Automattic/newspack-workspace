@@ -174,7 +174,7 @@ final class Settings {
 				[ __CLASS__, 'newspack_sponsors_settings_callback' ],
 				'newspack-sponsors-settings-admin',
 				'newspack_sponsors_options_group',
-				$setting
+				$setting + [ 'label_for' => $setting['key'] ]
 			);
 		}
 	}
@@ -185,17 +185,18 @@ final class Settings {
 	 * @param array $setting Settings array.
 	 */
 	public static function newspack_sponsors_settings_callback( $setting ) {
-		$key   = $setting['key'];
-		$type  = $setting['type'];
-		$value = ( '' !== get_option( $key, false ) ) ? get_option( $key, false ) : $setting['value'];
+		$key            = $setting['key'];
+		$type           = $setting['type'];
+		$description_id = empty( $setting['description'] ) ? '' : $key . '-description';
+		$value          = ( '' !== get_option( $key, false ) ) ? get_option( $key, false ) : $setting['value'];
 
 		if ( 'checkbox' === $type ) {
 			printf(
-				'<input type="checkbox" id="%s" name="%s" %s />',
+				'<input type="checkbox" id="%s" name="%s" %s %s />',
 				esc_attr( $key ),
 				esc_attr( $key ),
 				! empty( $value ) ? 'checked' : '',
-				esc_attr( $key )
+				$description_id ? 'aria-describedby="' . esc_attr( $description_id ) . '"' : ''
 			);
 		} elseif ( 'textarea' === $type ) {
 			printf(
@@ -213,8 +214,8 @@ final class Settings {
 			);
 		}
 
-		if ( ! empty( $setting['description'] ) ) {
-			printf( '<p class="description">%s</p>', esc_html( $setting['description'] ) );
+		if ( $description_id ) {
+			printf( '<p class="description" id="%s">%s</p>', esc_attr( $description_id ), esc_html( $setting['description'] ) );
 		}
 	}
 }
