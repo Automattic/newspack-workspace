@@ -29,7 +29,6 @@ class Newspack_Test_Subscriptions_Confirmation extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		unset( $_SERVER['HTTP_REFERER'] );
 		$GLOBALS['newspack_test_checkout_fields'] = [];
 		$GLOBALS['newspack_test_endpoint_data']   = [];
 
@@ -58,12 +57,57 @@ class Newspack_Test_Subscriptions_Confirmation extends WP_UnitTestCase {
 			 * @param array $args Registration.
 			 */
 			function woocommerce_store_api_register_endpoint_data( $args ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Mirrors WooCommerce's own function.
-				$GLOBALS['newspack_test_endpoint_data'][] = $args;
+				$GLOBALS['newspack_test_endpoint_data'][ $args['namespace'] ] = $args;
 			}
 		}
 		$this->set_cart( [ true ] );
 		$this->enable( true, true );
 		update_option( Reader_Activation::OPTIONS_PREFIX . 'woocommerce_terms_confirmation_url', 'https://example.com/terms/?a=1&b=2' );
+		Subscriptions_Confirmation::init();
+	}
+
+	/**
+	 * Fire the hooks WooCommerce's startup fires, and return what the class registered.
+	 *
+	 * @return array Checkout fields, keyed by ID.
+	 */
+	private function start_woocommerce() {
+		$GLOBALS['newspack_test_checkout_fields'] = [];
+		$GLOBALS['newspack_test_endpoint_data']   = [];
+		do_action( 'woocommerce_blocks_loaded' );
+		do_action( 'woocommerce_init' );
+		return $GLOBALS['newspack_test_checkout_fields'];
+	}
+
+	/**
+	 * Read the cart extension as the Store API does.
+	 *
+	 * @return bool
+	 */
+	private function is_required() {
+		if ( ! isset( $GLOBALS['newspack_test_endpoint_data']['newspack-consent'] ) ) {
+			$this->start_woocommerce();
+		}
+		return $GLOBALS['newspack_test_endpoint_data']['newspack-consent']['data_callback']()['required'];
+	}
+
+	/**
+	 * Get the text beside the Place Order button after our filter ran.
+	 *
+	 * @param array  $attrs Block attributes.
+	 * @param string $name  Block name.
+	 * @return array Filtered block.
+	 */
+	private function filter_block( $attrs, $name = 'woocommerce/checkout-actions-block' ) {
+		return apply_filters(
+			'render_block_data',
+			[
+				'blockName' => $name,
+				'attrs'     => $attrs,
+			],
+			[],
+			null
+		);
 	}
 
 	/**
@@ -128,21 +172,21 @@ class Newspack_Test_Subscriptions_Confirmation extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Hand a Store API request to the class, as the REST server does before validating it.
+	 * Run a Store API request through the REST server's hooks.
 	 *
-	 * @param array  $body    Request body.
-	 * @param array  $headers Request headers.
-	 * @param string $method  HTTP method.
-	 * @param string $route   Route.
+	 * @param array  $body     Request body.
+	 * @param string $method   HTTP method.
+	 * @param string $route    Route.
+	 * @param mixed  $response Response of the route.
+	 * @return array Whether consent was required while the route ran, and the filtered response.
 	 */
-	private function send( $body = [], $headers = [], $method = 'POST', $route = '/wc/store/v1/checkout' ) {
+	private function send( $body = [], $method = 'POST', $route = '/wc/store/v1/checkout', $response = null ) {
 		$request = new WP_REST_Request( $method, $route );
 		$request->set_header( 'Content-Type', 'application/json' );
-		foreach ( $headers as $name => $value ) {
-			$request->set_header( $name, $value );
-		}
 		$request->set_body( wp_json_encode( $body ) );
-		$this->assertNull( Subscriptions_Confirmation::check_checkout_request( null, null, $request ) );
+		$this->assertNull( apply_filters( 'rest_request_before_callbacks', null, [], $request ) );
+		$required = $this->is_required();
+		return [ $required, apply_filters( 'rest_request_after_callbacks', $response, [], $request ) ];
 	}
 
 	/**
@@ -156,10 +200,8 @@ class Newspack_Test_Subscriptions_Confirmation extends WP_UnitTestCase {
 			[ false, false, [] ],
 		];
 		foreach ( $expected as list( $confirmation, $terms, $fields ) ) {
-			$GLOBALS['newspack_test_checkout_fields'] = [];
 			$this->enable( $confirmation, $terms );
-			Subscriptions_Confirmation::register_checkout_fields();
-			$this->assertSame( $fields, array_keys( $GLOBALS['newspack_test_checkout_fields'] ) );
+			$this->assertSame( $fields, array_keys( $this->start_woocommerce() ) );
 		}
 	}
 
@@ -167,13 +209,13 @@ class Newspack_Test_Subscriptions_Confirmation extends WP_UnitTestCase {
 	 * Both fields are order checkboxes whose visibility follows the cart extension.
 	 */
 	public function test_fields_follow_the_cart_extension() {
-		Subscriptions_Confirmation::register_checkout_fields();
+		$fields = $this->start_woocommerce();
 		$errors = [
 			self::CONFIRMATION_FIELD => 'You must agree to the subscription terms before proceeding.',
 			self::TERMS_FIELD        => 'You must agree to the Terms & Conditions before proceeding.',
 		];
 		foreach ( $errors as $id => $error ) {
-			$field = $GLOBALS['newspack_test_checkout_fields'][ $id ];
+			$field = $fields[ $id ];
 			$this->assertSame( 'order', $field['location'] );
 			$this->assertSame( 'checkbox', $field['type'] );
 			$this->assertFalse( $field['show_in_order_confirmation'] );
@@ -191,116 +233,154 @@ class Newspack_Test_Subscriptions_Confirmation extends WP_UnitTestCase {
 	 * The cart extension reports the requirement, and is absent when both options are off.
 	 */
 	public function test_cart_extension() {
-		Subscriptions_Confirmation::register_cart_extension();
-		$this->assertCount( 1, $GLOBALS['newspack_test_endpoint_data'] );
-		$registration = $GLOBALS['newspack_test_endpoint_data'][0];
+		$this->start_woocommerce();
+		$registration = $GLOBALS['newspack_test_endpoint_data']['newspack-consent'];
 		$this->assertSame( 'cart', $registration['endpoint'] );
-		$this->assertSame( 'newspack-consent', $registration['namespace'] );
 		$this->assertSame( 'boolean', $registration['schema_callback']()['required']['type'] );
 		$this->assertSame( [ 'required' => true ], $registration['data_callback']() );
 
 		$this->set_cart( [ false ] );
 		$this->assertSame( [ 'required' => false ], $registration['data_callback']() );
 
-		$GLOBALS['newspack_test_endpoint_data'] = [];
 		$this->enable( false, false );
-		Subscriptions_Confirmation::register_cart_extension();
-		$this->assertSame( [], $GLOBALS['newspack_test_endpoint_data'] );
+		$this->start_woocommerce();
+		$this->assertArrayNotHasKey( 'newspack-consent', $GLOBALS['newspack_test_endpoint_data'] );
 	}
 
 	/**
 	 * Consent depends on a subscription being in the cart.
 	 */
 	public function test_consent_required_for_subscriptions_only() {
-		$this->assertTrue( Subscriptions_Confirmation::is_consent_required() );
-		$this->set_cart( [ false, true ] );
-		$this->assertTrue( Subscriptions_Confirmation::is_consent_required() );
+		$carts = [
+			[ [ true ], true ],
+			[ [ false, true ], true ],
+			[ [ false ], false ],
+			[ [], false ],
+			[ null, false ],
+		];
+		foreach ( $carts as list( $items, $expected ) ) {
+			$this->set_cart( $items );
+			$this->assertSame( $expected, $this->is_required() );
+			$this->assertSame( $expected, $this->send( [ 'expected_total' => '1000' ] )[0] );
+		}
+	}
+
+	/**
+	 * The checkout form sends the total it showed, also when that is zero.
+	 */
+	public function test_checkout_form_order_needs_consent() {
+		$this->assertTrue( $this->send( [ 'expected_total' => '1000' ] )[0] );
+		$this->assertTrue( $this->send( [ 'expected_total' => '0' ] )[0] );
+	}
+
+	/**
+	 * An express button sends no total, whichever gateway it belongs to.
+	 */
+	public function test_order_without_the_form_needs_no_consent() {
+		$bodies = [
+			[],
+			[ 'payment_method' => 'ppcp-gateway' ],
+			[
+				'payment_method'    => 'stripe',
+				'additional_fields' => [ self::CONFIRMATION_FIELD => false ],
+			],
+		];
+		foreach ( $bodies as $body ) {
+			$this->assertFalse( $this->send( $body )[0] );
+			$this->assertTrue( $this->is_required(), 'The requirement returns with the next request.' );
+		}
+	}
+
+	/**
+	 * Only a request that places an order can waive consent.
+	 */
+	public function test_other_requests_report_the_requirement() {
+		$this->assertTrue( $this->send( [], 'GET', '/wc/store/v1/cart' )[0] );
+		$this->assertTrue( $this->send( [], 'PUT' )[0] );
+		$this->assertTrue( $this->send( [], 'POST', '/wc/store/v1/checkout/12' )[0] );
+	}
+
+	/**
+	 * A refused express order hands the cart to the Checkout block, which must keep its boxes.
+	 */
+	public function test_error_cart_reports_the_requirement() {
+		$error    = new WP_REST_Response(
+			[
+				'code' => 'woocommerce_rest_cart_error',
+				'data' => [
+					'status' => 409,
+					'cart'   => [
+						'items'      => [ 'kept' ],
+						'extensions' => (object) [
+							'other'            => 'kept',
+							'newspack-consent' => (object) [ 'required' => false ],
+						],
+					],
+				],
+			],
+			409
+		);
+		$response = $this->send( [], 'POST', '/wc/store/v1/checkout', $error )[1];
+		$cart     = $response->get_data()['data']['cart'];
+		$this->assertTrue( $cart['extensions']->{'newspack-consent'}->required );
+		$this->assertSame( 'kept', $cart['extensions']->other );
+		$this->assertSame( [ 'kept' ], $cart['items'] );
+	}
+
+	/**
+	 * Get the consent left on an order that already carried both values from the customer.
+	 *
+	 * @param array $body Request body.
+	 * @return array Meta keys left.
+	 */
+	private function get_consent_left( $body ) {
+		$order = new class() {
+			/**
+			 * Order meta.
+			 *
+			 * @var array
+			 */
+			public $meta = [
+				'_wc_other/newspack/subscription-confirmation' => '1',
+				'_wc_other/newspack/subscription-terms' => '1',
+				'_wc_other/other/field'                 => '1',
+			];
+
+			/**
+			 * Delete meta.
+			 *
+			 * @param string $key Meta key.
+			 */
+			public function delete_meta_data( $key ) {
+				unset( $this->meta[ $key ] );
+			}
+		};
+		$request = new WP_REST_Request( 'POST', '/wc/store/v1/checkout' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( wp_json_encode( $body ) );
+		do_action( 'woocommerce_store_api_checkout_update_order_from_request', $order, $request );
+		return array_keys( $order->meta );
+	}
+
+	/**
+	 * Consent saved on an earlier visit is not claimed by a later order.
+	 */
+	public function test_saved_consent_is_not_copied_to_orders() {
+		$ticked = [
+			'additional_fields' => [
+				self::CONFIRMATION_FIELD => true,
+				self::TERMS_FIELD        => true,
+			],
+		];
+		$other  = '_wc_other/other/field';
+		$both   = [ '_wc_other/' . self::CONFIRMATION_FIELD, '_wc_other/' . self::TERMS_FIELD, $other ];
+		$this->assertSame( $both, $this->get_consent_left( $ticked ) );
+		$this->assertSame( [ $other ], $this->get_consent_left( [] ), 'Express order.' );
+		$ticked['additional_fields'][ self::TERMS_FIELD ] = false;
+		$this->assertSame( [ $both[0], $other ], $this->get_consent_left( $ticked ) );
+
 		$this->set_cart( [ false ] );
-		$this->assertFalse( Subscriptions_Confirmation::is_consent_required() );
-		$this->set_cart( [] );
-		$this->assertFalse( Subscriptions_Confirmation::is_consent_required() );
-		$this->set_cart( null );
-		$this->assertFalse( Subscriptions_Confirmation::is_consent_required() );
-	}
-
-	/**
-	 * An order from the modal checkout is exempt. The cart loaded with the full checkout
-	 * page after leaving the modal is not, or the page would open without its checkboxes.
-	 */
-	public function test_modal_checkout_order_is_exempt() {
-		$_SERVER['HTTP_REFERER'] = 'https://example.com/checkout/?modal_checkout=1';
-		$this->send( [], [], 'GET', '/wc/store/v1/cart' );
-		$this->assertTrue( Subscriptions_Confirmation::is_consent_required() );
-		$this->send();
-		$this->assertFalse( Subscriptions_Confirmation::is_consent_required() );
-	}
-
-	/**
-	 * Orders from the checkout form, and orders that name no page, must carry consent.
-	 */
-	public function test_checkout_form_order_is_not_exempt() {
-		$checkout = wc_get_page_permalink( 'checkout' );
-		$orders   = [
-			'no signal'                      => [ [ 'payment_method' => 'cod' ], [] ],
-			'checkout page'                  => [ [ 'payment_method' => 'stripe' ], [ 'Referer' => $checkout ] ],
-			'checkout page with a query'     => [ [ 'payment_method' => 'ppcp-gateway' ], [ 'Referer' => $checkout . '?ppcp-continuation-redirect=1' ] ],
-			'origin only'                    => [ [ 'payment_method' => 'cod' ], [ 'Referer' => 'https://example.com/' ] ],
-			'another site'                   => [ [ 'payment_method' => 'cod' ], [ 'Referer' => 'https://elsewhere.example/cart/' ] ],
-			'unticked box on another page'   => [
-				[
-					'payment_method'    => 'cod',
-					'additional_fields' => [ self::CONFIRMATION_FIELD => false ],
-				],
-				[ 'Referer' => 'https://example.com/join/' ],
-			],
-			'wallet header, another gateway' => [ [ 'payment_method' => 'cod' ], [ 'X-WCSTRIPE-EXPRESS-CHECKOUT' => 'true' ] ],
-		];
-		foreach ( $orders as $case => list( $body, $headers ) ) {
-			$this->send( $body, $headers );
-			$this->assertTrue( Subscriptions_Confirmation::is_consent_required(), $case );
-		}
-	}
-
-	/**
-	 * Express buttons are exempt, on the checkout page too.
-	 */
-	public function test_express_order_is_exempt() {
-		$orders = [
-			'Stripe wallet'      => [
-				[
-					'payment_method'    => 'stripe',
-					'additional_fields' => [ self::CONFIRMATION_FIELD => false ],
-				],
-				[
-					'X-WCSTRIPE-EXPRESS-CHECKOUT' => 'true',
-					'Referer'                     => wc_get_page_permalink( 'checkout' ),
-				],
-			],
-			'WooPayments wallet' => [ [ 'payment_method' => 'woocommerce_payments' ], [ 'X-WooPayments-Tokenized-Cart' => 'true' ] ],
-			'cart page button'   => [ [ 'payment_method' => 'ppcp-gateway' ], [ 'Referer' => 'https://example.com/cart/' ] ],
-		];
-		foreach ( $orders as $case => list( $body, $headers ) ) {
-			$this->send( $body, $headers );
-			$this->assertFalse( Subscriptions_Confirmation::is_consent_required(), $case );
-			$this->send();
-			$this->assertTrue( Subscriptions_Confirmation::is_consent_required(), $case );
-		}
-	}
-
-	/**
-	 * WooPay places the order from its own servers, which can't show the checkboxes.
-	 */
-	public function test_signed_woopay_order_is_exempt() {
-		$session = '\WCPay\WooPay\WooPay_Session';
-		if ( ! class_exists( $session ) ) {
-			eval( 'namespace WCPay\WooPay; class WooPay_Session { public static $signed = false; public static function has_valid_request_signature() { return self::$signed; } }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged, MediaWiki.Usage.ForbiddenFunctions.eval -- A class mock defined only in this test's process.
-		}
-		$session::$signed = false;
-		$this->send( [ 'payment_method' => 'woocommerce_payments' ] );
-		$this->assertTrue( Subscriptions_Confirmation::is_consent_required() );
-		$session::$signed = true;
-		$this->send( [ 'payment_method' => 'woocommerce_payments' ] );
-		$this->assertFalse( Subscriptions_Confirmation::is_consent_required() );
+		$this->assertSame( [ $other ], $this->get_consent_left( $ticked ), 'No subscription in the cart.' );
 	}
 
 	/**
@@ -315,91 +395,103 @@ class Newspack_Test_Subscriptions_Confirmation extends WP_UnitTestCase {
 			],
 		];
 		$checkout = new WP_REST_Request( 'GET', '/wc/store/v1/checkout' );
-		$response = Subscriptions_Confirmation::uncheck_fields_on_load( new WP_REST_Response( $data ), [], $checkout );
+		$response = apply_filters( 'woocommerce_hydration_request_after_callbacks', new WP_REST_Response( $data ), [], $checkout );
 		$this->assertEquals( (object) [ 'other/field' => 'kept' ], $response->get_data()['additional_fields'] );
 
 		$cart     = new WP_REST_Request( 'GET', '/wc/store/v1/cart' );
-		$response = Subscriptions_Confirmation::uncheck_fields_on_load( new WP_REST_Response( $data ), [], $cart );
+		$response = apply_filters( 'woocommerce_hydration_request_after_callbacks', new WP_REST_Response( $data ), [], $cart );
 		$this->assertSame( $data, $response->get_data() );
 	}
 
 	/**
-	 * Field labels carry no markup, because WooCommerce escapes them.
+	 * Field labels carry no markup, because WooCommerce escapes them, and are never
+	 * empty, because WooCommerce refuses a field without one.
 	 */
-	public function test_plain_terms_label() {
-		$this->assertSame( 'I have read and accept the Terms & Conditions.', Subscriptions_Confirmation::get_terms_confirmation_plain_label() );
-		update_option( Reader_Activation::OPTIONS_PREFIX . 'woocommerce_terms_confirmation_text', 'I accept <em>the terms</em>.' );
-		$this->assertSame( 'I accept the terms.', Subscriptions_Confirmation::get_terms_confirmation_plain_label() );
+	public function test_labels() {
+		$confirmation = 'I understand this is a recurring subscription and that I can cancel anytime through the My Account Page.';
+		$terms        = 'I have read and accept the Terms & Conditions.';
+		$labels       = [
+			[ null, null, $confirmation, $terms ],
+			[ 'It <b>renews</b>.', 'I accept <em>{{the terms}}</em>.', 'It renews.', 'I accept the terms.' ],
+			[ '   ', '   ', $confirmation, $terms ],
+			[ '', '{{ }}', $confirmation, $terms ],
+		];
+		foreach ( $labels as list( $saved_confirmation, $saved_terms, $expected_confirmation, $expected_terms ) ) {
+			if ( null !== $saved_terms ) {
+				update_option( Reader_Activation::OPTIONS_PREFIX . 'woocommerce_subscription_confirmation_text', $saved_confirmation );
+				update_option( Reader_Activation::OPTIONS_PREFIX . 'woocommerce_terms_confirmation_text', $saved_terms );
+			}
+			$fields = $this->start_woocommerce();
+			$this->assertSame( $expected_confirmation, $fields[ self::CONFIRMATION_FIELD ]['label'] );
+			$this->assertSame( $expected_terms, $fields[ self::TERMS_FIELD ]['label'] );
+		}
 	}
 
 	/**
-	 * The terms link joins the text under the Place Order button.
+	 * The terms link joins the publisher's text, and never adds a third checkbox.
 	 */
 	public function test_terms_link_is_added() {
 		$link  = '<a href="https://example.com/terms/?a=1&#038;b=2" target="_blank">Terms &amp; Conditions</a>';
-		$block = [
-			'blockName' => 'woocommerce/checkout-actions-block',
-			'attrs'     => [
-				'showTerms' => true,
-				'termsText' => 'Our own text.',
-			],
+		$attrs = [
+			'showTerms'     => true,
+			'termsCheckbox' => true,
+			'termsText'     => 'Our own text.',
 		];
+		$this->assertSame( array_merge( $attrs, [ 'termsText' => 'Our own text. ' . $link ] ), $this->filter_block( $attrs )['attrs'] );
 
-		$result = Subscriptions_Confirmation::add_terms_link( $block );
-		$this->assertTrue( $result['attrs']['showTerms'] );
-		$this->assertSame( 'Our own text. ' . $link, $result['attrs']['termsText'] );
-
-		$block['attrs'] = [];
-		$result         = Subscriptions_Confirmation::add_terms_link( $block );
-		$this->assertTrue( $result['attrs']['showTerms'] );
-		$this->assertSame( $link, $result['attrs']['termsText'] );
+		$hidden = [
+			'showTerms'     => true,
+			'termsCheckbox' => false,
+			'termsText'     => $link,
+		];
+		$this->assertEquals( $hidden, $this->filter_block( [] )['attrs'] );
+		$this->assertEquals( $hidden, $this->filter_block( array_merge( $attrs, [ 'showTerms' => false ] ) )['attrs'] );
 	}
 
 	/**
-	 * WooCommerce's default text links the site's terms and privacy pages. Setting our
-	 * own text replaces it, so those links are carried over.
+	 * WooCommerce's default text differs for its checkbox, and links the site's pages.
+	 * Setting our own text replaces it, so both are carried over.
 	 */
-	public function test_terms_link_keeps_default_links() {
-		$privacy = self::factory()->post->create(
-			[
-				'post_type'  => 'page',
-				'post_title' => 'Privacy',
-			]
+	public function test_terms_link_keeps_default_text() {
+		$link     = '<a href="https://example.com/terms/?a=1&#038;b=2" target="_blank">Terms &amp; Conditions</a>';
+		$text     = [ 'showTerms' => true ];
+		$checkbox = [
+			'showTerms'     => true,
+			'termsCheckbox' => true,
+		];
+		$this->assertSame( "By proceeding with your purchase you agree to our $link.", $this->filter_block( $text )['attrs']['termsText'] );
+		$filtered = $this->filter_block( $checkbox )['attrs'];
+		$this->assertSame( "You must accept our $link to continue with your purchase.", $filtered['termsText'] );
+		$this->assertTrue( $filtered['termsCheckbox'] );
+
+		update_option(
+			'wp_page_for_privacy_policy',
+			self::factory()->post->create(
+				[
+					'post_type'  => 'page',
+					'post_title' => 'Privacy',
+				]
+			)
 		);
-		update_option( 'wp_page_for_privacy_policy', $privacy );
-		$text = Subscriptions_Confirmation::add_terms_link(
-			[
-				'blockName' => 'woocommerce/checkout-actions-block',
-				'attrs'     => [ 'showTerms' => true ],
-			]
-		)['attrs']['termsText'];
-		$this->assertStringContainsString( esc_url( get_permalink( $privacy ) ), $text );
-		$this->assertStringContainsString( 'https://example.com/terms/', $text );
+		$privacy = get_the_privacy_policy_link();
+		$this->assertSame( "You must accept our $privacy to continue with your purchase. $link", $this->filter_block( $checkbox )['attrs']['termsText'] );
 	}
 
 	/**
 	 * Everything else is left alone.
 	 */
 	public function test_terms_link_leaves_other_blocks() {
-		$actions = [
-			'blockName' => 'woocommerce/checkout-actions-block',
-			'attrs'     => [],
-		];
-		$other   = [
-			'blockName' => 'core/paragraph',
-			'attrs'     => [],
-		];
-		$this->assertSame( $other, Subscriptions_Confirmation::add_terms_link( $other ) );
+		$this->assertSame( [], $this->filter_block( [], 'core/paragraph' )['attrs'] );
 
 		$this->set_cart( [ false ] );
-		$this->assertSame( $actions, Subscriptions_Confirmation::add_terms_link( $actions ) );
+		$this->assertSame( [], $this->filter_block( [] )['attrs'] );
 
 		$this->set_cart( [ true ] );
 		$this->enable( true, false );
-		$this->assertSame( $actions, Subscriptions_Confirmation::add_terms_link( $actions ) );
+		$this->assertSame( [], $this->filter_block( [] )['attrs'] );
 
 		$this->enable( true, true );
 		update_option( Reader_Activation::OPTIONS_PREFIX . 'woocommerce_terms_confirmation_url', '' );
-		$this->assertSame( $actions, Subscriptions_Confirmation::add_terms_link( $actions ) );
+		$this->assertSame( [], $this->filter_block( [] )['attrs'] );
 	}
 }

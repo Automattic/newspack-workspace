@@ -227,7 +227,7 @@ class WooCommerce_Store_API_Checkout_Protection {
 	 *
 	 * @return bool
 	 */
-	public static function is_signed_woopay_request( $request ): bool {
+	private static function is_signed_woopay_request( $request ): bool {
 		$check = [ '\WCPay\WooPay\WooPay_Session', 'has_valid_request_signature' ];
 		return 'woocommerce_payments' === $request['payment_method'] && is_callable( $check ) && $check();
 	}

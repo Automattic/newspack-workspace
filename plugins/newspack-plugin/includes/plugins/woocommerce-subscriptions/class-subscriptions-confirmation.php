@@ -33,7 +33,7 @@ class Subscriptions_Confirmation {
 	 *
 	 * @var bool
 	 */
-	private static $is_exempt_request = false;
+	private static $is_order_without_form = false;
 
 	/**
 	 * Initialize hooks and filters.
@@ -55,7 +55,9 @@ class Subscriptions_Confirmation {
 		} else {
 			add_action( 'woocommerce_blocks_loaded', [ __CLASS__, 'register_cart_extension' ] );
 		}
-		add_filter( 'rest_pre_dispatch', [ __CLASS__, 'check_checkout_request' ], 10, 3 );
+		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'start_checkout_request' ], 10, 3 );
+		add_filter( 'rest_request_after_callbacks', [ __CLASS__, 'end_checkout_request' ], 10, 3 );
+		add_action( 'woocommerce_store_api_checkout_update_order_from_request', [ __CLASS__, 'remove_unconfirmed_consent' ], 10, 2 );
 		add_filter( 'woocommerce_hydration_request_after_callbacks', [ __CLASS__, 'uncheck_fields_on_load' ], 10, 3 );
 		add_filter( 'render_block_data', [ __CLASS__, 'add_terms_link' ] );
 	}
@@ -88,7 +90,10 @@ class Subscriptions_Confirmation {
 		if ( Reader_Activation::is_subscription_confirmation_enabled() ) {
 			self::register_checkout_field(
 				self::CONFIRMATION_FIELD,
-				wp_strip_all_tags( Reader_Activation::get_subscription_confirmation_text() ),
+				self::get_plain_label(
+					Reader_Activation::get_subscription_confirmation_text(),
+					__( 'I understand this is a recurring subscription and that I can cancel anytime through the My Account Page.', 'newspack-plugin' )
+				),
 				__( 'You must agree to the subscription terms before proceeding.', 'newspack-plugin' )
 			);
 		}
@@ -96,10 +101,33 @@ class Subscriptions_Confirmation {
 		if ( Reader_Activation::is_terms_confirmation_enabled() ) {
 			self::register_checkout_field(
 				self::TERMS_FIELD,
-				self::get_terms_confirmation_plain_label(),
+				self::get_plain_label(
+					Reader_Activation::get_terms_confirmation_text(),
+					__( 'I have read and accept the {{Terms & Conditions}}.', 'newspack-plugin' )
+				),
 				__( 'You must agree to the Terms & Conditions before proceeding.', 'newspack-plugin' )
 			);
 		}
+	}
+
+	/**
+	 * Get a checkbox label without markup, which the Checkout block escapes, or link
+	 * markers. WooCommerce refuses a field without a label, so an empty one falls back
+	 * to the default.
+	 *
+	 * @param string $text         Saved text.
+	 * @param string $default_text Default text.
+	 *
+	 * @return string
+	 */
+	private static function get_plain_label( $text, string $default_text ): string {
+		foreach ( [ (string) $text, $default_text ] as $candidate ) {
+			$label = trim( wp_strip_all_tags( str_replace( [ '{{', '}}' ], '', $candidate ) ) );
+			if ( '' !== $label ) {
+				return $label;
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -167,96 +195,100 @@ class Subscriptions_Confirmation {
 					];
 				},
 				'data_callback'   => function () {
-					return [ 'required' => self::is_consent_required() ];
+					return [ 'required' => ! self::$is_order_without_form && self::has_subscription_in_cart() ];
 				},
 			]
 		);
 	}
 
 	/**
-	 * Whether the Checkout block has to collect consent.
+	 * Whether a request places a Store API order.
+	 *
+	 * @param mixed $request Request.
 	 *
 	 * @return bool
 	 */
-	public static function is_consent_required(): bool {
-		return ! self::$is_exempt_request && self::has_subscription_in_cart();
+	private static function is_checkout_request( $request ): bool {
+		return $request instanceof \WP_REST_Request &&
+			'POST' === $request->get_method() &&
+			1 === preg_match( '#^/wc/store(/v\d+)?/checkout/?$#i', $request->get_route() );
 	}
 
 	/**
-	 * Note whether a Store API order is exempt from consent.
+	 * Ask for consent only when an order is placed with the Checkout block's form.
 	 *
-	 * WooCommerce refuses every Store API order that lacks a required field, and these
-	 * buyers never see the checkboxes. Runs on rest_pre_dispatch because the fields are
-	 * validated during dispatch.
+	 * Orders not placed with the checkout form are not asked for consent. These are the
+	 * orders from express buttons, on any page, and from anything else that calls the
+	 * Store API directly. Their buyers have no form to complete, and WooCommerce would
+	 * refuse the order after they approved the payment.
 	 *
-	 * @param mixed                 $result  Response to replace the requested version with.
-	 * @param \WP_REST_Server|null  $server  Server instance.
-	 * @param \WP_REST_Request|null $request Request used to generate the response.
+	 * The form is recognized by the total it sends for WooCommerce to compare. Since
+	 * WooCommerce 11.1.0 the block's client always sends one, zero included, and leaves
+	 * it out while an express payment method is active. Before 11.1.0 nothing tells the
+	 * two apart, so only the form itself asks. The total is set by the client and can be
+	 * left out on purpose, so this must never decide who may place an order.
+	 *
+	 * @param mixed                 $response Response to send instead of handling the request.
+	 * @param mixed                 $handler  Route handler.
+	 * @param \WP_REST_Request|null $request  Request.
 	 *
 	 * @return mixed
 	 */
-	public static function check_checkout_request( $result, $server, $request ) {
-		if (
-			$request instanceof \WP_REST_Request &&
-			'POST' === $request->get_method() &&
-			1 === preg_match( '#^/wc/store(/v\d+)?/checkout/?$#i', $request->get_route() )
-		) {
-			self::$is_exempt_request = self::is_exempt_request( $request );
+	public static function start_checkout_request( $response, $handler, $request ) {
+		if ( self::is_checkout_request( $request ) ) {
+			self::$is_order_without_form = null === $request['expected_total'];
 		}
-		return $result;
+		return $response;
 	}
 
 	/**
-	 * Whether an order comes from an express button or the modal checkout, rather than
-	 * from the Checkout block's form.
+	 * Restore the requirement once an order is handled. An error can carry the cart, and
+	 * the Checkout block would hide its boxes if that cart needed no consent.
 	 *
-	 * The signals are set by the client and can be forged. They decide who is asked for
-	 * consent, never who may place an order.
+	 * @param mixed                 $response Response.
+	 * @param mixed                 $handler  Route handler.
+	 * @param \WP_REST_Request|null $request  Request.
 	 *
-	 * @param \WP_REST_Request $request Checkout request.
-	 *
-	 * @return bool
+	 * @return mixed
 	 */
-	private static function is_exempt_request( $request ): bool {
-		$modal_checkout = [ 'Newspack_Blocks\Modal_Checkout', 'is_modal_checkout_origin' ];
-		if ( is_callable( $modal_checkout ) && $modal_checkout() ) {
-			return true;
+	public static function end_checkout_request( $response, $handler, $request ) {
+		if ( ! self::$is_order_without_form || ! self::is_checkout_request( $request ) ) {
+			return $response;
 		}
+		self::$is_order_without_form = false;
 
-		$wallet = WooCommerce_Store_API_Checkout_Protection::WALLETS[ (string) $request['payment_method'] ] ?? null;
-		if ( $wallet && 'true' === $request->get_header( $wallet['header'] ) ) {
-			return true;
+		if ( $response instanceof \WP_REST_Response ) {
+			$data = $response->get_data();
+			if ( isset( $data['data']['cart']['extensions'] ) ) {
+				$extensions = (array) $data['data']['cart']['extensions'];
+				if ( isset( $extensions[ self::CART_EXTENSION ] ) ) {
+					$extensions[ self::CART_EXTENSION ]  = (object) [ 'required' => self::has_subscription_in_cart() ];
+					$data['data']['cart']['extensions'] = (object) $extensions;
+					$response->set_data( $data );
+				}
+			}
 		}
-
-		return WooCommerce_Store_API_Checkout_Protection::is_signed_woopay_request( $request ) || self::is_from_another_page( $request );
+		return $response;
 	}
 
 	/**
-	 * Whether an order was placed on a page without the checkboxes, which is where the
-	 * express buttons of the Cart block are.
+	 * Keep consent on an order only where this request gave it.
 	 *
-	 * An absent referer, or one cut back to the site's origin, names no page and is not
-	 * exempt.
+	 * WooCommerce saves a checked box to the customer and copies it to their later
+	 * orders, whichever way those are placed and whatever they contain. WooCommerce saves
+	 * the order after this action.
 	 *
+	 * @param \WC_Order        $order   Order.
 	 * @param \WP_REST_Request $request Checkout request.
-	 *
-	 * @return bool
 	 */
-	private static function is_from_another_page( $request ): bool {
-		$fields = (array) $request['additional_fields'];
-		if ( isset( $fields[ self::CONFIRMATION_FIELD ] ) || isset( $fields[ self::TERMS_FIELD ] ) ) {
-			return false;
+	public static function remove_unconfirmed_consent( $order, $request ): void {
+		$fields           = (array) $request['additional_fields'];
+		$has_subscription = self::has_subscription_in_cart();
+		foreach ( [ self::CONFIRMATION_FIELD, self::TERMS_FIELD ] as $field ) {
+			if ( ! $has_subscription || empty( $fields[ $field ] ) ) {
+				$order->delete_meta_data( '_wc_other/' . $field );
+			}
 		}
-
-		$referer  = wp_parse_url( (string) $request->get_header( 'referer' ) );
-		$checkout = wp_parse_url( \wc_get_page_permalink( 'checkout' ) );
-		if ( empty( $referer['host'] ) || empty( $checkout['host'] ) || $referer['host'] !== $checkout['host'] ) {
-			return false;
-		}
-
-		$referer_path  = trailingslashit( $referer['path'] ?? '' );
-		$checkout_path = trailingslashit( $checkout['path'] ?? '' );
-		return '/' !== $referer_path && 0 !== strpos( $referer_path, $checkout_path );
 	}
 
 	/**
@@ -329,16 +361,6 @@ class Subscriptions_Confirmation {
 	}
 
 	/**
-	 * Get the Terms & Conditions label without a link, for the Checkout block, which
-	 * escapes field labels.
-	 *
-	 * @return string
-	 */
-	public static function get_terms_confirmation_plain_label(): string {
-		return wp_strip_all_tags( str_replace( [ '{{', '}}' ], '', Reader_Activation::get_terms_confirmation_text() ) );
-	}
-
-	/**
 	 * Add the Terms & Conditions link to the text beside the Checkout block's Place
 	 * Order button, because the checkbox label can't hold it.
 	 *
@@ -356,42 +378,50 @@ class Subscriptions_Confirmation {
 		}
 
 		$label = Reader_Activation::get_terms_confirmation_text();
-		$text  = 1 === preg_match( '/{{(.+?)}}/', $label, $matches ) ? $matches[1] : $label;
-		$link  = sprintf( '<a href="%s" target="_blank">%s</a>', esc_url( $url ), esc_html( wp_strip_all_tags( $text ) ) );
+		$text  = 1 === preg_match( '/{{(.+?)}}/', $label, $matches ) ? trim( wp_strip_all_tags( $matches[1] ) ) : '';
+		$text  = '' !== $text ? $text : __( 'Terms & Conditions', 'newspack-plugin' );
+		$link  = sprintf( '<a href="%s" target="_blank">%s</a>', esc_url( $url ), esc_html( $text ) );
+		$attrs = $parsed_block['attrs'] ?? [];
 
-		$attrs    = $parsed_block['attrs'] ?? [];
-		$existing = ! empty( $attrs['showTerms'] ) ? trim( $attrs['termsText'] ?? '' ) : '';
-		if ( ! empty( $attrs['showTerms'] ) && ! $existing ) {
-			$existing = self::get_default_terms_text();
+		if ( empty( $attrs['showTerms'] ) ) {
+			$attrs['showTerms']     = true;
+			$attrs['termsCheckbox'] = false;
+			$attrs['termsText']     = $link;
+		} elseif ( '' !== trim( $attrs['termsText'] ?? '' ) ) {
+			$attrs['termsText'] = trim( $attrs['termsText'] ) . ' ' . $link;
+		} else {
+			$attrs['termsText'] = self::get_default_terms_text( $link, ! empty( $attrs['termsCheckbox'] ) );
 		}
 
-		$parsed_block['attrs']['showTerms'] = true;
-		$parsed_block['attrs']['termsText'] = trim( $existing . ' ' . $link );
+		$parsed_block['attrs'] = $attrs;
 		return $parsed_block;
 	}
 
 	/**
-	 * Get the text WooCommerce shows when the publisher set none, limited to the pages
-	 * the site has.
+	 * Get WooCommerce's default terms text with our link added. WooCommerce only shows
+	 * its own text while none is set, so the links it would show are repeated here.
+	 *
+	 * @param string $link        Our link.
+	 * @param bool   $is_checkbox Whether the text is the label of WooCommerce's own checkbox.
 	 *
 	 * @return string
 	 */
-	private static function get_default_terms_text(): string {
+	private static function get_default_terms_text( string $link, bool $is_checkbox ): string {
 		$links         = [];
 		$terms_page_id = function_exists( 'wc_terms_and_conditions_page_id' ) ? \wc_terms_and_conditions_page_id() : 0;
 		if ( $terms_page_id && 'publish' === get_post_status( $terms_page_id ) ) {
 			$links[] = sprintf( '<a href="%s" target="_blank">%s</a>', esc_url( get_permalink( $terms_page_id ) ), esc_html( get_the_title( $terms_page_id ) ) );
 		}
-		$links[] = get_the_privacy_policy_link();
-		$links   = array_filter( $links );
-		if ( ! $links ) {
-			return '';
-		}
-		return sprintf(
+		$links[]   = get_the_privacy_policy_link();
+		$links     = array_filter( $links );
+		$has_links = ! empty( $links );
+		$agreed    = wp_sprintf( '%l', $has_links ? $links : [ $link ] );
+		$text      = $is_checkbox
 			/* translators: %s: links to the site's terms and privacy pages. */
-			__( 'By proceeding with your purchase you agree to our %s.', 'newspack-plugin' ),
-			wp_sprintf( '%l', $links )
-		);
+			? sprintf( __( 'You must accept our %s to continue with your purchase.', 'newspack-plugin' ), $agreed )
+			/* translators: %s: links to the site's terms and privacy pages. */
+			: sprintf( __( 'By proceeding with your purchase you agree to our %s.', 'newspack-plugin' ), $agreed );
+		return $has_links ? $text . ' ' . $link : $text;
 	}
 
 	/**
