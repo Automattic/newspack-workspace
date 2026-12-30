@@ -238,6 +238,24 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The story pages use block settings and existing block styles only. They have several outer blocks,
+	 * because WordPress locks a pattern with a single one to its content and hides the settings of its lists.
+	 */
+	public function test_story_pages_need_no_styles_and_stay_editable() {
+		foreach ( [ 'year-in-stories', 'what-changed' ] as $name ) {
+			$parsed = parse_blocks( $this->get_content( dirname( __DIR__ ) . "/patterns/pages/$name.php" ) );
+			$this->assertGreaterThan( 1, count( array_filter( array_column( $parsed, 'blockName' ) ) ), $name );
+
+			foreach ( $this->flatten( $parsed ) as $block ) {
+				foreach ( array_filter( explode( ' ', $block['attrs']['className'] ?? '' ) ) as $class ) {
+					$this->assertStringStartsWith( 'is-style-', $class, $name );
+				}
+				$this->assertArrayNotHasKey( 'css', $block['attrs']['style'] ?? [], $name );
+			}
+		}
+	}
+
+	/**
 	 * A page pattern stays with its plugin's block, and goes when the block is missing or a stand-in.
 	 */
 	public function test_removes_page_patterns_without_their_plugin() {
