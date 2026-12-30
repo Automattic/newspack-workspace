@@ -49,9 +49,12 @@ const getCornerBlock = ( root: HTMLElement, isRTL: boolean ): HTMLElement | null
 const getElementBelow = ( element: HTMLElement, content: HTMLElement ): HTMLElement | null => {
 	let current: HTMLElement | null = element;
 	while ( current && current !== content ) {
-		const next = current.nextElementSibling;
-		if ( next instanceof HTMLElement && isVisible( next ) && ! current.matches( '.wp-block-column' ) ) {
-			return next;
+		let next = current.matches( '.wp-block-column' ) ? null : current.nextElementSibling;
+		while ( next ) {
+			if ( next instanceof HTMLElement && isVisible( next ) ) {
+				return next;
+			}
+			next = next.nextElementSibling;
 		}
 		current = current.parentElement;
 	}

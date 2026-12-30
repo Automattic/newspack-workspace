@@ -71,6 +71,10 @@ describe( 'makeRoomForCloseButton', () => {
 
 	it.each( [
 		[ 'a form after a short label', '<p data-top="8">Label</p><div class="wp-block-newspack-blocks-donate" data-top="40"></div>' ],
+		[
+			'a form after a hidden field',
+			'<p data-top="8">Label</p><input type="hidden" data-width="0" /><div class="wp-block-newspack-blocks-donate" data-top="40"></div>',
+		],
 		[ 'text in a narrow column', columns( column( HEADING ), column( HEADING.replace( '<h2', '<h2 data-left="240" data-width="128"' ), 240 ) ) ],
 		[ 'a form', '<div class="wp-block-newspack-blocks-donate" data-top="32"></div>' ],
 		[ 'an image too small to go under it', IMAGE.replace( '<img', '<img data-height="40"' ) ],

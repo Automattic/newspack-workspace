@@ -670,10 +670,13 @@ $width__tablet: 782px;
 
 		&.newspack-popup--close-on-corner:not(.newspack-lightbox-close-button-background, .newspack-popup--scrolled) .newspack-lightbox__close::before {
 			background: radial-gradient(circle at left bottom, transparent calc(var(--newspack-popup-close-size) / 2 - 0.5px), var(--newspack-popup-background) calc(var(--newspack-popup-close-size) / 2));
+			bottom: 50%;
 			content: "";
-			inset: 0 0 50% 50%;
+			left: 50%;
 			pointer-events: none;
 			position: absolute;
+			right: 0;
+			top: 0;
 		}
 
 		.newspack-popup__content .newspack-popup__beside-close {
