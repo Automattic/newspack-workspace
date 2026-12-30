@@ -7,10 +7,14 @@
  */
 
 use Newspack\Block_Theme_Guard;
+use Newspack\Blocks\My_Account_Button\My_Account_Button_Block;
 use Newspack\Emails;
 use Newspack\Group_Subscription_MyAccount;
+use Newspack\My_Account_Donations;
+use Newspack\My_Account_Invoices;
 use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
+use Newspack\Wizards\Newspack\Emails_Section;
 use Newspack\WooCommerce_My_Account;
 
 /**
@@ -40,7 +44,10 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 	public function set_up() {
 		parent::set_up();
 		require_once __DIR__ . '/../../mocks/wc-mocks.php';
-		require_once __DIR__ . '/../../mocks/newsletters-mocks.php';
+		require_once __DIR__ . '/../../mocks/wc-my-account.php';
+		if ( 'test_without_newsletters_nothing_waits_for_an_email' !== $this->getName( false ) ) {
+			require_once __DIR__ . '/../../mocks/newsletters-mocks.php';
+		}
 		if ( ! class_exists( 'WooCommerce' ) ) {
 			eval( 'class WooCommerce {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stub, isolated to a separate process.
 		}
@@ -234,5 +241,110 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 			]
 		);
 		$this->assertFalse( Reader_Activation::is_reader_without_password( $user_id ), 'After an update.' );
+	}
+
+	/**
+	 * Donations and invoices come with Newspack's My Account, and not on the classic theme.
+	 *
+	 * @testWith ["newspack-theme", false]
+	 *           ["newspack-block-theme", true]
+	 *
+	 * @param string $theme   Active theme.
+	 * @param bool   $has_ours Whether the site gets them.
+	 */
+	public function test_donations_and_invoices_follow_the_account( $theme, $has_ours ) {
+		$this->use_theme( $theme );
+		remove_all_actions( 'init' );
+		remove_all_filters( 'woocommerce_get_query_vars' );
+
+		My_Account_Donations::init();
+		$this->assertSame( $has_ours, false !== has_action( 'init', [ My_Account_Donations::class, 'register_hooks' ] ) );
+		My_Account_Invoices::register_hooks();
+		$this->assertSame( $has_ours, false !== has_filter( 'woocommerce_get_query_vars', [ My_Account_Invoices::class, 'add_query_vars' ] ) );
+	}
+
+	/**
+	 * "Forgot password" sends WooCommerce's email, whose link opens My Account, and not
+	 * again right away.
+	 */
+	public function test_forgot_password_sends_woocommerce_email_once() {
+		$this->use_theme( 'newspack-block-theme' );
+		$user_id = $this->sign_in_reader();
+		if ( ! function_exists( 'WC' ) ) {
+			eval( 'function WC() { return new class() { public function mailer() {} }; }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stub, isolated to a separate process.
+		}
+		$logins = [];
+		add_action(
+			'woocommerce_reset_password_notification',
+			function( $login, $key ) use ( &$logins ) {
+				$this->assertInstanceOf( WP_User::class, check_password_reset_key( $key, $login ) );
+				$logins[] = $login;
+			},
+			10,
+			2
+		);
+		$send = new ReflectionMethod( WooCommerce_My_Account::class, 'send_password_reset_email' );
+		$send->setAccessible( true );
+
+		$this->assertTrue( $send->invoke( null, get_userdata( $user_id ) ) );
+		$this->assertWPError( $send->invoke( null, get_userdata( $user_id ) ) );
+		$this->assertSame( [ get_userdata( $user_id )->user_login ], $logins );
+	}
+
+	/**
+	 * Without Newspack Newsletters the site can't email the links that confirm an email
+	 * change or an account deletion, so My Account offers neither.
+	 */
+	public function test_without_newsletters_nothing_waits_for_an_email() {
+		$this->use_theme( 'newspack-block-theme' );
+		$user_id = $this->sign_in_reader();
+
+		$this->assertFalse( WooCommerce_My_Account::can_email_confirmation_links() );
+		$this->assertFalse( WooCommerce_My_Account::is_email_change_enabled() );
+		$this->assertWPError( WooCommerce_My_Account::request_email_change( $user_id, 'new@example.test' ) );
+		ob_start();
+		My_Account_UI_V1::delete_account_modal();
+		$this->assertSame( '', ob_get_clean() );
+
+		remove_all_filters( 'newspack_reader_activation_enabled' );
+		$this->assertTrue( WooCommerce_My_Account::is_email_change_enabled(), 'Unchanged with Audience Management on.' );
+	}
+
+	/**
+	 * Publishers can edit the emails My Account sends, and still not the sign-in ones.
+	 */
+	public function test_account_emails_are_listed_in_settings() {
+		$get_types = new ReflectionMethod( Emails_Section::class, 'get_account_email_types' );
+		$get_types->setAccessible( true );
+		$configs = array_fill_keys(
+			[ 'reader-activation-delete-account', 'reader-activation-change-email', 'reader-activation-change-email-cancel', 'reader-activation-account-deleted', 'reader-activation-magic-link' ],
+			[ 'chip' => 'auth-account' ]
+		);
+
+		$this->use_theme( 'newspack-block-theme' );
+		$listed = Emails_Section::filter_configs_by_ra_state( false, $configs, $get_types->invoke( null ) );
+		$this->assertSame( array_slice( array_keys( $configs ), 0, 4 ), array_keys( $listed ) );
+
+		$this->use_theme( 'newspack-theme' );
+		$this->assertSame( [], Emails_Section::filter_configs_by_ra_state( false, $configs, $get_types->invoke( null ) ) );
+	}
+
+	/**
+	 * The header's My Account button links a signed-out reader to the account page, since
+	 * there is no sign-in modal, and stays away on the classic theme.
+	 */
+	public function test_header_button_links_to_the_account_page() {
+		$this->use_theme( 'newspack-theme' );
+		$this->assertSame( '', My_Account_Button_Block::render_block( [] ) );
+
+		$this->use_theme( 'newspack-block-theme' );
+		WP_Block_Supports::$block_to_render = [
+			'blockName' => 'newspack/my-account-button',
+			'attrs'     => [],
+		];
+		$button = My_Account_Button_Block::render_block( [] );
+		$this->assertStringContainsString( 'href="' . esc_url( \Newspack\My_Account::get_endpoint_url() ) . '"', $button );
+		$this->assertStringNotContainsString( 'data-newspack-reader-account-link', $button );
+		$this->assertStringContainsString( 'Sign in', $button );
 	}
 }

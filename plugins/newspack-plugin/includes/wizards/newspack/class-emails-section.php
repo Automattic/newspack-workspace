@@ -7,12 +7,15 @@
 
 namespace Newspack\Wizards\Newspack;
 
+use Newspack\Account_Deleted_Email;
 use Newspack\Donations;
 use Newspack\Emails;
 use Newspack\Reader_Activation;
+use Newspack\Reader_Activation_Emails;
 use Newspack\Reader_Revenue_Emails;
 use Newspack\Wizards\Wizard_Section;
 use Newspack\WooCommerce_Emails;
+use Newspack\WooCommerce_My_Account;
 use WP_Error;
 use WP_REST_Server;
 
@@ -421,11 +424,11 @@ class Emails_Section extends Wizard_Section {
 			$wc_configs       = array_filter( $wc_configs, fn( $config ) => ! $is_commerce( $config ) );
 		}
 
-		// RA gating applies only to Newspack-source configs (the auth/account
-		// flows have no use without RA). WC configs are gated by their own
+		// RA gating applies only to Newspack-source configs (the auth flows have
+		// no use without RA, and the account ones only with Newspack's My Account). WC configs are gated by their own
 		// plugin_dependency at registration time and surface regardless of
 		// RA state.
-		$newspack_configs = self::filter_configs_by_ra_state( Reader_Activation::is_enabled(), $newspack_configs );
+		$newspack_configs = self::filter_configs_by_ra_state( Reader_Activation::is_enabled(), $newspack_configs, self::get_account_email_types() );
 
 		// Resolve each newspack-source config to a Newspack post + serialized
 		// payload via the existing Emails::get_emails() pipeline.
@@ -485,12 +488,30 @@ class Emails_Section extends Wizard_Section {
 	}
 
 	/**
+	 * The emails Newspack's My Account sends, which it also does on the Newspack Block
+	 * Theme with Reader Activation off.
+	 *
+	 * @return string[] Email types; none when the site uses WooCommerce's own My Account.
+	 */
+	private static function get_account_email_types(): array {
+		if ( ! WooCommerce_My_Account::is_newspack_account_active() ) {
+			return [];
+		}
+		return [
+			Reader_Activation_Emails::EMAIL_TYPES['DELETE_ACCOUNT'],
+			Reader_Activation_Emails::EMAIL_TYPES['CHANGE_EMAIL'],
+			Reader_Activation_Emails::EMAIL_TYPES['CHANGE_EMAIL_CANCEL'],
+			Account_Deleted_Email::EMAIL_TYPE,
+		];
+	}
+
+	/**
 	 * Restrict configs to the set visible in the wizard given the current
 	 * Reader Activation state.
 	 *
 	 * When RA is enabled, all configs are visible. When it's disabled, only
-	 * reader-revenue configs surface — the auth/account flows have no use
-	 * without RA. Membership is keyed off the config's `chip` field
+	 * reader-revenue configs and the given account emails surface — the auth
+	 * flows have no use without RA. Membership is keyed off the config's `chip` field
 	 * (`'reader-revenue'`) rather than a hardcoded provider-specific
 	 * constant: any new reader-revenue provider that declares
 	 * `category: 'reader-revenue'` (and therefore inherits
@@ -502,17 +523,19 @@ class Emails_Section extends Wizard_Section {
 	 * without toggling `Reader_Activation::is_enabled()` (which hard-returns
 	 * true in the test environment).
 	 *
-	 * @param bool  $ra_enabled Whether Reader Activation is enabled.
-	 * @param array $configs    Configs keyed by type.
+	 * @param bool     $ra_enabled    Whether Reader Activation is enabled.
+	 * @param array    $configs       Configs keyed by type.
+	 * @param string[] $account_types Types of the account emails the site sends without Reader Activation.
 	 * @return array Configs filtered to the visible set for the given RA state.
 	 */
-	public static function filter_configs_by_ra_state( bool $ra_enabled, array $configs ): array {
+	public static function filter_configs_by_ra_state( bool $ra_enabled, array $configs, array $account_types = [] ): array {
 		if ( $ra_enabled ) {
 			return $configs;
 		}
 		return array_filter(
 			$configs,
-			fn( $config ) => 'reader-revenue' === ( $config['chip'] ?? '' )
+			fn( $config, $type ) => 'reader-revenue' === ( $config['chip'] ?? '' ) || in_array( $type, $account_types, true ),
+			ARRAY_FILTER_USE_BOTH
 		);
 	}
 

@@ -554,7 +554,7 @@ class WooCommerce_My_Account {
 
 		$is_error = false;
 		if ( \wp_verify_nonce( $nonce, self::RESET_PASSWORD_URL_PARAM ) ) {
-			$result  = \retrieve_password( \wp_get_current_user()->user_email );
+			$result  = self::send_password_reset_email( \wp_get_current_user() );
 			$message = __( 'Check your email for a link to set a new password.', 'newspack-plugin' );
 			if ( \is_wp_error( $result ) ) {
 				Logger::error( 'Error resetting password: ' . $result->get_error_message() );
@@ -573,6 +573,43 @@ class WooCommerce_My_Account {
 			)
 		);
 		exit;
+	}
+
+	/**
+	 * Email a signed-in reader a link to set a new password. Without Audience Management
+	 * it is WooCommerce's email: WordPress's links to wp-login.php, not to My Account.
+	 *
+	 * @param \WP_User $user The reader.
+	 *
+	 * @return true|\WP_Error
+	 */
+	private static function send_password_reset_email( \WP_User $user ) {
+		if ( Reader_Activation::is_enabled() || ! function_exists( 'WC' ) ) {
+			return \retrieve_password( $user->user_email );
+		}
+		$errors = Reader_Activation::rate_limit_lost_password( new \WP_Error(), $user );
+		if ( $errors->has_errors() ) {
+			return $errors;
+		}
+		$key = \get_password_reset_key( $user );
+		if ( \is_wp_error( $key ) ) {
+			return $key;
+		}
+		WC()->mailer();
+		/** This action is documented in WooCommerce's WC_Shortcode_My_Account::retrieve_password(). */
+		\do_action( 'woocommerce_reset_password_notification', $user->user_login, $key );
+		return true;
+	}
+
+	/**
+	 * Whether My Account can email a reader the link that confirms an email change or an
+	 * account deletion. Those emails need Newspack Newsletters, which Audience Management
+	 * already requires.
+	 *
+	 * @return bool
+	 */
+	public static function can_email_confirmation_links(): bool {
+		return Reader_Activation::is_enabled() || Emails::supports_emails();
 	}
 
 	/**
@@ -1355,9 +1392,9 @@ class WooCommerce_My_Account {
 		/**
 		 * Filters whether or not to allow email changes in My Account.
 		 *
-		 * @param bool $enabled Whether or not to allow email changes.
+		 * @param bool $enabled Whether or not to allow email changes. True when the site can email the links that confirm one.
 		 */
-		return \apply_filters( 'newspack_email_change_enabled', true );
+		return \apply_filters( 'newspack_email_change_enabled', self::can_email_confirmation_links() );
 	}
 
 	/**

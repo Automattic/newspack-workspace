@@ -241,6 +241,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 	</div>
 </section>
 
+	<?php if ( WooCommerce_My_Account::can_email_confirmation_links() ) : ?>
 <section id="delete-account" class="newspack-my-account__settings-row">
 	<div class="newspack-ui__box newspack-ui__box--border newspack-my-account__settings-card">
 		<div class="newspack-my-account__settings-row-header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--justify-between newspack-ui__stack--align-center newspack-ui__stack--gap-3">
@@ -254,6 +255,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 		</div>
 	</div>
 </section>
+	<?php endif; ?>
 <?php endif; ?>
 
 <?php \do_action( 'newspack_woocommerce_after_edit_account_form' ); ?>

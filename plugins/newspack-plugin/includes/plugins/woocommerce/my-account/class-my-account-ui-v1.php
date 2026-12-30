@@ -756,8 +756,8 @@ class My_Account_UI_V1 {
 	public static function delete_account_modal() {
 		$user = \wp_get_current_user();
 
-		// Only if the user is logged in and a reader.
-		if ( ! \is_user_logged_in() || ! Reader_Activation::is_user_reader( $user ) ) {
+		// Only if the user is logged in and a reader, and can get the link that confirms it.
+		if ( ! \is_user_logged_in() || ! Reader_Activation::is_user_reader( $user ) || ! WooCommerce_My_Account::can_email_confirmation_links() ) {
 			return;
 		}
 
