@@ -64,8 +64,7 @@ class WooCommerce_My_Account {
 		\add_filter( 'woocommerce_payment_methods_list_item', [ __CLASS__, 'remove_braintree_edit_actions' ], 20, 2 );
 		\add_filter( 'woocommerce_order_button_text', [ __CLASS__, 'change_payment_method_button_text' ], 25 );
 
-		// Newspack's My Account. Hooked as the plugin loads, so the guards on email changes
-		// run before WooCommerce's form handlers, which use the same hooks and priority.
+		// Newspack's My Account.
 		if ( self::is_newspack_account_active() ) {
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_messages' ] );
 			\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_scripts' ] );
@@ -73,7 +72,8 @@ class WooCommerce_My_Account {
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_delete_account' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'add_delete_account_sign_in_notice' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'redirect_to_account_details' ] );
-			\add_action( 'template_redirect', [ __CLASS__, 'edit_account_prevent_email_update' ] );
+			// Before WooCommerce saves the form at the default priority, whichever plugin loads first.
+			\add_action( 'template_redirect', [ __CLASS__, 'edit_account_prevent_email_update' ], 5 );
 			\add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'rest_prevent_email_update' ], 10, 3 );
 			\add_action( 'woocommerce_save_account_details', [ __CLASS__, 'handle_email_change_request' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_cancel_email_change' ] );
@@ -367,6 +367,9 @@ class WooCommerce_My_Account {
 	 * Enqueue front-end scripts.
 	 */
 	public static function enqueue_scripts() {
+		if ( ! function_exists( 'WC' ) ) {
+			return;
+		}
 		if (
 			( function_exists( 'is_account_page' ) && is_account_page() )
 			|| ( function_exists( 'is_checkout' ) && is_checkout() )
@@ -1797,7 +1800,7 @@ class WooCommerce_My_Account {
 	 * Handle email change verification.
 	 */
 	public static function handle_verify_email_change() {
-		if ( ! self::is_email_change_enabled() || ! \is_user_logged_in() ) {
+		if ( ! function_exists( 'wc_get_endpoint_url' ) || ! self::is_email_change_enabled() || ! \is_user_logged_in() ) {
 			return;
 		}
 		$secret = filter_input( INPUT_GET, self::VERIFY_EMAIL_CHANGE_PARAM, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
@@ -1824,7 +1827,7 @@ class WooCommerce_My_Account {
 	 * Handle email change cancellation.
 	 */
 	public static function handle_cancel_email_change() {
-		if ( ! self::is_email_change_enabled() || ! \is_user_logged_in() ) {
+		if ( ! function_exists( 'wc_get_endpoint_url' ) || ! self::is_email_change_enabled() || ! \is_user_logged_in() ) {
 			return;
 		}
 		$secret = filter_input( INPUT_GET, self::CANCEL_EMAIL_CHANGE_PARAM, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
