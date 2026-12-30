@@ -140,6 +140,10 @@ final class Block_Fallbacks {
 				'save'      => 'wrapper',
 				'className' => 'newspack-responsive-container-breakpoint--{view}',
 			],
+			'newspack-newsletters/subscribe'           => [
+				'edit'        => 'placeholder',
+				'placeholder' => __( 'Newsletter sign-up form', 'newspack-block-theme' ),
+			],
 			'newspack/comments-panel'                  => [
 				'render' => null,
 				'edit'   => 'inner',

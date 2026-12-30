@@ -38,6 +38,7 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 		'newspack-blocks/content-loop-item'        => 'newspack-content-blocks/src/blocks/content-loop-item/block.json',
 		'newspack-blocks/content-loop-sponsor'     => 'newspack-content-blocks/src/blocks/content-loop-sponsor/block.json',
 		'newspack-blocks/content-loop-tag-labels'  => 'newspack-content-blocks/src/blocks/content-loop-tag-labels/block.json',
+		'newspack-newsletters/subscribe'           => 'newspack-newsletters/src/blocks/subscribe/block.json',
 	];
 
 	/**

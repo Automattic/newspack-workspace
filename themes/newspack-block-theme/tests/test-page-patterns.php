@@ -1,0 +1,193 @@
+<?php
+/**
+ * Page pattern tests.
+ *
+ * @package Newspack_Block_Theme
+ */
+
+use Newspack_Block_Theme\Block_Fallbacks;
+use Newspack_Block_Theme\Patterns;
+
+/**
+ * Tests the full-page patterns WordPress offers for a new page.
+ */
+class Test_Page_Patterns extends WP_UnitTestCase {
+	/**
+	 * Names of the plugin blocks a test registered.
+	 *
+	 * @var string[]
+	 */
+	private $registered = [];
+
+	/**
+	 * Removes the blocks, patterns and styles the test left.
+	 */
+	public function tear_down() {
+		array_map( 'unregister_block_type', $this->registered );
+		$this->registered = [];
+		wp_dequeue_style( Patterns::MAGAZINE );
+		wp_deregister_style( Patterns::MAGAZINE );
+		foreach ( array_keys( Patterns::PAGE_PATTERN_BLOCKS ) as $name ) {
+			if ( WP_Block_Patterns_Registry::get_instance()->is_registered( $name ) ) {
+				unregister_block_pattern( $name );
+			}
+		}
+		parent::tear_down();
+	}
+
+	/**
+	 * Every page pattern file, with its headers and markup.
+	 *
+	 * @return array[] Test arguments, keyed by pattern name.
+	 */
+	public function page_patterns() {
+		$patterns = [];
+		foreach ( glob( dirname( __DIR__ ) . '/patterns/pages/*.php' ) as $file ) {
+			$headers = get_file_data(
+				$file,
+				[
+					'title'       => 'Title',
+					'slug'        => 'Slug',
+					'categories'  => 'Categories',
+					'blockTypes'  => 'Block Types',
+					'postTypes'   => 'Post Types',
+					'description' => 'Description',
+				]
+			);
+			$patterns[ $headers['slug'] ] = [ $headers, $file ];
+		}
+		return $patterns;
+	}
+
+	/**
+	 * Renders a pattern file.
+	 *
+	 * @param string $file Path to the pattern.
+	 * @return string Block markup.
+	 */
+	private function get_content( $file ) {
+		ob_start();
+		require $file;
+		return ob_get_clean();
+	}
+
+	/**
+	 * All blocks of a pattern, inner blocks included.
+	 *
+	 * @param array[] $blocks Parsed blocks.
+	 * @return array[] Flat list of blocks.
+	 */
+	private function flatten( $blocks ) {
+		$flat = [];
+		foreach ( $blocks as $block ) {
+			if ( $block['blockName'] ) {
+				$flat = array_merge( $flat, [ $block ], $this->flatten( $block['innerBlocks'] ) );
+			}
+		}
+		return $flat;
+	}
+
+	/**
+	 * A page pattern is offered for new pages only, so new posts keep the theme's template picker.
+	 *
+	 * @dataProvider page_patterns
+	 *
+	 * @param array $headers Pattern headers.
+	 */
+	public function test_is_a_starter_pattern_for_pages_only( $headers ) {
+		$this->assertSame( 'core/post-content', $headers['blockTypes'] );
+		$this->assertSame( 'page', $headers['postTypes'] );
+		$this->assertSame( 'newspack-block-theme-pages', $headers['categories'] );
+		$this->assertTrue( WP_Block_Pattern_Categories_Registry::get_instance()->is_registered( $headers['categories'] ) );
+		$this->assertNotEmpty( $headers['title'] );
+		$this->assertNotEmpty( $headers['description'] );
+	}
+
+	/**
+	 * A page pattern leaves the title to the template, follows the site's own fonts and content,
+	 * and names a block of another plugin only when the pattern depends on it or the theme has a stand-in for it.
+	 *
+	 * @dataProvider page_patterns
+	 *
+	 * @param array  $headers Pattern headers.
+	 * @param string $file    Path to the pattern.
+	 */
+	public function test_works_on_any_site( $headers, $file ) {
+		$content = $this->get_content( $file );
+		$blocks  = $this->flatten( parse_blocks( $content ) );
+		$this->assertNotEmpty( $blocks );
+
+		$this->assertStringNotContainsString( '<h1', $content );
+		$this->assertStringNotContainsStringIgnoringCase( 'fontFamily', $content );
+		$this->assertStringNotContainsStringIgnoringCase( 'font-family', $content );
+
+		$plugin = strtok( Patterns::PAGE_PATTERN_BLOCKS[ $headers['slug'] ], '/' );
+		foreach ( $blocks as $block ) {
+			$name = $block['blockName'];
+			$this->assertTrue( 0 === strpos( $name, 'core/' ) || strtok( $name, '/' ) === $plugin || in_array( $name, Block_Fallbacks::get_names(), true ), $name );
+
+			foreach ( [ 'categories', 'tags', 'authors', 'specificPosts', 'lists' ] as $attribute ) {
+				$this->assertArrayNotHasKey( $attribute, $block['attrs'], $name );
+			}
+			$query = $block['attrs']['query'] ?? [];
+			$this->assertEmpty( $query['taxQuery'] ?? [], $name );
+			$this->assertEmpty( $query['woocommerceHandPickedProducts'] ?? [], $name );
+		}
+	}
+
+	/**
+	 * The two lists of the news page never repeat a story.
+	 */
+	public function test_news_lists_leave_out_repeated_stories() {
+		$blocks = $this->flatten( parse_blocks( $this->get_content( dirname( __DIR__ ) . '/patterns/pages/magazine-news.php' ) ) );
+		$loops  = array_values( wp_list_filter( $blocks, [ 'blockName' => 'newspack-blocks/content-loop' ] ) );
+
+		$this->assertCount( 2, $loops );
+		$this->assertSame( 9, $loops[0]['attrs']['postsToShow'] + $loops[1]['attrs']['postsToShow'] );
+		foreach ( $loops as $loop ) {
+			$this->assertNotFalse( $loop['attrs']['deduplicate'] ?? true );
+		}
+	}
+
+	/**
+	 * A page pattern stays with its plugin's block, and goes when the block is missing or a stand-in.
+	 */
+	public function test_removes_page_patterns_without_their_plugin() {
+		$patterns = WP_Block_Patterns_Registry::get_instance();
+		$types    = WP_Block_Type_Registry::get_instance();
+		foreach ( Patterns::PAGE_PATTERN_BLOCKS as $name => $block ) {
+			if ( ! $patterns->is_registered( $name ) ) {
+				register_block_pattern(
+					$name,
+					[
+						'title'   => $name,
+						'content' => '',
+					]
+				);
+			}
+		}
+		$this->assertTrue( Block_Fallbacks::is_stand_in( 'newspack-blocks/content-loop' ) );
+		$this->assertFalse( $types->is_registered( 'woocommerce/product-collection' ) );
+		register_block_type( 'woocommerce/product-collection' );
+		$this->registered[] = 'woocommerce/product-collection';
+
+		Patterns::remove_unavailable_page_patterns();
+		$this->assertFalse( $patterns->is_registered( 'newspack-block-theme/page-magazine-news' ) );
+		$this->assertTrue( $patterns->is_registered( 'newspack-block-theme/page-magazine-shop' ) );
+
+		unregister_block_type( array_pop( $this->registered ) );
+		Patterns::remove_unavailable_page_patterns();
+		$this->assertFalse( $patterns->is_registered( 'newspack-block-theme/page-magazine-shop' ) );
+	}
+
+	/**
+	 * The magazine styles load with a block that has their class, and with no other.
+	 */
+	public function test_magazine_styles_load_only_where_used() {
+		do_blocks( '<!-- wp:group {"className":"newspack-magazine-other"} --><div class="wp-block-group newspack-magazine-other"></div><!-- /wp:group -->' );
+		$this->assertFalse( wp_style_is( Patterns::MAGAZINE ) );
+
+		do_blocks( '<!-- wp:group {"className":"mine newspack-magazine"} --><div class="wp-block-group mine newspack-magazine"></div><!-- /wp:group -->' );
+		$this->assertTrue( wp_style_is( Patterns::MAGAZINE ) );
+	}
+}

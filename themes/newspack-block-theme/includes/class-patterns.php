@@ -14,6 +14,19 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Patterns {
 	/**
+	 * Blocks from plugins that each full-page pattern is built around, keyed by pattern name.
+	 */
+	const PAGE_PATTERN_BLOCKS = [
+		'newspack-block-theme/page-magazine-news' => 'newspack-blocks/content-loop',
+		'newspack-block-theme/page-magazine-shop' => 'woocommerce/product-collection',
+	];
+
+	/**
+	 * Handle of the magazine patterns' styles, which is also the class of their outer block.
+	 */
+	const MAGAZINE = 'newspack-magazine';
+
+	/**
 	 * Initializer.
 	 */
 	public static function init() {
@@ -29,6 +42,14 @@ final class Patterns {
 
 		// Register our own pattern categories.
 		\add_action( 'init', [ __CLASS__, 'block_pattern_categories' ] );
+
+		// After the theme's stand-in blocks register at 20, so they can be told from the real ones.
+		\add_action( 'init', [ __CLASS__, 'remove_unavailable_page_patterns' ], 21 );
+
+		// Load the magazine patterns' styles in the editor, and on the pages that use them.
+		\add_action( 'enqueue_block_assets', [ __CLASS__, 'enqueue_magazine_styles_in_editor' ] );
+		\add_filter( 'render_block_core/group', [ __CLASS__, 'enqueue_magazine_styles' ], 10, 2 );
+		\add_filter( 'render_block_woocommerce/product-collection', [ __CLASS__, 'enqueue_magazine_styles' ], 10, 2 );
 
 		// Give new header and footer template parts starting content. Priority 9 so core's block hooks pass, at 10, sees it.
 		\add_filter( 'rest_pre_insert_wp_template_part', [ __CLASS__, 'template_part_starter_content' ], 9, 2 );
@@ -136,6 +157,59 @@ final class Patterns {
 				'description' => __( 'Sections for building a front page or landing page, such as a lead story banner, an opinion strip or a newsletter sign-up.', 'newspack-block-theme' ),
 			)
 		);
+
+		register_block_pattern_category(
+			'newspack-block-theme-pages',
+			array(
+				'label'       => __( 'Newspack Theme - Pages', 'newspack-block-theme' ),
+				'description' => __( 'Full pages to start from, filled with your own stories or products.', 'newspack-block-theme' ),
+			)
+		);
+	}
+
+	/**
+	 * Unregisters the full-page patterns whose plugin is not active, so a new page doesn't
+	 * offer one that would insert blocks the site can't show.
+	 */
+	public static function remove_unavailable_page_patterns(): void {
+		foreach ( self::PAGE_PATTERN_BLOCKS as $pattern => $block ) {
+			$is_available = \WP_Block_Type_Registry::get_instance()->is_registered( $block ) && ! Block_Fallbacks::is_stand_in( $block );
+			if ( ! $is_available && \WP_Block_Patterns_Registry::get_instance()->is_registered( $pattern ) ) {
+				\unregister_block_pattern( $pattern );
+			}
+		}
+	}
+
+	/**
+	 * Loads the magazine patterns' styles when a block with their class renders.
+	 *
+	 * @param string $content Block markup.
+	 * @param array  $block   Parsed block.
+	 * @return string The block markup, unchanged.
+	 */
+	public static function enqueue_magazine_styles( $content, $block = [] ) {
+		if ( in_array( self::MAGAZINE, explode( ' ', $block['attrs']['className'] ?? '' ), true ) ) {
+			self::enqueue_magazine_stylesheet();
+		}
+		return $content;
+	}
+
+	/**
+	 * Loads the magazine patterns' styles in the editor, where either can be inserted at any time.
+	 */
+	public static function enqueue_magazine_styles_in_editor(): void {
+		if ( \wp_should_load_block_editor_scripts_and_styles() ) {
+			self::enqueue_magazine_stylesheet();
+		}
+	}
+
+	/**
+	 * Enqueues the magazine patterns' stylesheet.
+	 */
+	private static function enqueue_magazine_stylesheet(): void {
+		$file  = \get_parent_theme_file_path( 'dist/magazine.asset.php' );
+		$asset = is_readable( $file ) ? require $file : [];
+		\wp_enqueue_style( self::MAGAZINE, \get_parent_theme_file_uri( 'dist/magazine.css' ), [], $asset['version'] ?? \wp_get_theme( \get_template() )->get( 'Version' ) );
 	}
 
 	/**
