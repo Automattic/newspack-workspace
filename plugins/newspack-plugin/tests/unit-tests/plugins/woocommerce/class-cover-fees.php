@@ -120,6 +120,29 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 				public $calculations = 0;
 
 				/**
+				 * Cart contents.
+				 *
+				 * @var array
+				 */
+				public $cart_contents = [];
+
+				/**
+				 * Coupon discounts.
+				 *
+				 * @var array
+				 */
+				public $discounts = [];
+
+				/**
+				 * Coupon discounts applied to the cart.
+				 *
+				 * @return array
+				 */
+				public function get_coupon_discount_totals() {
+					return $this->discounts;
+				}
+
+				/**
 				 * Count a recalculation.
 				 */
 				public function calculate_totals() {
@@ -220,5 +243,67 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 		$_REQUEST['modal_checkout'] = '1';
 		$this->open_page( 'checkout', '<!-- wp:woocommerce/checkout /-->' );
 		$this->assert_fee_state( 1, 0, 'Modal checkout' );
+	}
+
+	/**
+	 * Submit the checkout form.
+	 *
+	 * @param mixed $selection Fee selection stored when the form is submitted.
+	 * @param array $form      Submitted fields.
+	 * @param array $discounts Coupon discounts applied to the cart.
+	 * @return mixed Fee selection the order is placed with.
+	 */
+	private function submit_checkout( $selection, array $form, array $discounts = [] ) {
+		$this->stub_woocommerce( $selection );
+		WC()->cart->discounts             = $discounts;
+		$GLOBALS['newspack_test_wc_page'] = 'checkout';
+		update_option( 'newspack_donations_allow_covering_fees_donations_only', 0 );
+		$_POST = $form;
+		WooCommerce_Cover_Fees::persist_submitted_fee_selection();
+		$_POST = [];
+		return WC()->session->get( WooCommerce_Cover_Fees::CUSTOM_FIELD_NAME );
+	}
+
+	/**
+	 * The order follows the checkbox the reader submits, whatever another tab stored.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_order_follows_the_submitted_checkbox() {
+		$this->assertNotFalse( has_action( 'woocommerce_checkout_process', [ WooCommerce_Cover_Fees::class, 'persist_submitted_fee_selection' ] ) );
+
+		$ticked = [
+			'payment_method'                          => 'stripe',
+			WooCommerce_Cover_Fees::CUSTOM_FIELD_NAME => '1',
+		];
+		$this->assertSame( 1, $this->submit_checkout( 0, $ticked ), 'Ticked here, cleared by another tab.' );
+		$this->assertSame( 0, $this->submit_checkout( 1, [ 'payment_method' => 'stripe' ] ), 'Not ticked here, ticked in another tab.' );
+	}
+
+	/**
+	 * No fee applies where the checkbox isn't offered.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_submitted_checkbox_is_ignored_where_it_is_not_offered() {
+		$ticked = [
+			'payment_method'                          => 'cod',
+			WooCommerce_Cover_Fees::CUSTOM_FIELD_NAME => '1',
+		];
+		$this->assertSame( 0, $this->submit_checkout( 1, $ticked ), 'Payment method without the checkbox' );
+		$ticked['payment_method'] = 'stripe';
+		$this->assertSame( 0, $this->submit_checkout( 1, $ticked, [ 'SAVE' => 5 ] ), 'Cart with a coupon' );
+	}
+
+	/**
+	 * Wallet buttons that place the order without the form keep the total the reader approved.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_order_without_the_form_keeps_the_selection() {
+		$this->assertSame( 1, $this->submit_checkout( 1, [ 'caller_page' => 'checkout' ] ) );
 	}
 }

@@ -21,6 +21,7 @@ class WooCommerce_Cover_Fees {
 	public static function init() {
 		\add_filter( 'woocommerce_checkout_fields', [ __CLASS__, 'add_checkout_fields' ] );
 		\add_action( 'woocommerce_checkout_update_order_review', [ __CLASS__, 'persist_fee_selection' ] );
+		\add_action( 'woocommerce_checkout_process', [ __CLASS__, 'persist_submitted_fee_selection' ] );
 		\add_action( 'template_redirect', [ __CLASS__, 'clear_unavailable_selection' ], 5 );
 		\add_action( 'woocommerce_cart_calculate_fees', [ __CLASS__, 'add_transaction_fee' ] );
 		\add_action( 'woocommerce_checkout_order_processed', [ __CLASS__, 'add_order_note' ], 1, 3 );
@@ -62,6 +63,23 @@ class WooCommerce_Cover_Fees {
 		} else {
 			\WC()->session->set( self::CUSTOM_FIELD_NAME, 0 );
 		}
+	}
+
+	/**
+	 * Persist the transaction fee selection submitted with the checkout form.
+	 *
+	 * The session is shared between tabs, so another tab can change the stored selection
+	 * while this form is open. WooCommerce calculates the order's totals right after this
+	 * hook. Wallet buttons that place an order without the form submit no payment method,
+	 * and keep the total the reader approved.
+	 */
+	public static function persist_submitted_fee_selection(): void {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- WooCommerce verifies the checkout nonce before this hook.
+		if ( ! isset( $_POST['payment_method'] ) ) {
+			return;
+		}
+		\WC()->session->set( self::CUSTOM_FIELD_NAME, self::should_apply_fee( $_POST ) ? 1 : 0 );
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
 	}
 
 	/**

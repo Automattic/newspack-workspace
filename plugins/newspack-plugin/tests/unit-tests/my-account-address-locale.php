@@ -90,12 +90,28 @@ class Newspack_Test_My_Account_Address_Locale extends WP_UnitTestCase {
 				public $needs_shipping = false;
 
 				/**
-				 * Whether the cart needs a shipping address.
+				 * Whether the store ships to the billing address only.
+				 *
+				 * @var bool
+				 */
+				public $billing_address_only = false;
+
+				/**
+				 * Whether the cart needs shipping.
+				 *
+				 * @return bool
+				 */
+				public function needs_shipping() {
+					return $this->needs_shipping;
+				}
+
+				/**
+				 * Whether the cart needs a separate shipping address.
 				 *
 				 * @return bool
 				 */
 				public function needs_shipping_address() {
-					return $this->needs_shipping;
+					return $this->needs_shipping && ! $this->billing_address_only;
 				}
 			},
 			'countries' => new class() {
@@ -208,6 +224,8 @@ class Newspack_Test_My_Account_Address_Locale extends WP_UnitTestCase {
 
 		WC()->cart->needs_shipping = true;
 		$this->assertSame( self::LOCALE, WooCommerce_My_Account::relax_address_locale( self::LOCALE ), 'Cart to ship' );
+		WC()->cart->billing_address_only = true;
+		$this->assertSame( self::LOCALE, WooCommerce_My_Account::relax_address_locale( self::LOCALE ), 'Cart to ship to the billing address' );
 		WC()->cart->needs_shipping = false;
 
 		$GLOBALS['newspack_test_is_account_page'] = true;
