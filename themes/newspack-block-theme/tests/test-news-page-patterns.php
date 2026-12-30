@@ -20,7 +20,9 @@ class Test_News_Page_Patterns extends WP_UnitTestCase {
 	 */
 	public function news_patterns() {
 		return [
+			'beat'       => [ 'beat', [ 1, 10 ] ],
 			'front-page' => [ 'front-page', [ 1, 4, 1, 2, 3, 2, 2 ] ],
+			'long-reads' => [ 'long-reads', [ 1, 2, 1, 4 ] ],
 		];
 	}
 
