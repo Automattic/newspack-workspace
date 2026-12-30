@@ -60,7 +60,7 @@
 <div class="wp-block-column"><!-- wp:newspack-blocks/content-loop {"metadata":{"name":"<?php esc_attr_e( 'Stories before the request: choose 2', 'newspack-block-theme' ); ?>"},"specificMode":true,"postsToShow":2} -->
 <!-- wp:newspack-blocks/content-loop-item {"style":{"spacing":{"blockGap":"var:preset|spacing|80"}}} -->
 <!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Story', 'newspack-block-theme' ); ?>"},"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
-<div class="wp-block-group"><!-- wp:post-featured-image {"isLink":true,"style":{"spacing":{"margin":{"bottom":"0"}}}} /-->
+<div class="wp-block-group"><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"4/3","style":{"spacing":{"margin":{"bottom":"0"}}}} /-->
 
 <!-- wp:post-title {"isLink":true,"fontSize":"large"} /-->
 
@@ -83,8 +83,8 @@
 <!-- /wp:heading -->
 
 <!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Request and form', 'newspack-block-theme' ); ?>"},"style":{"spacing":{"blockGap":"var:preset|spacing|40"}},"layout":{"type":"default"}} -->
-<div class="wp-block-group"><!-- wp:paragraph -->
-<p><?php esc_html_e( 'Each of these stories took time to report. If one of them mattered to you, a gift of any size helps.', 'newspack-block-theme' ); ?></p>
+<div class="wp-block-group"><!-- wp:paragraph {"fontSize":"large"} -->
+<p class="has-large-font-size"><?php esc_html_e( 'Each of these stories took time to report. If one of them mattered to you, a gift of any size helps.', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
 <!-- wp:newspack-blocks/donate {"className":"is-style-modern"} /--></div>
@@ -96,7 +96,7 @@
 <div class="wp-block-column"><!-- wp:newspack-blocks/content-loop {"metadata":{"name":"<?php esc_attr_e( 'Stories after the request: choose 2', 'newspack-block-theme' ); ?>"},"specificMode":true,"postsToShow":2} -->
 <!-- wp:newspack-blocks/content-loop-item {"style":{"spacing":{"blockGap":"var:preset|spacing|80"}}} -->
 <!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Story', 'newspack-block-theme' ); ?>"},"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
-<div class="wp-block-group"><!-- wp:post-featured-image {"isLink":true,"style":{"spacing":{"margin":{"bottom":"0"}}}} /-->
+<div class="wp-block-group"><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"4/3","style":{"spacing":{"margin":{"bottom":"0"}}}} /-->
 
 <!-- wp:post-title {"isLink":true,"fontSize":"large"} /-->
 
