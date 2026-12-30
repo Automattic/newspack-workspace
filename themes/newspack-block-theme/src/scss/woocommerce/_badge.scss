@@ -1,0 +1,11 @@
+@mixin badge($padding, $behind: transparent) {
+	background: color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--fill), $behind);
+	border: 0;
+	border-radius: var(--wp--custom--border--radius-small);
+	color: var(--wp--preset--color--contrast);
+	font-size: var(--wp--preset--font-size--xx-small);
+	font-weight: 600;
+	line-height: var(--wp--custom--line-height--xx-small);
+	padding: var(--wp--custom--spacing--10) $padding;
+	text-transform: none;
+}

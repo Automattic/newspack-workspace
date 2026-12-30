@@ -53,6 +53,15 @@ function is_checkout() {
 }
 
 /**
+ * Whether the request is for paying for an order.
+ *
+ * @return bool
+ */
+function is_checkout_pay_page() {
+	return newspack_block_theme_mock_conditional( 'is_checkout_pay_page' );
+}
+
+/**
  * Whether the store notice shows on every page.
  *
  * @return bool

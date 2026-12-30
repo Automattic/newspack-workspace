@@ -31,9 +31,13 @@ const templatePicker = path.join( __dirname, 'src', 'js', 'template-picker' );
 
 const style = [ path.join( __dirname, 'src', 'scss' ) ];
 const woocommerce = path.join( __dirname, 'src', 'scss', 'woocommerce' );
+const woocommerceParts = {
+	'woocommerce-shop': path.join( woocommerce, 'shop' ),
+	'woocommerce-checkout': path.join( woocommerce, 'checkout' ),
+};
 
 const webpackConfig = getBaseWebpackConfig( {
-	entry: { editor, 'template-picker': templatePicker, ...blocks, style, woocommerce },
+	entry: { editor, 'template-picker': templatePicker, ...blocks, style, woocommerce, ...woocommerceParts },
 	output: {
 		path: path.join( __dirname, 'dist' ),
 	},

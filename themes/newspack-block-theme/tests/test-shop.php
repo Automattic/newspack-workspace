@@ -27,7 +27,6 @@ class Test_Shop extends WP_UnitTestCase {
 	public function tear_down() {
 		unset( $GLOBALS['newspack_block_theme_shop_page'], $GLOBALS['newspack_block_theme_wc_conditionals'], $GLOBALS['newspack_block_theme_wc_pages'], $GLOBALS['newspack_block_theme_review_count'], $GLOBALS['newspack_block_theme_upsells'], $GLOBALS['newspack_block_theme_hidden_products'] );
 		$_GET = [];
-		wp_dequeue_style( Shop::STYLE_HANDLE );
 		parent::tear_down();
 	}
 
@@ -41,18 +40,20 @@ class Test_Shop extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every pattern the shop templates load is one the theme registers.
+	 * Every pattern of the theme that the shop templates load is registered.
 	 */
 	public function test_templates_load_registered_patterns() {
 		$registry = \WP_Block_Patterns_Registry::get_instance();
+		$checked  = 0;
 		foreach ( Shop::TEMPLATES as $template ) {
 			$markup = file_get_contents( dirname( __DIR__ ) . '/templates/' . $template . '.html' ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
-			preg_match_all( '/<!-- wp:pattern {"slug":"([^"]+)"/', $markup, $slugs );
-			$this->assertNotEmpty( $slugs[1], $template );
+			preg_match_all( '/<!-- wp:pattern {"slug":"(newspack-block-theme\/[^"]+)"/', $markup, $slugs );
 			foreach ( $slugs[1] as $slug ) {
 				$this->assertTrue( $registry->is_registered( $slug ), $slug );
+				++$checked;
 			}
 		}
+		$this->assertGreaterThan( 0, $checked );
 	}
 
 	/**
@@ -67,38 +68,6 @@ class Test_Shop extends WP_UnitTestCase {
 		$edited->slug   = 'single-product';
 		$edited->source = 'custom';
 		$this->assertSame( [ $edited ], Shop::hide_shop_templates( [ $edited ], [], 'wp_template' ) );
-	}
-
-	/**
-	 * The shop stylesheet goes where WooCommerce's own stylesheets go.
-	 *
-	 * @dataProvider styled_pages
-	 *
-	 * @param string $conditional WooCommerce conditional that is true.
-	 * @param bool   $on_page     Whether the page itself loads the stylesheet.
-	 * @param bool   $on_list     Whether a list of products loads it.
-	 */
-	public function test_styles_follow_woocommerce( $conditional, $on_page, $on_list ) {
-		$GLOBALS['newspack_block_theme_wc_conditionals'] = [ $conditional ];
-
-		Shop::enqueue_styles();
-		$this->assertSame( $on_page, wp_style_is( Shop::STYLE_HANDLE ) );
-
-		$this->assertSame( 'list', Shop::enqueue_collection_styles( 'list' ) );
-		$this->assertSame( $on_list, wp_style_is( Shop::STYLE_HANDLE ) );
-	}
-
-	/**
-	 * Data provider for test_styles_follow_woocommerce.
-	 *
-	 * @return array[]
-	 */
-	public function styled_pages() {
-		return [
-			'shop'           => [ 'is_woocommerce', true, true ],
-			'any other page' => [ '', false, true ],
-			'account'        => [ 'is_account_page', false, false ],
-		];
 	}
 
 	/**

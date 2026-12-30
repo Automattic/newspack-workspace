@@ -14,14 +14,9 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Shop {
 	/**
-	 * Handle of the shop stylesheet.
-	 */
-	const STYLE_HANDLE = 'newspack-block-theme-woocommerce';
-
-	/**
 	 * Templates that only make sense with WooCommerce.
 	 */
-	const TEMPLATES = [ 'archive-product', 'product-search-results', 'single-product' ];
+	const TEMPLATES = [ 'archive-product', 'product-search-results', 'single-product', 'page-cart', 'page-checkout', 'order-confirmation' ];
 
 	/**
 	 * Initializer.
@@ -35,9 +30,6 @@ final class Shop {
 		// The product template has its own list of these.
 		\remove_action( 'woocommerce_after_single_product_summary', 'woocommerce_upsell_display', 15 );
 
-		\add_action( 'after_setup_theme', [ __CLASS__, 'add_editor_styles' ] );
-		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_styles' ], 20 );
-		\add_filter( 'render_block_woocommerce/product-collection', [ __CLASS__, 'enqueue_collection_styles' ] );
 		\add_filter( 'render_block_woocommerce/product-filters', [ __CLASS__, 'hide_unneeded_tools' ] );
 		\add_filter( 'render_block_woocommerce/product-filters', [ __CLASS__, 'count_active_filters' ] );
 		\add_filter( 'render_block_core/group', [ __CLASS__, 'hide_unneeded_toolbar' ], 10, 2 );
@@ -73,48 +65,6 @@ final class Shop {
 				$templates,
 				fn( $template ) => 'theme' !== $template->source || ! in_array( $template->slug, self::TEMPLATES, true )
 			)
-		);
-	}
-
-	/**
-	 * Load the shop stylesheet in the editor canvas.
-	 */
-	public static function add_editor_styles() {
-		\add_editor_style( 'dist/woocommerce.css' );
-	}
-
-	/**
-	 * Load the shop stylesheet on shop, product category and product pages.
-	 */
-	public static function enqueue_styles() {
-		if ( \is_woocommerce() ) {
-			self::enqueue_stylesheet();
-		}
-	}
-
-	/**
-	 * Load the shop stylesheet wherever a list of products shows, except on the account
-	 * page, which goes without WooCommerce's stylesheets too.
-	 *
-	 * @param string $block_content Block markup.
-	 * @return string
-	 */
-	public static function enqueue_collection_styles( $block_content ) {
-		if ( ! \is_account_page() ) {
-			self::enqueue_stylesheet();
-		}
-		return $block_content;
-	}
-
-	/**
-	 * Enqueue the shop stylesheet.
-	 */
-	private static function enqueue_stylesheet() {
-		\wp_enqueue_style(
-			self::STYLE_HANDLE,
-			\get_parent_theme_file_uri( 'dist/woocommerce.css' ),
-			[ 'newspack_block_theme-style' ],
-			\wp_get_theme( \get_template() )->get( 'Version' )
 		);
 	}
 
@@ -216,13 +166,13 @@ final class Shop {
 		if ( ! str_contains( $block_content, 'data-image-id="0"' ) || ! preg_match( '/<img\b[^>]*woocommerce-placeholder[^>]*>/', $block_content, $image ) ) {
 			return $block_content;
 		}
-		if ( ! preg_match( '#\bsrc="[^"]*/(?:woocommerce-placeholder|assets/images/placeholder)[^/"]*"#', $image[0] ) ) {
+		if ( ! self::is_placeholder( $image[0] ) ) {
 			return $block_content;
 		}
 
 		$block_content = str_replace(
 			$image[0],
-			sprintf( '<span class="newspack-product-nameplate" aria-hidden="true"><span>%s</span></span>', \esc_html( \get_bloginfo( 'name' ) ) ),
+			self::get_nameplate(),
 			$block_content
 		);
 
@@ -233,6 +183,25 @@ final class Shop {
 			$link->set_attribute( 'tabindex', '-1' );
 		}
 		return $link->get_updated_html();
+	}
+
+	/**
+	 * Whether a picture is WooCommerce's own placeholder, not one the publisher chose.
+	 *
+	 * @param string $image Image tag.
+	 * @return bool
+	 */
+	public static function is_placeholder( $image ) {
+		return (bool) preg_match( '#\bsrc="[^"]*/(?:woocommerce-placeholder|assets/images/placeholder)[^/"]*"#', $image );
+	}
+
+	/**
+	 * The publication's name, to stand in for a picture.
+	 *
+	 * @return string
+	 */
+	public static function get_nameplate() {
+		return sprintf( '<span class="newspack-product-nameplate" aria-hidden="true"><span>%s</span></span>', \esc_html( \get_bloginfo( 'name' ) ) );
 	}
 
 	/**

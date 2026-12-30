@@ -1,0 +1,45 @@
+@use "badge";
+@use "receipt-mixins" as receipt;
+
+:root .wc-block-components-totals-item {
+	font-size: var(--wp--preset--font-size--small);
+	gap: 0 var(--wp--preset--spacing--30);
+	line-height: var(--wp--custom--line-height--small);
+
+	.wc-block-components-totals-item__label {
+		flex: 1 1 0;
+		overflow-wrap: break-word;
+	}
+
+	.wc-block-components-totals-item__value {
+		font-weight: 400;
+		text-align: end;
+	}
+
+	.wc-block-components-totals-item__description {
+		@include receipt.detail;
+	}
+}
+
+:root :is(.wc-block-cart-items, .wc-block-components-order-summary) {
+	.wc-block-components-product-name {
+		@include receipt.product-name;
+	}
+
+	.wc-block-components-product-metadata__description {
+		display: none;
+	}
+
+	:is(.wc-block-components-product-metadata, .wc-block-components-product-details, .wc-block-cart-item__prices) {
+		@include receipt.detail;
+	}
+
+	.wc-block-components-product-details {
+		margin: 0;
+	}
+
+	.wc-block-components-product-badge {
+		@include badge.badge(var(--wp--custom--spacing--15));
+		white-space: nowrap;
+	}
+}
