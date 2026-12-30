@@ -39,7 +39,7 @@ final class WooCommerce {
 		\add_filter( 'get_block_templates', [ __CLASS__, 'move_checkout_header_out_of_header_area' ], 20, 3 );
 		\add_filter( 'get_block_template', [ __CLASS__, 'move_checkout_header_to_general_area' ], 20, 3 );
 
-		// Remove WooCommerce styles.
+		// Remove WooCommerce styles where the Newspack designs conflict with them.
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'remove_woocommerce_blocktheme_styles' ], 100 );
 		\add_filter( 'woocommerce_enqueue_styles', [ __CLASS__, 'remove_woocommerce_general_styles' ] );
 	}
@@ -130,19 +130,28 @@ final class WooCommerce {
 	}
 
 	/**
-	 * Remove WooCommerce block theme styles.
+	 * Remove WooCommerce block theme styles on the account page and in modal checkout,
+	 * where they conflict with the Newspack designs.
 	 *
 	 * @since Newspack Block Theme 1.0.22
 	 *
 	 * @return void
 	 */
 	public static function remove_woocommerce_blocktheme_styles() {
+		$is_modal_checkout = method_exists( '\Newspack_Blocks\Modal_Checkout', 'is_modal_checkout' )
+			&& \Newspack_Blocks\Modal_Checkout::is_modal_checkout();
+
+		if ( ! $is_modal_checkout && ! \is_account_page() ) {
+			return;
+		}
+
 		\wp_dequeue_style( 'woocommerce-blocktheme' );
 		\wp_deregister_style( 'woocommerce-blocktheme' );
 	}
 
 	/**
-	 * Remove WooCommerce general styles.
+	 * Remove WooCommerce general styles on the account page, where they conflict
+	 * with the Newspack My Account design.
 	 *
 	 * @since Newspack Block Theme 1.0.22
 	 *
@@ -150,7 +159,10 @@ final class WooCommerce {
 	 * @return array The modified styles.
 	 */
 	public static function remove_woocommerce_general_styles( $enqueue_styles ) {
-		unset( $enqueue_styles['woocommerce-general'] );
+		if ( \is_account_page() ) {
+			unset( $enqueue_styles['woocommerce-general'] );
+		}
+
 		return $enqueue_styles;
 	}
 
