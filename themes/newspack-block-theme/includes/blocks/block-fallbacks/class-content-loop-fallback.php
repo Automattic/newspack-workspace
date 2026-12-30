@@ -48,16 +48,37 @@ final class Content_Loop_Fallback {
 	private static $page_query = null;
 
 	/**
+	 * How many `the_content` passes are running, one inside the other.
+	 *
+	 * @var int
+	 */
+	private static $content_depth = 0;
+
+	/**
 	 * Forgets the listed posts before content renders outside a page view, where one request can render
-	 * the same content twice, or several posts. A page keeps them, as its template can hold loops too.
+	 * the same content twice, or several posts. A page keeps them, as its template can hold loops too,
+	 * and so does content inside other content: an automatic excerpt in a list renders its post's content.
 	 *
 	 * @param string $content Post content.
 	 * @return string The content, unchanged.
 	 */
 	public static function start_content( $content ) {
-		if ( \is_admin() || \wp_doing_ajax() || \wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+		$is_page_view = ! \is_admin() && ! \wp_doing_ajax() && ! \wp_doing_cron() && ! ( defined( 'REST_REQUEST' ) && REST_REQUEST ) && ! ( defined( 'WP_CLI' ) && WP_CLI );
+		if ( ! $is_page_view && 0 === self::$content_depth ) {
 			self::$listed = [];
 		}
+		++self::$content_depth;
+		return $content;
+	}
+
+	/**
+	 * Marks the end of a `the_content` pass.
+	 *
+	 * @param string $content Post content.
+	 * @return string The content, unchanged.
+	 */
+	public static function end_content( $content ) {
+		self::$content_depth = max( 0, self::$content_depth - 1 );
 		return $content;
 	}
 

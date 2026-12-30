@@ -267,6 +267,59 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Outside a page view, a list whose stories have automatic excerpts, which render their content,
+	 * still tells the next list what it showed.
+	 */
+	public function test_automatic_excerpts_do_not_bring_stories_back() {
+		self::factory()->post->create_many(
+			4,
+			[
+				'post_excerpt' => '',
+				'post_content' => 'A story without an excerpt.',
+			]
+		);
+		$loop = '<!-- wp:newspack-blocks/content-loop {"postsToShow":2} --><!-- wp:newspack-blocks/content-loop-item --><!-- wp:post-title /--><!-- wp:post-excerpt /--><!-- /wp:newspack-blocks/content-loop-item --><!-- /wp:newspack-blocks/content-loop -->';
+
+		set_current_screen( 'edit-post' );
+		$output = apply_filters( 'the_content', $loop . $loop );
+		$again  = apply_filters( 'the_content', $loop . $loop );
+		set_current_screen( 'front' );
+
+		$this->assertStringContainsString( 'A story without an excerpt.', $output );
+		$this->assertCount( 4, $this->get_listed( $output ) );
+		$this->assertCount( 4, array_unique( $this->get_listed( $output ) ) );
+		$this->assertSame( $this->get_listed( $output ), $this->get_listed( $again ) );
+	}
+
+	/**
+	 * Without Newspack Plugin, One beat shows the reporter's avatar, name and biography once each.
+	 */
+	public function test_reporter_shows_once_without_the_plugin() {
+		$author_id = self::factory()->user->create(
+			[
+				'display_name' => 'Sam Columnist',
+				'description'  => 'Writes about city hall.',
+			]
+		);
+		$content   = $this->get_content( $this->get_file( 'one-beat' ) );
+		$page_id   = self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_author'  => $author_id,
+				'post_content' => $content,
+			]
+		);
+		$this->go_to( get_permalink( $page_id ) );
+		the_post();
+		$output = do_blocks( $content );
+
+		$this->assertTrue( Block_Fallbacks::is_stand_in( 'newspack-blocks/author-profile' ) );
+		$this->assertSame( 1, substr_count( $output, 'class="wp-block-avatar"' ) );
+		$this->assertSame( 1, substr_count( $output, 'Sam Columnist' ) );
+		$this->assertSame( 1, substr_count( $output, 'Writes about city hall.' ) );
+	}
+
+	/**
 	 * A heading that names a list is part of that list, so both go when the list has no stories.
 	 *
 	 * @dataProvider story_lists

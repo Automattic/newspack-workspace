@@ -51,6 +51,7 @@ final class Block_Fallbacks {
 		\add_filter( 'render_block_core/group', [ __CLASS__, 'hide_sign_up_box' ], 10, 2 );
 		\add_filter( 'render_block_core/group', [ __CLASS__, 'hide_donation_box' ], 10, 2 );
 		\add_filter( 'the_content', [ Content_Loop_Fallback::class, 'start_content' ], PHP_INT_MIN );
+		\add_filter( 'the_content', [ Content_Loop_Fallback::class, 'end_content' ], PHP_INT_MAX );
 	}
 
 	/**
@@ -490,7 +491,8 @@ final class Block_Fallbacks {
 
 	/**
 	 * Render callback for the author profile: the author's avatar, name and biography, for
-	 * the author archive being viewed or the post in context.
+	 * the author archive being viewed or the post in context. A profile saved with inner blocks
+	 * shows only the parts those hold.
 	 *
 	 * @param array     $attributes Block attributes.
 	 * @param string    $content    Block content.
@@ -513,27 +515,57 @@ final class Block_Fallbacks {
 			return '';
 		}
 
-		$output = '';
+		$inner_blocks = $block->parsed_block['innerBlocks'] ?? [];
+		$parts        = $inner_blocks ? self::get_author_parts( $inner_blocks ) : [ 'avatar', 'name', 'bio' ];
+		$output       = '';
 
-		if ( $attributes['showAvatar'] ?? true ) {
+		if ( in_array( 'avatar', $parts, true ) && ( $attributes['showAvatar'] ?? true ) ) {
 			$avatar = \get_avatar( $author->ID, (int) ( $attributes['avatarSize'] ?? 128 ) );
 			if ( $avatar ) {
 				$output .= '<div class="wp-block-avatar">' . $avatar . '</div>';
 			}
 		}
 
-		$output .= sprintf(
-			'<div class="wp-block-post-author-name"><a href="%1$s" class="wp-block-post-author-name__link">%2$s</a></div>',
-			\esc_url( \get_author_posts_url( $author->ID ) ),
-			\esc_html( $author->display_name )
-		);
+		if ( in_array( 'name', $parts, true ) ) {
+			$output .= sprintf(
+				'<div class="wp-block-post-author-name"><a href="%1$s" class="wp-block-post-author-name__link">%2$s</a></div>',
+				\esc_url( \get_author_posts_url( $author->ID ) ),
+				\esc_html( $author->display_name )
+			);
+		}
 
 		$bio = \get_the_author_meta( 'description', $author->ID );
-		if ( ( $attributes['showBio'] ?? true ) && $bio ) {
+		if ( in_array( 'bio', $parts, true ) && ( $attributes['showBio'] ?? true ) && $bio ) {
 			$output .= '<div class="wp-block-post-author-biography">' . \wp_kses_post( \wpautop( $bio ) ) . '</div>';
 		}
 
+		if ( '' === $output ) {
+			return '';
+		}
 		return sprintf( '<div %1$s>%2$s</div>', \get_block_wrapper_attributes(), $output );
+	}
+
+	/**
+	 * The parts of an author that blocks inside an author profile show, at any depth: the avatar
+	 * block, and the author fields other blocks are bound to, such as `name` and `bio`.
+	 *
+	 * @param array[] $blocks Parsed blocks.
+	 * @return string[]
+	 */
+	private static function get_author_parts( $blocks ) {
+		$parts = [];
+		foreach ( $blocks as $block ) {
+			if ( in_array( $block['blockName'], [ 'newspack/avatar', 'core/avatar' ], true ) ) {
+				$parts[] = 'avatar';
+			}
+			foreach ( $block['attrs']['metadata']['bindings'] ?? [] as $binding ) {
+				if ( 'newspack-blocks/author' === ( $binding['source'] ?? '' ) ) {
+					$parts[] = $binding['args']['key'] ?? '';
+				}
+			}
+			$parts = array_merge( $parts, self::get_author_parts( $block['innerBlocks'] ) );
+		}
+		return $parts;
 	}
 
 	/**
