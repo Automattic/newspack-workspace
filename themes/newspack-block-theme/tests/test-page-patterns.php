@@ -178,7 +178,7 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 			$places = array_merge( $places, range( $query['offset'], $query['offset'] + $query['perPage'] - 1 ) );
 		}
 		sort( $places );
-		$this->assertSame( range( 0, 6 ), $places );
+		$this->assertSame( range( 0, 7 ), $places );
 	}
 
 	/**
