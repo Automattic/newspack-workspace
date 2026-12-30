@@ -1,4 +1,4 @@
-import { makeRoomForCloseButton, getCutoutPath } from './close-button';
+import { makeRoomForCloseButton } from './close-button';
 
 const HEADING = '<h2 data-top="32" style="line-height: 56px">Title</h2>';
 const TEXT = '<p data-top="120">Text</p>';
@@ -32,7 +32,7 @@ const makeRoom = ( content, { blockTheme = true, before = '' } = {} ) => {
 	return {
 		isAbove: prompt.classList.contains( 'newspack-popup--close-above' ),
 		text: [ ...document.querySelectorAll( '.newspack-popup__beside-close' ) ].map( element => element.textContent ),
-		cutout: document.querySelector( '.newspack-popup__cutout' )?.tagName ?? null,
+		image: document.querySelector( '.newspack-popup__under-close' )?.tagName ?? null,
 	};
 };
 
@@ -51,48 +51,32 @@ describe( 'makeRoomForCloseButton', () => {
 			[ 'Title' ],
 		],
 	] )( 'wraps %s', ( _, content, text ) => {
-		expect( makeRoom( content ) ).toEqual( { isAbove: false, text, cutout: null } );
+		expect( makeRoom( content ) ).toEqual( { isAbove: false, text, image: null } );
 	} );
 
 	it.each( [
-		[ 'an image', IMAGE + TEXT, {}, 'IMG' ],
-		[ 'an image in the last column', columns( column( HEADING ), column( IMAGE, 10 ) ), {}, 'IMG' ],
-		[ 'a featured image', HEADING, { before: '<div class="newspack-popup__featured-image" data-width="400"></div>' }, 'DIV' ],
-	] )( 'cuts the corner of %s', ( _, content, options, cutout ) => {
-		expect( makeRoom( content, options ) ).toEqual( { isAbove: false, text: [], cutout } );
+		[ 'an image', IMAGE + TEXT ],
+		[ 'an image in the last column', columns( column( HEADING ), column( IMAGE, 10 ) ) ],
+		[ 'an image with less padding around it', IMAGE.replaceAll( '32', '8' ) + TEXT ],
+	] )( 'puts %s under the button', ( _, content ) => {
+		expect( makeRoom( content ) ).toEqual( { isAbove: false, text: [], image: 'IMG' } );
 	} );
 
 	it.each( [
 		[ 'a form', '<div class="wp-block-newspack-blocks-donate" data-top="32"></div>' ],
-		[ 'a circular image', IMAGE.replace( '<img', '<img style="border-top-right-radius: 9999px"' ) ],
-		[ 'an image too small to cut', IMAGE.replace( '<img', '<img data-height="40"' ) ],
+		[ 'an image too small to go under it', IMAGE.replace( '<img', '<img data-height="40"' ) ],
 		[ 'a group with a section style', `<div class="wp-block-group is-style-section-boxed" data-top="32">${ HEADING }</div>` ],
 		[ 'text with a background', '<p class="has-background" data-top="32">Text</p>' ],
 	] )( 'moves %s below the button', ( _, content ) => {
-		expect( makeRoom( content ) ).toEqual( { isAbove: true, text: [], cutout: null } );
+		expect( makeRoom( content ) ).toEqual( { isAbove: true, text: [], image: null } );
 	} );
 
 	it.each( [
 		[ 'the button is in the padding', HEADING.replace( '32', '64' ), {} ],
+		[ 'there is a featured image', HEADING, { before: '<div class="newspack-popup__featured-image"></div>' } ],
 		[ 'an image ends before the button', IMAGE.replace( '<img', '<img data-width="100" data-left="150"' ), {} ],
 		[ 'the theme is not a block theme', HEADING, { blockTheme: false } ],
 	] )( 'changes nothing when %s', ( _, content, options ) => {
-		expect( makeRoom( content, options ) ).toEqual( { isAbove: false, text: [], cutout: null } );
-	} );
-} );
-
-describe( 'getCutoutPath', () => {
-	it( 'uses the corner radius of the image', () => {
-		expect( getCutoutPath( 300, 200, 34, 34, 16, false ) ).toBe(
-			'M0 0H250A16 16 0 0 1 266 16V18A16 16 0 0 0 282 34H284A16 16 0 0 1 300 50V200H0Z'
-		);
-	} );
-
-	it( 'keeps two rounded corners within each side of the cutout', () => {
-		expect( getCutoutPath( 300, 200, 34, 34, 40, false ) ).toBe( getCutoutPath( 300, 200, 34, 34, 17, false ) );
-	} );
-
-	it( 'cuts the top left corner in a right-to-left language', () => {
-		expect( getCutoutPath( 300, 200, 34, 34, 0, true ) ).toBe( 'M300 0H34A0 0 0 0 0 34 0V34A0 0 0 0 1 34 34H0A0 0 0 0 0 0 34V200H300Z' );
+		expect( makeRoom( content, options ) ).toEqual( { isAbove: false, text: [], image: null } );
 	} );
 } );

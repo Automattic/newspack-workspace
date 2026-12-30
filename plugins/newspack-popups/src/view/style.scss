@@ -673,12 +673,8 @@ $width__tablet: 782px;
 			}
 		}
 
-		.newspack-popup__cutout ~ .lightbox-trigger {
+		.newspack-popup__under-close ~ .lightbox-trigger {
 			margin-top: var(--newspack-popup-close-size);
-		}
-
-		.newspack-popup__featured-image {
-			border-start-end-radius: var(--newspack-popup-image-corner);
 		}
 
 		&.newspack-popup--close-above .newspack-popup__content {
