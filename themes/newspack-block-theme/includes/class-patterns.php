@@ -17,6 +17,7 @@ final class Patterns {
 	 * Blocks from plugins that each full-page pattern is built around, keyed by pattern name.
 	 */
 	const PAGE_PATTERN_BLOCKS = [
+		'newspack-block-theme/page-front-page'    => 'newspack-blocks/content-loop',
 		'newspack-block-theme/page-magazine-news' => 'newspack-blocks/content-loop',
 		'newspack-block-theme/page-magazine-shop' => 'woocommerce/product-collection',
 	];
