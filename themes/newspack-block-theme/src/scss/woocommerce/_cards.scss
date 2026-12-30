@@ -1,5 +1,4 @@
 @use "frame";
-@use "../mixins";
 @use "../sass-utils";
 @use "newspack-motion" as motion;
 
@@ -81,6 +80,8 @@
 
 :root .newspack-product-card__text {
 	.wp-block-post-terms a {
+		margin-inline: calc(-1 * var(--wp--custom--spacing--10));
+		padding: var(--wp--custom--spacing--10);
 		text-decoration: none;
 
 		@include motion.hover {

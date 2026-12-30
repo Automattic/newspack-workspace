@@ -10,7 +10,7 @@
 
 ?>
 <!-- wp:woocommerce/product-meta -->
-<div class="wp-block-woocommerce-product-meta"><!-- wp:group {"style":{"spacing":{"blockGap":"var:custom|spacing|10"}},"layout":{"type":"default"}} -->
+<div class="wp-block-woocommerce-product-meta"><!-- wp:group {"style":{"spacing":{"blockGap":"var(--wp--custom--spacing--10)"}},"layout":{"type":"default"}} -->
 <div class="wp-block-group"><!-- wp:post-terms {"term":"product_cat","prefix":<?php echo wp_json_encode( __( 'Category:', 'newspack-block-theme' ) . ' ' ); ?>,"className":"is-style-links"} /-->
 
 <!-- wp:post-terms {"term":"product_tag","prefix":<?php echo wp_json_encode( __( 'Tags:', 'newspack-block-theme' ) . ' ' ); ?>,"className":"is-style-links"} /-->

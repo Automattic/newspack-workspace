@@ -72,7 +72,7 @@ $newspack_shop_empty = \Newspack_Block_Theme\Shop::get_empty_messages();
 <div class="wp-block-woocommerce-product-collection"><!-- wp:woocommerce/product-template -->
 <!-- wp:woocommerce/product-image {"showSaleBadge":false} /-->
 
-<!-- wp:group {"className":"newspack-product-card__text","style":{"spacing":{"blockGap":"var:custom|spacing|10"}},"layout":{"type":"default"}} -->
+<!-- wp:group {"className":"newspack-product-card__text","style":{"spacing":{"blockGap":"var(--wp--custom--spacing--10)"}},"layout":{"type":"default"}} -->
 <div class="wp-block-group newspack-product-card__text"><!-- wp:post-terms {"term":"product_cat","className":"is-style-links"} /-->
 
 <!-- wp:post-title {"level":2,"isLink":true,"fontSize":"medium","__woocommerceNamespace":"woocommerce/product-title"} /-->
