@@ -16,10 +16,21 @@
 
 use Newspack\Data_Events\Memberships;
 
+require_once __DIR__ . '/../mocks/wc-mocks.php';
+require_once __DIR__ . '/../mocks/wcsg-recipient-addresses-mock.php';
+
 /**
  * Test gate-id validation.
  */
 class Newspack_Test_Gate_Order_Attribution extends WP_UnitTestCase {
+
+	/**
+	 * Clean up the mocked WooCommerce endpoint.
+	 */
+	public function tear_down() {
+		unset( $GLOBALS['newspack_test_wc_endpoint'] );
+		parent::tear_down();
+	}
 
 	/**
 	 * Minimal stand-in for WC_Order. Anonymous so the file holds one class, per PHPCS.
@@ -137,5 +148,77 @@ class Newspack_Test_Gate_Order_Attribution extends WP_UnitTestCase {
 			'non-numeric'  => [ 'abc' ],
 			'empty string' => [ '' ],
 		];
+	}
+
+	/**
+	 * Create an order with one product.
+	 *
+	 * @param array $meta Order meta.
+	 * @return WC_Order
+	 */
+	private function create_order( array $meta ) {
+		$item = new class() {
+			/**
+			 * Product ID.
+			 *
+			 * @return int
+			 */
+			public function get_product_id() {
+				return 101;
+			}
+		};
+		return wc_create_order(
+			[
+				'status'      => 'pending',
+				'customer_id' => self::factory()->user->create(),
+				'total'       => 15,
+				'currency'    => 'USD',
+				'items'       => [ $item ],
+				'meta'        => $meta,
+			]
+		);
+	}
+
+	/**
+	 * The checkout form passes the listener an order ID, and the Store API an order object.
+	 * Both must report the same submission.
+	 */
+	public function test_order_submission_is_reported_for_an_id_and_an_order() {
+		$order = $this->create_order( [ '_gate_post_id' => 12 ] );
+
+		$data = Memberships::woocommerce_checkout_order_processed( $order->get_id() );
+		$this->assertSame( $order->get_id(), $data['order_id'] );
+		$this->assertSame( Memberships::FORM_SUBMISSION, $data['action'] );
+		$this->assertSame( $data, Memberships::woocommerce_checkout_order_processed( $order ) );
+
+		$dispatched = [];
+		add_action(
+			'newspack_data_event_dispatch',
+			function ( $action_name, $timestamp, $data ) use ( &$dispatched ) {
+				if ( 'gate_interaction' === $action_name ) {
+					$dispatched[] = $data['order_id'];
+				}
+			},
+			10,
+			3
+		);
+		do_action( 'woocommerce_store_api_checkout_order_processed', $order );
+		$this->assertSame( [ $order->get_id() ], $dispatched, 'The Store API reports the order once.' );
+	}
+
+	/**
+	 * An order that didn't come from a gate reports nothing.
+	 */
+	public function test_order_without_a_gate_is_not_reported() {
+		$this->assertNull( Memberships::woocommerce_checkout_order_processed( $this->create_order( [] ) ) );
+	}
+
+	/**
+	 * Paying an existing order through the Store API runs the same hook, but its submission
+	 * was reported when the order was placed.
+	 */
+	public function test_paying_an_existing_order_is_not_a_new_submission() {
+		$GLOBALS['newspack_test_wc_endpoint'] = 'order-pay';
+		$this->assertNull( Memberships::woocommerce_checkout_order_processed( $this->create_order( [ '_gate_post_id' => 12 ] ) ) );
 	}
 }
