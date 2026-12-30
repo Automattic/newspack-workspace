@@ -13,8 +13,10 @@ use Newspack\Group_Subscription_MyAccount;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_Invoices;
 use Newspack\My_Account_UI_V1;
+use Newspack\Perfmatters;
 use Newspack\Reader_Activation;
 use Newspack\Wizards\Newspack\Emails_Section;
+use Newspack\WooCommerce_Connection;
 use Newspack\WooCommerce_My_Account;
 
 /**
@@ -43,15 +45,21 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 	 */
 	public function set_up() {
 		parent::set_up();
+		if ( ! str_starts_with( $this->getName( false ), 'test_without_newsletters' ) ) {
+			require_once __DIR__ . '/../../mocks/newsletters-mocks.php';
+		}
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		if ( str_starts_with( $this->getName( false ), 'test_without_woocommerce' ) ) {
+			return;
+		}
 		require_once __DIR__ . '/../../mocks/wc-mocks.php';
 		require_once __DIR__ . '/../../mocks/wc-my-account.php';
-		if ( 'test_without_newsletters_nothing_waits_for_an_email' !== $this->getName( false ) ) {
-			require_once __DIR__ . '/../../mocks/newsletters-mocks.php';
+		foreach ( [ 'subscriptions_database', 'orders_database', 'products_database' ] as $database ) {
+			$GLOBALS[ $database ] = [];
 		}
 		if ( ! class_exists( 'WooCommerce' ) ) {
 			eval( 'class WooCommerce {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stub, isolated to a separate process.
 		}
-		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
 	}
 
 	/**
@@ -130,6 +138,7 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 		$this->assertTrue( WooCommerce_My_Account::is_newspack_account_active() );
 		$this->assertTrue( WooCommerce_My_Account::is_ui_v1_active() );
 		$this->assertSame( array_merge( ...array_values( self::ACCOUNT_HOOKS ) ), $this->hooked_handlers() );
+		$this->assertLessThan( 10, has_action( 'template_redirect', [ WooCommerce_My_Account::class, 'edit_account_prevent_email_update' ] ), 'Before WooCommerce saves the form, whichever plugin loads first.' );
 		WooCommerce_My_Account::load_ui();
 		$this->assertNotFalse( has_filter( 'wc_get_template', [ My_Account_UI_V1::class, 'wc_get_template' ] ) );
 	}
@@ -283,6 +292,7 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 			10,
 			2
 		);
+		// Its public caller reads the request with filter_input() and exits after redirecting.
 		$send = new ReflectionMethod( WooCommerce_My_Account::class, 'send_password_reset_email' );
 		$send->setAccessible( true );
 
@@ -314,19 +324,18 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 	 * Publishers can edit the emails My Account sends, and still not the sign-in ones.
 	 */
 	public function test_account_emails_are_listed_in_settings() {
-		$get_types = new ReflectionMethod( Emails_Section::class, 'get_account_email_types' );
-		$get_types->setAccessible( true );
-		$configs = array_fill_keys(
-			[ 'reader-activation-delete-account', 'reader-activation-change-email', 'reader-activation-change-email-cancel', 'reader-activation-account-deleted', 'reader-activation-magic-link' ],
-			[ 'chip' => 'auth-account' ]
-		);
+		$account_emails = [ 'reader-activation-account-deleted', 'reader-activation-change-email', 'reader-activation-change-email-cancel', 'reader-activation-delete-account' ];
+		$get_listed     = function() {
+			Emails::reset_email_configs_cache();
+			$listed = array_filter( array_column( Emails_Section::api_get_email_settings()['newspack_emails'], 'type' ), fn( $type ) => str_starts_with( $type, 'reader-activation-' ) );
+			sort( $listed );
+			return $listed;
+		};
 
 		$this->use_theme( 'newspack-block-theme' );
-		$listed = Emails_Section::filter_configs_by_ra_state( false, $configs, $get_types->invoke( null ) );
-		$this->assertSame( array_slice( array_keys( $configs ), 0, 4 ), array_keys( $listed ) );
-
+		$this->assertSame( $account_emails, $get_listed() );
 		$this->use_theme( 'newspack-theme' );
-		$this->assertSame( [], Emails_Section::filter_configs_by_ra_state( false, $configs, $get_types->invoke( null ) ) );
+		$this->assertSame( [], $get_listed() );
 	}
 
 	/**
@@ -404,6 +413,9 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 		include $template;
 		$html = ob_get_clean();
 
+		wp_set_current_user( self::factory()->user->create() );
+		$this->assertSame( 'woocommerce.php', My_Account_UI_V1::wc_get_template( 'woocommerce.php', 'myaccount/' . $file ), 'A signed-in reader gets WooCommerce\'s.' );
+
 		foreach ( $fields as $field ) {
 			$this->assertStringContainsString( 'name="' . $field . '"', $html );
 		}
@@ -431,15 +443,19 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 	 *
 	 * @param string $login    Username or email address.
 	 * @param string $password Password.
-	 * @param bool   $our_form Whether it is the My Account form.
+	 * @param bool   $our_form Whether it is a WooCommerce form.
 	 * @return WP_User|WP_Error
 	 */
 	private function sign_in( $login, $password, $our_form = true ) {
 		if ( $our_form ) {
-			$_POST['woocommerce-login-nonce'] = 'nonce';
+			$_POST = [
+				'login'    => 'Sign in',
+				'username' => $login,
+				'password' => $password,
+			];
 		}
 		$result = wp_authenticate( $login, $password );
-		unset( $_POST['woocommerce-login-nonce'] );
+		$_POST  = [];
 		return $result;
 	}
 
@@ -457,7 +473,7 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 		$unknown_email    = $this->sign_in( 'nobody@example.test', 'x' );
 		$unknown_username = $this->sign_in( 'nobody', 'x' );
 		$wrong_password   = $this->sign_in( $user->user_email, 'x' );
-		$this->assertSame( 'Email address or password is incorrect.', $unknown_email->get_error_message() );
+		$this->assertSame( 'Your sign-in details are incorrect. Try again.', $unknown_email->get_error_message() );
 		$this->assertSame( $unknown_email->get_error_message(), $unknown_username->get_error_message() );
 		$this->assertSame( $unknown_email->get_error_message(), $wrong_password->get_error_message() );
 		$this->assertSame( [ 'invalid_email', 'invalid_username', 'incorrect_password' ], [ $unknown_email->get_error_code(), $unknown_username->get_error_code(), $wrong_password->get_error_code() ] );
@@ -466,6 +482,33 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 		$this->assertNotSame( $unknown_email->get_error_message(), $this->sign_in( 'nobody', 'x', false )->get_error_message(), 'Another form.' );
 		$this->use_theme( 'newspack-theme' );
 		$this->assertNotSame( $unknown_email->get_error_message(), $this->sign_in( 'nobody', 'x' )->get_error_message(), 'The classic theme.' );
+	}
+
+	/**
+	 * WooCommerce takes the nonce by another name too, and from the query string. The
+	 * message is as neutral then.
+	 *
+	 * @testWith ["_POST", "woocommerce-login-nonce"]
+	 *           ["_POST", "_wpnonce"]
+	 *           ["_GET", "woocommerce-login-nonce"]
+	 *           ["_GET", "_wpnonce"]
+	 *
+	 * @param string $source Where the nonce is.
+	 * @param string $name   Its name.
+	 */
+	public function test_sign_in_errors_are_neutral_however_the_nonce_comes( $source, $name ) {
+		$this->use_theme( 'newspack-block-theme' );
+		My_Account_UI_V1::init();
+		$_POST = [
+			'login'    => 'Sign in',
+			'username' => 'nobody',
+			'password' => 'x',
+		];
+		$GLOBALS[ $source ][ $name ] = 'nonce';
+		$message                     = wp_authenticate( 'nobody', 'x' )->get_error_message();
+		$_POST                       = [];
+		$_GET                        = [];
+		$this->assertSame( 'Your sign-in details are incorrect. Try again.', $message );
 	}
 
 	/**
@@ -494,13 +537,17 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 		};
 		add_filter( 'wp_redirect', $capture, 1 );
 		add_filter( 'allowed_redirect_hosts', fn( $hosts ) => array_merge( $hosts, [ 'example.com' ] ) );
-		$_POST['woocommerce-lost-password-nonce'] = 'nonce';
+		$_POST = [
+			'wc_reset_password' => 'true',
+			'user_login'        => 'reader',
+			'_wpnonce'          => 'nonce',
+		];
 		try {
 			My_Account_UI_V1::confirm_unknown_lost_password_request( $errors ?? new WP_Error(), $user );
 		} catch ( Exception $e ) {
 			$this->assertSame( 'redirect_intercepted', $e->getMessage() );
 		}
-		unset( $_POST['woocommerce-lost-password-nonce'] );
+		$_POST = [];
 		remove_filter( 'wp_redirect', $capture, 1 );
 		return $redirect;
 	}
@@ -520,6 +567,10 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 
 		add_filter( 'allow_password_reset', '__return_false' );
 		$this->assertSame( $confirmation, $this->get_lost_password_redirect( $user ) );
+		add_filter( 'allow_password_reset', fn() => new WP_Error( 'not_allowed', 'Not for this account.' ), 20 );
+		$this->assertSame( $confirmation, $this->get_lost_password_redirect( $user ) );
+		add_filter( 'allow_password_reset', fn() => 1, 30 );
+		$this->assertNull( $this->get_lost_password_redirect( $user ), 'WooCommerce goes by a truthy answer.' );
 
 		$this->use_theme( 'newspack-theme' );
 		$this->assertNull( $this->get_lost_password_redirect( false ), 'The classic theme keeps WooCommerce\'s answer.' );
@@ -532,13 +583,16 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 	public function test_registered_address_follows_our_sign_up() {
 		$this->use_theme( 'newspack-block-theme' );
 		$this->sign_in_reader();
-		$_POST['woocommerce-register-nonce'] = 'nonce';
+		$_POST = [
+			'register' => 'Create account',
+			'email'    => 'reader@example.test',
+		];
 
 		$errors = My_Account_UI_V1::add_registered_email_error( new WP_Error(), '', '', 'reader@example.test' );
 		$this->assertSame( [ 'An account was already registered with this email. Please sign in to continue.' ], $errors->get_error_messages() );
 		$this->assertFalse( My_Account_UI_V1::add_registered_email_error( new WP_Error(), '', '', 'new@example.test' )->has_errors() );
 		$captcha = My_Account_UI_V1::add_registered_email_error( new WP_Error( 'captcha', 'Please try the captcha again.' ), '', '', 'reader@example.test' );
-		unset( $_POST['woocommerce-register-nonce'] );
+		$_POST = [];
 		$this->assertSame( [ 'Please try the captcha again.' ], $captcha->get_error_messages() );
 	}
 
@@ -578,5 +632,207 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 		$this->assertMatchesRegularExpression( '/id="' . $field . '"[^>]* autofocus aria-invalid="true" aria-describedby="' . $error_id . '"/', $html );
 		$this->assertSame( 1, substr_count( $html, 'autofocus' ) );
 		$this->assertSame( [ 'success' => $success ], wc_get_notices() );
+	}
+
+	/**
+	 * A page with the account page's title, as the block theme prints it.
+	 *
+	 * @param string|null $template Template WooCommerce loads below the title, if any.
+	 * @param string|null $located  File it loads. Ours by default.
+	 * @return string
+	 */
+	private function get_signed_out_page( $template, $located = null ) {
+		$page_id  = self::factory()->post->create(
+			[
+				'post_type'  => 'page',
+				'post_title' => 'My account',
+			]
+		);
+		update_option( 'woocommerce_myaccount_page_id', $page_id );
+		if ( ! function_exists( 'wc_get_page_id' ) ) {
+			eval( 'function wc_get_page_id( $page ) { return (int) get_option( "woocommerce_{$page}_page_id" ); }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stub, isolated to a separate process.
+		}
+		$this->go_to( get_permalink( $page_id ) );
+		My_Account_UI_V1::watch_signed_out_page();
+		$title = ( new WP_Block( [ 'blockName' => 'core/post-title' ], [ 'postId' => $page_id, 'postType' => 'page' ] ) )->render(); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		if ( $template ) {
+			do_action( 'woocommerce_before_template_part', $template, '', $located ?? My_Account_UI_V1::wc_get_template( '', $template ) );
+		}
+		return apply_filters( 'wp_template_enhancement_output_buffer', '<header></header>' . $title . '<main></main>', '' );
+	}
+
+	/**
+	 * Templates below the account page's title, with whether the title stays.
+	 *
+	 * @return array[]
+	 */
+	public function titles() {
+		return [
+			'our sign-in form'                  => [ 'myaccount/form-login.php', null, false ],
+			'our lost password form'            => [ 'myaccount/form-lost-password.php', null, false ],
+			'our password form'                 => [ 'myaccount/form-reset-password.php', null, false ],
+			'our confirmation'                  => [ 'myaccount/lost-password-confirmation.php', null, false ],
+			'another plugin\'s sign-in form'    => [ 'myaccount/form-login.php', '/plugins/teams/form-login.php', true ],
+			'WooCommerce\'s confirm email form' => [ 'myaccount/form-confirm-email.php', '/plugins/woocommerce/form-confirm-email.php', true ],
+			'WooCommerce\'s withdrawal form'    => [ 'myaccount/form-order-withdrawal.php', '/plugins/woocommerce/form-order-withdrawal.php', true ],
+			'no template'                       => [ null, null, true ],
+		];
+	}
+
+	/**
+	 * The page's title goes only when one of our forms, whose card has the heading, renders.
+	 *
+	 * @dataProvider titles
+	 *
+	 * @param string|null $template Template name.
+	 * @param string|null $located  File, when it isn't ours.
+	 * @param bool        $stays    Whether the title stays.
+	 */
+	public function test_page_title_goes_only_for_our_forms( $template, $located, $stays ) {
+		$this->use_theme( 'newspack-block-theme' );
+		$html = $this->get_signed_out_page( $template, $located );
+
+		$this->assertSame( $stays, str_contains( $html, 'My account' ) );
+		$this->assertStringNotContainsString( 'newspack-account-title', $html, 'No marker is left.' );
+		$this->assertStringContainsString( '<main></main>', $html );
+	}
+
+	/**
+	 * A signed-in reader's title, and the classic theme's, are left alone.
+	 */
+	public function test_page_title_stays_for_everyone_else() {
+		$this->use_theme( 'newspack-theme' );
+		$this->assertStringContainsString( 'My account', $this->get_signed_out_page( 'myaccount/form-login.php', 'any.php' ) );
+		$this->assertFalse( has_filter( 'wp_template_enhancement_output_buffer', [ My_Account_UI_V1::class, 'remove_signed_out_page_title' ] ), 'The page is not buffered.' );
+
+		$this->use_theme( 'newspack-block-theme' );
+		$this->sign_in_reader();
+		$this->get_signed_out_page( null );
+		$this->assertFalse( has_filter( 'wp_template_enhancement_output_buffer', [ My_Account_UI_V1::class, 'remove_signed_out_page_title' ] ) );
+	}
+
+	/**
+	 * A signed-out reader who asks for Orders signs in there and comes back to it, rather
+	 * than being sent on as a reader without orders.
+	 */
+	public function test_signed_out_reader_stays_on_orders() {
+		$this->use_theme( 'newspack-block-theme' );
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		add_filter( 'newspack_test_wc_account_url', fn( $url, $endpoint ) => home_url( '/my-account/' . $endpoint ), 10, 2 );
+		$this->go_to( home_url( '/my-account/orders' ) );
+		$GLOBALS['wp']->request = 'my-account/orders';
+		$redirects              = 0;
+		add_filter(
+			'wp_redirect',
+			function() use ( &$redirects ) {
+				++$redirects;
+				throw new Exception( 'redirect_intercepted' );
+			}
+		);
+
+		My_Account_UI_V1::redirect_empty_orders_endpoint();
+		$this->assertSame( 0, $redirects );
+
+		$this->sign_in_reader();
+		try {
+			My_Account_UI_V1::redirect_empty_orders_endpoint();
+		} catch ( Exception $e ) {
+			$this->assertSame( 'redirect_intercepted', $e->getMessage() );
+		}
+		unset( $GLOBALS['newspack_test_is_account_page'] );
+		$this->assertSame( 1, $redirects, 'A signed-in reader without orders is still sent on.' );
+	}
+
+	/**
+	 * Receipt emails link to the printable invoice where My Account has one.
+	 *
+	 * @testWith ["newspack-theme", false]
+	 *           ["newspack-block-theme", true]
+	 *
+	 * @param string $theme       Active theme.
+	 * @param bool   $has_invoice Whether the link goes to the invoice.
+	 */
+	public function test_receipts_link_to_the_invoice( $theme, $has_invoice ) {
+		$this->use_theme( $theme );
+		$order = new WC_Order(
+			[
+				'customer_id' => 1,
+				'status'      => 'pending',
+			]
+		);
+		$this->assertSame( $has_invoice, WooCommerce_Connection::get_receipt_url( $order ) !== $order->get_view_order_url() );
+	}
+
+	/**
+	 * Render the Account settings page.
+	 *
+	 * @return string
+	 */
+	private function render_account_settings() {
+		$user = get_userdata( $this->sign_in_reader() );
+		ob_start();
+		include dirname( __DIR__, 3 ) . '/includes/plugins/woocommerce/my-account/templates/v1/account-settings.php';
+		return ob_get_clean();
+	}
+
+	/**
+	 * Account settings has a Delete account row where the site can email the link for it.
+	 */
+	public function test_delete_account_row() {
+		$this->use_theme( 'newspack-block-theme' );
+		$html = $this->render_account_settings();
+		$this->assertStringContainsString( 'id="delete-account"', $html );
+		$this->assertStringContainsString( 'name="newspack_account_email"', $html );
+	}
+
+	/**
+	 * Without Newspack Newsletters it has none, and a line to contact the site about the
+	 * email address.
+	 */
+	public function test_without_newsletters_settings_have_no_delete_row() {
+		$this->use_theme( 'newspack-block-theme' );
+		$html = $this->render_account_settings();
+		$this->assertStringNotContainsString( 'id="delete-account"', $html );
+		$this->assertStringNotContainsString( 'name="newspack_account_email"', $html );
+		$this->assertStringContainsString( 'contact us', $html );
+	}
+
+	/**
+	 * With WooCommerce inactive the handlers hooked as the plugin loads do nothing.
+	 */
+	public function test_without_woocommerce_handlers_do_nothing() {
+		$this->use_theme( 'newspack-block-theme' );
+		$this->assertFalse( class_exists( 'WooCommerce' ) );
+		$this->assertFalse( WooCommerce_My_Account::is_newspack_account_active() );
+		$this->assertFalse( function_exists( 'WC' ) );
+		$this->sign_in_reader();
+
+		$_GET = [
+			'my_account_checkout'                          => '1',
+			'change_payment_method'                        => '1',
+			WooCommerce_My_Account::VERIFY_EMAIL_CHANGE_PARAM => 'token',
+			WooCommerce_My_Account::CANCEL_EMAIL_CHANGE_PARAM => 'token',
+		];
+		WooCommerce_My_Account::enqueue_scripts();
+		WooCommerce_My_Account::handle_verify_email_change();
+		WooCommerce_My_Account::handle_cancel_email_change();
+		$_GET = [];
+		$this->assertFalse( wp_script_is( 'newspack-my-account' ) );
+	}
+
+	/**
+	 * Perfmatters doesn't delay the script the account pages need, and still does on a
+	 * site with WooCommerce's own.
+	 *
+	 * @testWith ["newspack-theme", true]
+	 *           ["newspack-block-theme", false]
+	 *
+	 * @param string $theme   Active theme.
+	 * @param bool   $delayed Whether the script waits for the first interaction.
+	 */
+	public function test_perfmatters_does_not_delay_the_account_script( $theme, $delayed ) {
+		$this->use_theme( $theme );
+		$options = Perfmatters::set_defaults( [] );
+		$this->assertSame( $delayed, in_array( 'newspack-plugin', $options['assets']['delay_js_inclusions'], true ) );
 	}
 }

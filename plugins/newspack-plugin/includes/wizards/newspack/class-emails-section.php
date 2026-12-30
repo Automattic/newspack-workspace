@@ -424,10 +424,10 @@ class Emails_Section extends Wizard_Section {
 			$wc_configs       = array_filter( $wc_configs, fn( $config ) => ! $is_commerce( $config ) );
 		}
 
-		// RA gating applies only to Newspack-source configs (the auth flows have
-		// no use without RA, and the account ones only with Newspack's My Account). WC configs are gated by their own
-		// plugin_dependency at registration time and surface regardless of
-		// RA state.
+		// RA gating applies only to Newspack-source configs: the auth flows have
+		// no use without RA, and the account ones need Newspack's My Account.
+		// WC configs are gated by their own plugin_dependency at registration
+		// time and surface regardless of RA state.
 		$newspack_configs = self::filter_configs_by_ra_state( Reader_Activation::is_enabled(), $newspack_configs, self::get_account_email_types() );
 
 		// Resolve each newspack-source config to a Newspack post + serialized

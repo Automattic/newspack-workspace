@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
 
 		<?php do_action( 'woocommerce_before_lost_password_confirmation_message' ); ?>
 
-		<p><?php echo esc_html( apply_filters( 'woocommerce_lost_password_confirmation_message', esc_html__( 'If there is an account for that address, we\'ve emailed a link to set a new password. It can take a few minutes to arrive.', 'newspack-plugin' ) ) ); ?></p>
+		<p><?php echo esc_html( apply_filters( 'woocommerce_lost_password_confirmation_message', esc_html__( 'If there is an account with those details, we\'ve emailed a link to set a new password. It can take a few minutes to arrive.', 'newspack-plugin' ) ) ); ?></p>
 
 		<?php do_action( 'woocommerce_after_lost_password_confirmation_message' ); ?>
 
