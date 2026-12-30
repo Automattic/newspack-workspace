@@ -298,6 +298,7 @@ class ModelTest extends WP_UnitTestCase {
 				$close_style,
 				'Its hover state mixes the icon color, not a color computed against white.'
 			);
+			self::assertStringNotContainsString( '--newspack-popup-background', $close_style, 'A background set for the close button wins over the prompt\'s.' );
 		} finally {
 			Newspack_Popups_Model::set_block_theme_override( null );
 		}

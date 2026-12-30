@@ -13,7 +13,7 @@ import {
 	syncMatchedSegments,
 } from './utils';
 import { getCarriedSegmentIds } from './utils/carried-segments';
-import { alignCloseButton } from './utils/title-line';
+import { alignCloseButton } from './utils/close-button';
 
 /**
  * Whether the prompt opted in to showing to readers blocked by a content gate.

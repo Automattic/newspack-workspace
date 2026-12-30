@@ -63,38 +63,9 @@ $theme-image: "img:not([style*='-radius'], #{$small-image} *)";
 }
 
 @function edge-image($content, $offset) {
-	$inset: "#{inset-blocks($content)}";
+	$inset: "#{$content} :is(.has-background, .has-border-color, .wp-block-cover, [class*='is-style-section-']) *";
 
 	@return "#{$content} .wp-block-image:not(.alignfull, .is-style-rounded, #{$small-image}, #{$inset}, #{$offset}, #{$offset} *)";
-}
-
-@function first-text($content, $offset) {
-	$text: ":is(h1, h2, h3, h4, h5, h6, p, .wp-block-list)";
-	$block: "#{$content} :not(.wp-block-group, .wp-block-columns, .wp-block-column) *";
-	$inset: "#{inset-blocks($content)}";
-	$after: "#{$content} #{$offset}";
-
-	@return "#{$content} #{$text}:not(#{$block}, #{$inset}, #{$after}, #{$after} *)";
-}
-
-@function inset-blocks($content) {
-	@return "#{$content} :is(.has-background, .has-border-color, .wp-block-cover, [class*='is-style-section-']) *";
-}
-
-@mixin close-beside-text($offset) {
-	$text: "#{first-text(".newspack-popup__content", $offset)}";
-
-	&:has(:where(#{$text})) .newspack-lightbox__close {
-		margin: max(0px, calc(var(--newspack-popup-title-center, calc(var(--newspack-popup-padding-top) + var(--newspack-popup-title-half-line))) - var(--newspack-popup-close-size) / 2)) max(4px, calc((var(--newspack-popup-padding-inline-total) - var(--newspack-popup-close-size) + var(--newspack-ui-spacer-4, 20px)) / 2)) 0 0;
-	}
-
-	:where(#{$text}) {
-		padding-inline-end: var(--newspack-popup-close-size);
-
-		&:where(.has-text-align-center) {
-			padding-inline-start: var(--newspack-popup-close-size);
-		}
-	}
 }
 
 @function parallel-corner($padding) {
@@ -694,11 +665,8 @@ $theme-image: "img:not([style*='-radius'], #{$small-image} *)";
 		}
 
 		--newspack-popup-close-size: var(--newspack-ui-touch-target, 44px);
-		--newspack-popup-padding-top: calc(var(--newspack-popup-padding-inline-total) / 2);
-		--newspack-popup-title-half-line: 15px;
 
 		@media only screen and ( min-width: $width__mobile ) {
-			--newspack-popup-title-half-line: 22px;
 			--newspack-popup-close-size: var(--newspack-ui-spacer-8, 40px);
 		}
 
@@ -720,22 +688,28 @@ $theme-image: "img:not([style*='-radius'], #{$small-image} *)";
 			background-color: var(--newspack-popup-background);
 		}
 
-		@media only screen and ( max-width: #{$width__tablet - 1} ) {
-			@include close-beside-text(":not(:first-child)");
-		}
+		&.newspack-popup--close-beside-text {
+			.newspack-lightbox__close {
+				margin: max(0px, calc(var(--newspack-popup-close-center) - var(--newspack-popup-close-size) / 2)) max(4px, calc((var(--newspack-popup-padding-inline-total) - var(--newspack-popup-close-size) + var(--newspack-ui-spacer-4, 20px)) / 2)) 0 0;
+			}
 
-		@media only screen and ( min-width: $width__tablet ) {
-			&:not(.newspack-lightbox-featured-image) {
-				@include close-beside-text(":not(:first-child:not(.wp-block-column), .wp-block-column:last-child)");
+			.newspack-popup__content .newspack-popup__beside-close {
+				padding-inline-end: calc(var(--newspack-popup-close-size) + 4px);
+
+				&.has-text-align-center {
+					padding-inline-start: calc(var(--newspack-popup-close-size) + 4px);
+				}
 			}
 		}
 
+		&.newspack-popup--close-above .newspack-popup__content {
+			padding-top: calc(var(--newspack-popup-close-size) + 2 * var(--newspack-ui-spacer-base, 8px));
+		}
+
 		&.newspack-lightbox-large-border {
-			--newspack-popup-padding-top: #{3.5 * $overlay__gap};
 			--newspack-popup-padding-inline-total: #{2 * $overlay__gap};
 
 			@media only screen and ( min-width: $width__mobile ) {
-				--newspack-popup-padding-top: calc(var(--newspack-popup-padding-inline-total) / 2);
 				--newspack-popup-padding-inline-total: #{4 * $overlay__gap};
 			}
 
