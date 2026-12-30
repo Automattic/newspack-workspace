@@ -484,7 +484,12 @@ class Test_Group_Management_Nav extends \WP_UnitTestCase {
 		$allow_host = fn( $hosts ) => array_merge( $hosts, [ 'example.com' ] );
 		add_filter( 'wp_redirect', $capture, 1 );
 		add_filter( 'allowed_redirect_hosts', $allow_host );
-		$wp->query_vars[ \Newspack\Group_Subscription_MyAccount::GROUP_ENDPOINT ] = '';
+		$wp->query_vars[ \Newspack\Group_Subscription_MyAccount::GROUP_ENDPOINT ] = '1';
+		$GLOBALS['newspack_test_is_account_page'] = true;
+
+		\Newspack\Group_Subscription_MyAccount::init();
+		$redirects = preg_replace( '/^.*::/', '', preg_grep( '/Group_Subscription_MyAccount::redirect_.*group_page$/', array_keys( $GLOBALS['wp_filter']['template_redirect'][10] ) ) );
+		$this->assertSame( [ 'redirect_one_seat_group_page', 'redirect_unavailable_group_page' ], array_values( $redirects ), 'A one-seat owner still goes to their subscription first.' );
 
 		try {
 			wp_set_current_user( $owner_id );
@@ -497,6 +502,11 @@ class Test_Group_Management_Nav extends \WP_UnitTestCase {
 			$this->assertNull( $redirect_to, 'A signed-out reader signs in there.' );
 
 			wp_set_current_user( $owner_id );
+			$GLOBALS['newspack_test_is_account_page'] = false;
+			\Newspack\Group_Subscription_MyAccount::redirect_unavailable_group_page();
+			$this->assertNull( $redirect_to, 'Any other page opened with ?group=1 stays.' );
+
+			$GLOBALS['newspack_test_is_account_page'] = true;
 			try {
 				\Newspack\Group_Subscription_MyAccount::redirect_unavailable_group_page();
 				$this->fail( 'Expected redirect exception' );
@@ -505,6 +515,7 @@ class Test_Group_Management_Nav extends \WP_UnitTestCase {
 			}
 			$this->assertSame( wc_get_account_endpoint_url( 'dashboard' ), $redirect_to );
 		} finally {
+			unset( $GLOBALS['newspack_test_is_account_page'] );
 			unset( $wp->query_vars[ \Newspack\Group_Subscription_MyAccount::GROUP_ENDPOINT ] );
 			remove_filter( 'newspack_reader_activation_enabled', '__return_false' );
 			remove_filter( 'wp_redirect', $capture, 1 );

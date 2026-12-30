@@ -74,8 +74,8 @@ class Group_Subscription_MyAccount {
 		add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_group_endpoint' ] );
 		add_action( 'woocommerce_account_' . self::GROUP_ENDPOINT . '_endpoint', [ __CLASS__, 'resolve_group_landing' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'redirect_legacy_manage_members' ] );
-		add_action( 'template_redirect', [ __CLASS__, 'redirect_unavailable_group_page' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'redirect_one_seat_group_page' ] );
+		add_action( 'template_redirect', [ __CLASS__, 'redirect_unavailable_group_page' ] );
 		add_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'inject_member_group_subscriptions' ], 15, 2 );
 		add_filter( 'map_meta_cap', [ __CLASS__, 'grant_group_member_view_order_cap' ], 15, 4 );
 		// Remove a departing user from their group memberships before WooCommerce
@@ -237,10 +237,14 @@ class Group_Subscription_MyAccount {
 	 * unavailable. A signed-out reader keeps the sign-in form My Account shows there.
 	 *
 	 * Runs on template_redirect, before any output, for the same reason as
-	 * redirect_legacy_manage_members().
+	 * redirect_legacy_manage_members(). The endpoint is a public query var, so any page
+	 * can be asked for with it: only My Account redirects.
 	 */
 	public static function redirect_unavailable_group_page() {
 		global $wp;
+		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
+			return;
+		}
 		if ( ! isset( $wp->query_vars[ self::GROUP_ENDPOINT ] ) || ! is_user_logged_in() || self::is_group_page_available() ) {
 			return;
 		}
