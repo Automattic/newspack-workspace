@@ -1,0 +1,61 @@
+<!-- wp:template-part {"slug":"header","tagName":"header"} /-->
+
+<!-- wp:group {"tagName":"main","metadata":{"name":"Order"},"layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+
+	<!-- wp:group {"align":"wide","className":"newspack-order","layout":{"type":"default"}} -->
+	<div class="wp-block-group alignwide newspack-order">
+		<!-- wp:woocommerce/order-confirmation-status {"fontSize":"medium"} /-->
+
+		<!-- wp:group {"className":"newspack-order__columns","layout":{"type":"default"}} -->
+		<div class="wp-block-group newspack-order__columns">
+			<!-- wp:woocommerce/order-confirmation-summary /-->
+
+			<!-- wp:group {"className":"newspack-order__details","layout":{"type":"default"}} -->
+			<div class="wp-block-group newspack-order__details">
+				<!-- wp:woocommerce/order-confirmation-downloads-wrapper -->
+				<!-- wp:pattern {"slug":"woocommerce/order-confirmation-downloads-heading"} /-->
+
+				<!-- wp:woocommerce/order-confirmation-downloads {"lock":{"remove":true}} /-->
+				<!-- /wp:woocommerce/order-confirmation-downloads-wrapper -->
+
+				<!-- wp:woocommerce/order-confirmation-additional-information /-->
+
+				<!-- wp:woocommerce/order-confirmation-totals-wrapper -->
+				<!-- wp:pattern {"slug":"woocommerce/order-confirmation-totals-heading"} /-->
+
+				<!-- wp:woocommerce/order-confirmation-totals {"lock":{"remove":true}} /-->
+				<!-- /wp:woocommerce/order-confirmation-totals-wrapper -->
+			</div>
+			<!-- /wp:group -->
+
+			<!-- wp:group {"className":"newspack-order__addresses","layout":{"type":"default"}} -->
+			<div class="wp-block-group newspack-order__addresses">
+				<!-- wp:woocommerce/order-confirmation-shipping-wrapper -->
+				<!-- wp:pattern {"slug":"woocommerce/order-confirmation-shipping-heading"} /-->
+
+				<!-- wp:woocommerce/order-confirmation-shipping-address {"lock":{"remove":true}} /-->
+				<!-- /wp:woocommerce/order-confirmation-shipping-wrapper -->
+
+				<!-- wp:woocommerce/order-confirmation-billing-wrapper -->
+				<!-- wp:pattern {"slug":"woocommerce/order-confirmation-billing-heading"} /-->
+
+				<!-- wp:woocommerce/order-confirmation-billing-address {"lock":{"remove":true}} /-->
+				<!-- /wp:woocommerce/order-confirmation-billing-wrapper -->
+
+				<!-- wp:woocommerce/order-confirmation-additional-fields-wrapper -->
+				<!-- wp:pattern {"slug":"woocommerce/order-confirmation-additional-fields-heading"} /-->
+
+				<!-- wp:woocommerce/order-confirmation-additional-fields /-->
+				<!-- /wp:woocommerce/order-confirmation-additional-fields-wrapper -->
+			</div>
+			<!-- /wp:group -->
+		</div>
+		<!-- /wp:group -->
+	</div>
+	<!-- /wp:group -->
+
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->

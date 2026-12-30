@@ -1,0 +1,131 @@
+<?php
+/**
+ * Newspack Block Theme cart, checkout and order pages.
+ *
+ * @package Newspack_Block_Theme
+ */
+
+namespace Newspack_Block_Theme;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * What the cart, checkout and order pages need beyond their templates and styles.
+ */
+final class Checkout {
+	/**
+	 * Initializer.
+	 */
+	public static function init() {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return;
+		}
+
+		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_styles' ], 20 );
+		\add_filter( 'render_block_woocommerce/order-confirmation-status', [ __CLASS__, 'add_order_title' ] );
+		\add_filter( 'render_block_woocommerce/order-confirmation-status', [ __CLASS__, 'style_buttons' ] );
+		\add_filter( 'render_block_woocommerce/order-confirmation-downloads', [ __CLASS__, 'style_buttons' ] );
+		\add_filter( 'render_block_woocommerce/order-confirmation-downloads', [ __CLASS__, 'label_download_cells' ] );
+		\add_filter( 'woocommerce_blocks_product_grid_item_html', [ __CLASS__, 'replace_grid_placeholder' ], 10, 3 );
+	}
+
+	/**
+	 * Whether the request is for modal checkout, which has a design of its own.
+	 *
+	 * @return bool
+	 */
+	private static function is_modal_checkout() {
+		return method_exists( '\Newspack_Blocks\Modal_Checkout', 'is_modal_checkout' )
+			&& \Newspack_Blocks\Modal_Checkout::is_modal_checkout();
+	}
+
+	/**
+	 * Load the shop stylesheet on the cart, checkout and order pages.
+	 */
+	public static function enqueue_styles() {
+		if ( ( \is_cart() || \is_checkout() ) && ! self::is_modal_checkout() ) {
+			Shop::enqueue_stylesheet();
+		}
+	}
+
+	/**
+	 * Give the order page a title when WooCommerce leaves it out: while it waits for a
+	 * guest to confirm their email address, and when the address has no order in it.
+	 *
+	 * @param string $block_content Block markup.
+	 * @return string
+	 */
+	public static function add_order_title( $block_content ) {
+		$start = strpos( $block_content, '<p' );
+		if ( false === $start || str_contains( $block_content, '<h1' ) ) {
+			return $block_content;
+		}
+
+		$title = \WC()->query->get_endpoint_title( 'order-received' );
+		return $title ? substr_replace( $block_content, '<h1>' . \esc_html( $title ) . '</h1>', $start, 0 ) : $block_content;
+	}
+
+	/**
+	 * Turn the links WooCommerce means as buttons into the theme's buttons. A link inside
+	 * a sentence stays a link.
+	 *
+	 * @param string $block_content Block markup.
+	 * @return string
+	 */
+	public static function style_buttons( $block_content ) {
+		$tags      = new \WP_HTML_Tag_Processor( $block_content );
+		$is_button = false;
+		while ( $tags->next_tag() ) {
+			if ( in_array( $tags->get_tag(), [ 'P', 'TD' ], true ) ) {
+				$is_button = $tags->has_class( 'wc-block-order-confirmation-status__actions' ) || $tags->has_class( 'download-file' );
+			} elseif ( $is_button && 'A' === $tags->get_tag() && $tags->has_class( 'button' ) ) {
+				$tags->add_class( 'wp-element-button' );
+			}
+		}
+		return $tags->get_updated_html();
+	}
+
+	/**
+	 * Name each cell of the downloads after its column, for when the table is too narrow
+	 * for columns and the cells stand under each other.
+	 *
+	 * @param string $block_content Block markup.
+	 * @return string
+	 */
+	public static function label_download_cells( $block_content ) {
+		$columns = \wc_get_account_downloads_columns();
+		$tags    = new \WP_HTML_Tag_Processor( $block_content );
+		while ( $tags->next_tag( 'td' ) ) {
+			foreach ( $columns as $column => $label ) {
+				if ( $tags->has_class( $column ) ) {
+					$tags->set_attribute( 'data-title', \wp_strip_all_tags( $label ) );
+				}
+			}
+		}
+		return $tags->get_updated_html();
+	}
+
+	/**
+	 * Show the publication's name on a product without a picture in the empty cart, as the
+	 * shop does.
+	 *
+	 * @param string      $html    Product markup.
+	 * @param object      $data    Parts of the markup.
+	 * @param \WC_Product $product Product.
+	 * @return string
+	 */
+	public static function replace_grid_placeholder( $html, $data, $product ) {
+		if ( ! \is_cart() || $product->get_image_id() ) {
+			return $html;
+		}
+
+		return (string) preg_replace_callback(
+			'#<img\b[^>]*\bsrc="[^"]*/(?:woocommerce-placeholder|assets/images/placeholder)[^/"]*"[^>]*>#',
+			[ Shop::class, 'get_nameplate' ],
+			$html,
+			1
+		);
+	}
+}
+
+Checkout::init();

@@ -21,7 +21,7 @@ class Test_Template_Patterns extends WP_UnitTestCase {
 	 *
 	 * @var string[]
 	 */
-	const NOT_OFFERED = [ 'index', 'archive-newspack_nl_cpt', 'single-newspack_nl_cpt', '404', 'search', 'home', 'front-page', 'archive-product', 'product-search-results', 'single-product' ];
+	const NOT_OFFERED = [ 'index', 'archive-newspack_nl_cpt', 'single-newspack_nl_cpt', '404', 'search', 'home', 'front-page', 'archive-product', 'product-search-results', 'single-product', 'page-cart', 'page-checkout', 'order-confirmation' ];
 
 	/**
 	 * Normalize block markup for comparison. WordPress adds the theme attribute to the

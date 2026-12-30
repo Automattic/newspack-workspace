@@ -1,0 +1,414 @@
+@use "../mixins";
+@use "receipt-mixins" as receipt;
+@use "newspack-motion" as motion;
+
+:root .newspack-order {
+	container-type: inline-size;
+
+	.wc-block-order-confirmation-status {
+		margin: 0;
+		max-width: var(--wp--custom--width--large);
+
+		h1 {
+			margin: 0;
+		}
+
+		p {
+			margin-block-start: var(--wp--preset--spacing--30);
+			text-wrap: pretty;
+		}
+	}
+
+	.wc-block-order-confirmation-status__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--wp--preset--spacing--20);
+
+		a.button {
+			margin: 0;
+			text-align: center;
+
+			+ a.button {
+				@include receipt.outline-button;
+			}
+		}
+
+		@container (width < 30rem) {
+			a.button {
+				flex: 1 1 0;
+				min-width: min-content;
+			}
+		}
+	}
+
+	.wc-block-order-confirmation-status-description {
+		font-size: var(--wp--preset--font-size--small);
+		line-height: var(--wp--custom--line-height--small);
+		margin-block-start: var(--wp--preset--spacing--30);
+		max-width: var(--wp--custom--width--medium);
+
+		p {
+			margin: 0;
+		}
+
+		.woocommerce-verify-email {
+			display: grid;
+			gap: var(--wp--preset--spacing--30);
+			margin-block-start: var(--wp--preset--spacing--40);
+
+			#verify-email {
+				width: 100%;
+			}
+		}
+
+		.required {
+			color: inherit;
+		}
+
+		@container (width < 30rem) {
+			#verify-email-submit {
+				width: 100%;
+			}
+		}
+	}
+
+	.wp-block-heading,
+	.wc-block-order-confirmation-totals h2,
+	.wc-block-order-confirmation-additional-information :is(h2, h3) {
+		@include receipt.section-title;
+		margin-block: 0 var(--wp--preset--spacing--30);
+	}
+}
+
+:root .newspack-order__columns {
+	column-gap: var(--wp--preset--spacing--80);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	margin-block-start: var(--wp--preset--spacing--60);
+	row-gap: var(--wp--preset--spacing--60);
+
+	> * {
+		margin-block: 0;
+		min-width: 0;
+	}
+
+	> .wp-block-group:not(:has(> *)) {
+		display: none;
+	}
+
+	&:not(:has([class*="wc-block-order-confirmation"])) {
+		display: none;
+	}
+
+	@container (width >= 57.5rem) {
+		align-items: start;
+		grid-template-columns: minmax(0, 1fr) 22.5rem;
+		grid-template-rows: auto 1fr;
+
+		> .newspack-order__details {
+			grid-column: 1;
+			grid-row: 1 / span 2;
+		}
+
+		> :is(.wc-block-order-confirmation-summary, .newspack-order__addresses) {
+			grid-column: 2;
+		}
+	}
+}
+
+:root :is(.newspack-order__details, .newspack-order__addresses) {
+	display: grid;
+	gap: var(--wp--preset--spacing--60);
+	grid-template-columns: minmax(0, 1fr);
+
+	> * {
+		margin-block: 0;
+	}
+}
+
+:root .newspack-order__addresses {
+	@container (30rem <= width < 57.5rem) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+:root .newspack-order .wc-block-order-confirmation-summary {
+	border-radius: 0;
+
+	.wc-block-order-confirmation-summary-list {
+		display: grid;
+		gap: 0;
+		grid-template-columns: minmax(0, 1fr);
+		justify-content: normal;
+	}
+
+	.wc-block-order-confirmation-summary-list-item {
+		border-block-start: 1px solid var(--wp--preset--color--base-3);
+		display: flex;
+		flex-wrap: wrap;
+		font-size: var(--wp--preset--font-size--small);
+		gap: 0 var(--wp--preset--spacing--30);
+		justify-content: space-between;
+		line-height: var(--wp--custom--line-height--small);
+		padding-block: var(--wp--custom--spacing--25);
+		width: auto;
+
+		&:last-child {
+			border-block-end: 1px solid var(--wp--preset--color--base-3);
+		}
+	}
+
+	.wc-block-order-confirmation-summary-list-item__key.wc-block-order-confirmation-summary-list-item__key {
+		color: var(--wp--preset--color--contrast-3);
+		font-weight: 400;
+	}
+
+	.wc-block-order-confirmation-summary-list-item__value.wc-block-order-confirmation-summary-list-item__value {
+		font-weight: 600;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
+:root .newspack-order :is(.wc-block-order-confirmation-totals, .wc-block-order-confirmation-downloads) {
+	margin: 0;
+
+	table {
+		border: 0;
+		border-collapse: collapse;
+		border-radius: 0;
+		font-size: var(--wp--preset--font-size--small);
+		line-height: var(--wp--custom--line-height--small);
+	}
+
+	table :is(th, td) {
+		border: 0;
+		border-block-end: 1px solid var(--wp--preset--color--base-3);
+		padding: var(--wp--preset--spacing--30) 0;
+		text-align: start;
+		vertical-align: top;
+	}
+
+	table thead th {
+		@include receipt.column-label;
+		padding-block: 0 var(--wp--custom--spacing--25);
+	}
+
+	table :is(th, td):not(:first-child) {
+		padding-inline-start: var(--wp--preset--spacing--30);
+	}
+}
+
+:root .newspack-order .wc-block-order-confirmation-totals {
+	table .wc-block-order-confirmation-totals__total {
+		text-align: end;
+	}
+
+	tbody .wc-block-order-confirmation-totals__total {
+		font-weight: 600;
+	}
+
+	.wc-block-order-confirmation-totals__product {
+		overflow-wrap: anywhere;
+
+		a {
+			@include receipt.product-name;
+
+			@include motion.hover {
+				&:hover {
+					text-decoration: underline;
+				}
+			}
+		}
+
+		.product-quantity {
+			color: var(--wp--preset--color--contrast-3);
+			font-weight: 400;
+			white-space: nowrap;
+		}
+	}
+
+	.wc-item-meta {
+		@include receipt.detail;
+	}
+
+	table tfoot :is(th, td) {
+		border: 0;
+		font-weight: 400;
+		padding-block: var(--wp--custom--spacing--25) 0;
+	}
+
+	table tfoot tr:first-child :is(th, td) {
+		padding-block-start: var(--wp--preset--spacing--30);
+	}
+
+	table tfoot tr:last-child :is(th, td) {
+		@include receipt.total-line;
+	}
+
+	@container (width < 18rem) {
+		table {
+			@include receipt.stacked-rows;
+		}
+	}
+
+	h2 {
+		margin-block-start: var(--wp--preset--spacing--60);
+	}
+
+	@container (width < 48rem) {
+		.shop_table_responsive td:not(:first-child) {
+			padding-inline-start: 0;
+		}
+	}
+}
+
+:root .newspack-order .wc-block-order-confirmation-downloads {
+	.download-product {
+		font-weight: 600;
+
+		a {
+			@include receipt.product-name;
+		}
+	}
+
+	table .download-file {
+		text-align: end;
+
+		.button {
+			@include receipt.outline-button;
+			display: inline-block;
+			overflow-wrap: anywhere;
+			text-align: center;
+		}
+	}
+
+	table tbody .download-file {
+		padding-block: var(--wp--preset--spacing--20);
+	}
+
+	@container (width < 40rem) {
+		table thead {
+			clip-path: inset(50%);
+			height: 1px;
+			overflow: hidden;
+			position: absolute;
+			white-space: nowrap;
+			width: 1px;
+		}
+
+		table :is(tbody, tr, td) {
+			display: block;
+		}
+
+		table tbody tr {
+			border-block: 1px solid var(--wp--preset--color--base-3);
+			padding-block: var(--wp--preset--spacing--30);
+
+			+ tr {
+				border-block-start: 0;
+			}
+		}
+
+		table tbody td.download-product,
+		table tbody td:not(:first-child) {
+			border: 0;
+			padding: 0;
+		}
+
+		table tbody td:not(.download-product, .download-file) {
+			color: var(--wp--preset--color--contrast-3);
+			display: flex;
+			gap: var(--wp--preset--spacing--30);
+			justify-content: space-between;
+			margin-block-start: var(--wp--custom--spacing--10);
+
+			&::before {
+				content: attr(data-title);
+			}
+		}
+
+		table tbody .download-file {
+			margin-block-start: var(--wp--preset--spacing--30);
+
+			.button {
+				box-sizing: border-box;
+				width: 100%;
+			}
+		}
+	}
+}
+
+:root .newspack-order :is(.wc-block-order-confirmation-shipping-address, .wc-block-order-confirmation-billing-address, .wc-block-order-confirmation-order-note) {
+	border: 0;
+	font-size: var(--wp--preset--font-size--small);
+	line-height: var(--wp--custom--line-height--small);
+	overflow-wrap: anywhere;
+	padding: 0;
+}
+
+:root .newspack-order .wc-block-order-confirmation-order-note {
+	margin-block-start: var(--wp--preset--spacing--40);
+
+	p.wc-block-order-confirmation-order-note__label {
+		font-weight: 600;
+		margin: 0;
+	}
+
+	p:not(.wc-block-order-confirmation-order-note__label) {
+		margin: 0;
+	}
+}
+
+:root .newspack-order .wc-block-order-confirmation-additional-information {
+	font-size: var(--wp--preset--font-size--small);
+	line-height: var(--wp--custom--line-height--small);
+
+	> * {
+		margin-block: 0;
+	}
+
+	> * + * {
+		margin-block-start: var(--wp--preset--spacing--40);
+	}
+
+	&:not(:has(> *)) {
+		display: none;
+	}
+
+	h3 {
+		@include receipt.column-label;
+		margin-block-end: var(--wp--custom--spacing--10);
+	}
+
+	.wc-bacs-bank-details {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+
+		+ h3 {
+			margin-block-start: var(--wp--preset--spacing--30);
+		}
+
+		&::before,
+		&::after {
+			content: none;
+		}
+
+		li {
+			border: 0;
+			float: none;
+			font-size: inherit;
+			line-height: inherit;
+			margin: 0;
+			padding: 0;
+			text-transform: none;
+		}
+
+		strong {
+			display: inline;
+			font-size: inherit;
+			font-weight: 600;
+		}
+	}
+}

@@ -37,6 +37,12 @@ The styles are in `src/scss/woocommerce/`, built to `dist/woocommerce.css` and l
 
 Once a product has reviews, the form to add one waits behind a Details block, which `Shop::prepare_review_form()` turns into a button. The browser opens it for a link to `#respond` or `#review_form`. Notices copy newspack-ui's (`_notices.scss`): change both together. WooCommerce prints its own icons there, and they stay.
 
+## Cart, checkout and orders
+
+`page-cart`, `page-checkout` and `order-confirmation` replace WooCommerce's templates, with the site's own header and footer. `Checkout` (`includes/class-checkout.php`) loads the shop stylesheet there, never in modal checkout, and fills the gaps in WooCommerce's order blocks. Pay for order is always WooCommerce's classic markup inside the checkout page, so `_classic-checkout.scss` styles it, and any cart or checkout page that still has a shortcode.
+
+Field errors and notices on these pages copy newspack-ui's (`_errors.scss`): change both together. WooCommerce prints its own icons there, and they stay. The columns stack by the width of their container in `rem`, so they also stack for a reader with large text.
+
 ## Gotchas
 
 - **`npm run lint` skips PHP.** Lint PHP from the workspace root (see the root guide).

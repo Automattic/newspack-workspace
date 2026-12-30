@@ -1,0 +1,96 @@
+@mixin detail {
+	color: var(--wp--preset--color--contrast-3);
+	font-size: var(--wp--preset--font-size--x-small);
+	line-height: var(--wp--custom--line-height--x-small);
+}
+
+@mixin column-label {
+	color: var(--wp--preset--color--contrast);
+	font-size: var(--wp--preset--font-size--small);
+	font-weight: 600;
+	letter-spacing: normal;
+	line-height: var(--wp--custom--line-height--small);
+	text-transform: none;
+}
+
+@mixin section-title {
+	color: var(--wp--preset--color--contrast);
+	font-size: var(--wp--preset--font-size--large);
+	font-weight: 700;
+	letter-spacing: inherit;
+	line-height: var(--wp--custom--line-height--x-large);
+	text-wrap: pretty;
+}
+
+@mixin product-name {
+	color: var(--wp--preset--color--contrast);
+	font-size: var(--wp--preset--font-size--small);
+	font-weight: 600;
+	line-height: var(--wp--custom--line-height--x-large);
+	max-width: none;
+	overflow-wrap: anywhere;
+	text-decoration: none;
+	text-wrap: pretty;
+}
+
+@mixin total-line {
+	color: var(--wp--preset--color--contrast);
+	font-size: var(--wp--preset--font-size--medium);
+	font-weight: 700;
+	line-height: var(--wp--custom--line-height--large);
+}
+
+@mixin stacked-rows {
+	thead {
+		clip-path: inset(50%);
+		height: 1px;
+		overflow: hidden;
+		position: absolute;
+		white-space: nowrap;
+		width: 1px;
+	}
+
+	:is(tbody, tfoot) {
+		display: block;
+	}
+
+	tbody tr {
+		border-block-end: 1px solid var(--wp--preset--color--base-3);
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		padding-block: var(--wp--preset--spacing--30);
+
+		> :first-child {
+			flex: 1 1 100%;
+		}
+	}
+
+	tfoot tr {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		padding-block-start: var(--wp--custom--spacing--25);
+	}
+
+	:is(tbody, tfoot) :is(th, td):is(:first-child, :not(:first-child)) {
+		border: 0;
+		padding: 0;
+	}
+
+	tr > :last-child {
+		margin-inline-start: auto;
+	}
+}
+
+@mixin outline-button {
+	background: var(--wp--preset--color--base);
+	border: 1px solid currentcolor;
+	color: var(--wp--custom--button--outline, var(--wp--preset--color--accent));
+	padding-block: calc(var(--wp--custom--spacing--25) - 1px);
+
+	&:is(:hover, :active) {
+		background: color-mix(in oklab, currentcolor var(--wp--custom--state--fill), var(--wp--preset--color--base));
+		color: var(--wp--custom--button--outline, var(--wp--preset--color--accent));
+	}
+}

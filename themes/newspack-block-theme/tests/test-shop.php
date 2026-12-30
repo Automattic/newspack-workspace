@@ -41,18 +41,20 @@ class Test_Shop extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every pattern the shop templates load is one the theme registers.
+	 * Every pattern of the theme that the shop templates load is registered.
 	 */
 	public function test_templates_load_registered_patterns() {
 		$registry = \WP_Block_Patterns_Registry::get_instance();
+		$checked  = 0;
 		foreach ( Shop::TEMPLATES as $template ) {
 			$markup = file_get_contents( dirname( __DIR__ ) . '/templates/' . $template . '.html' ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
-			preg_match_all( '/<!-- wp:pattern {"slug":"([^"]+)"/', $markup, $slugs );
-			$this->assertNotEmpty( $slugs[1], $template );
+			preg_match_all( '/<!-- wp:pattern {"slug":"(newspack-block-theme\/[^"]+)"/', $markup, $slugs );
 			foreach ( $slugs[1] as $slug ) {
 				$this->assertTrue( $registry->is_registered( $slug ), $slug );
+				++$checked;
 			}
 		}
+		$this->assertGreaterThan( 0, $checked );
 	}
 
 	/**

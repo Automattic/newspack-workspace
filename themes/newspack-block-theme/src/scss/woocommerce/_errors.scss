@@ -1,0 +1,80 @@
+@use "../mixins";
+
+$pages: ".woocommerce-cart, .woocommerce-checkout";
+$text: var(--newspack-ui-color-error-text, var(--wp--custom--color--error-text));
+
+:root .wc-block-components-validation-error {
+	color: $text;
+	font-family: mixins.$field-font-family;
+	font-size: var(--wp--preset--font-size--x-small);
+	font-weight: 400;
+	line-height: var(--wp--custom--line-height--x-small);
+	min-height: 0;
+	padding: var(--wp--preset--spacing--20) 0 0;
+
+	> p {
+		align-items: flex-start;
+		gap: var(--wp--custom--spacing--15);
+		line-height: inherit;
+	}
+
+	svg {
+		flex: none;
+		height: var(--wp--preset--spacing--30);
+		margin: calc((1lh - var(--wp--preset--spacing--30)) / 2) 0 0;
+		width: var(--wp--preset--spacing--30);
+	}
+}
+
+:root .wc-block-components-checkbox.has-error {
+	&,
+	a {
+		color: mixins.$label-color;
+	}
+
+	.wc-block-components-validation-error {
+		color: $text;
+	}
+
+	.wc-block-components-checkbox__input[type="checkbox"] {
+		border-color: mixins.$field-invalid-color;
+		box-shadow: 0 0 0 1px mixins.$field-invalid-color;
+
+		&:focus-visible {
+			@include mixins.focus-edge(mixins.$field-invalid-color, $halo: mixins.$focus-color, $width: 2px);
+		}
+	}
+}
+
+@mixin notice($tone, $icon: $tone) {
+	border-color: var(--newspack-ui-color-#{$tone}-border, color-mix(in oklab, var(--wp--custom--color--#{$tone}) 20%, var(--wp--custom--color--#{$tone}-tint)));
+
+	> svg {
+		fill: var(--newspack-ui-color-#{$icon}, var(--wp--custom--color--#{$tone}));
+	}
+}
+
+:root :is(#{$pages}) .wc-block-components-notice-banner {
+	align-items: flex-start;
+	border: 1px solid var(--newspack-ui-color-border, var(--wp--preset--color--base-3));
+	padding: var(--wp--custom--spacing--25) var(--wp--preset--spacing--30) !important;
+
+	> svg {
+		fill: var(--newspack-ui-color-text-muted, var(--wp--preset--color--contrast-2));
+		height: var(--wp--preset--spacing--40);
+		margin-inline: calc(-1 * var(--wp--custom--spacing--05));
+		width: var(--wp--preset--spacing--40);
+	}
+
+	&.is-success {
+		@include notice("success");
+	}
+
+	&.is-warning {
+		@include notice("warning", "warning-dot");
+	}
+
+	&.is-error {
+		@include notice("error");
+	}
+}

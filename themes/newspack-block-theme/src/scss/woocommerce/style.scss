@@ -1,7 +1,13 @@
 @use "breadcrumbs";
 @use "cards";
+@use "cart";
+@use "checkout";
+@use "classic-checkout";
+@use "errors";
 @use "filters";
 @use "notices";
+@use "order";
 @use "product";
+@use "receipt";
 @use "reviews";
 @use "shop";

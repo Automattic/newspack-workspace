@@ -21,7 +21,7 @@ final class Shop {
 	/**
 	 * Templates that only make sense with WooCommerce.
 	 */
-	const TEMPLATES = [ 'archive-product', 'product-search-results', 'single-product' ];
+	const TEMPLATES = [ 'archive-product', 'product-search-results', 'single-product', 'page-cart', 'page-checkout', 'order-confirmation' ];
 
 	/**
 	 * Initializer.
@@ -109,7 +109,7 @@ final class Shop {
 	/**
 	 * Enqueue the shop stylesheet.
 	 */
-	private static function enqueue_stylesheet() {
+	public static function enqueue_stylesheet() {
 		\wp_enqueue_style(
 			self::STYLE_HANDLE,
 			\get_parent_theme_file_uri( 'dist/woocommerce.css' ),
@@ -222,7 +222,7 @@ final class Shop {
 
 		$block_content = str_replace(
 			$image[0],
-			sprintf( '<span class="newspack-product-nameplate" aria-hidden="true"><span>%s</span></span>', \esc_html( \get_bloginfo( 'name' ) ) ),
+			self::get_nameplate(),
 			$block_content
 		);
 
@@ -233,6 +233,15 @@ final class Shop {
 			$link->set_attribute( 'tabindex', '-1' );
 		}
 		return $link->get_updated_html();
+	}
+
+	/**
+	 * The publication's name, to stand in for a picture.
+	 *
+	 * @return string
+	 */
+	public static function get_nameplate() {
+		return sprintf( '<span class="newspack-product-nameplate" aria-hidden="true"><span>%s</span></span>', \esc_html( \get_bloginfo( 'name' ) ) );
 	}
 
 	/**
