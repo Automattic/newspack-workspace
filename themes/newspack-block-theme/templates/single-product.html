@@ -1,0 +1,63 @@
+<!-- wp:template-part {"slug":"header","tagName":"header"} /-->
+
+<!-- wp:group {"tagName":"main","metadata":{"name":"Product"},"layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+
+	<!-- wp:woocommerce/breadcrumbs {"align":"wide"} /-->
+
+	<!-- wp:woocommerce/store-notices {"align":"wide"} /-->
+
+	<!-- wp:group {"align":"wide","className":"newspack-product","layout":{"type":"default"}} -->
+	<div class="wp-block-group alignwide newspack-product">
+		<!-- wp:woocommerce/product-gallery {"layout":{"type":"flex","flexWrap":"nowrap","orientation":"vertical"}} -->
+		<div class="wp-block-woocommerce-product-gallery wc-block-product-gallery">
+			<!-- wp:woocommerce/product-gallery-thumbnails {"thumbnailSize":"12%","aspectRatio":"auto"} /-->
+
+			<!-- wp:woocommerce/product-gallery-large-image -->
+			<div class="wp-block-woocommerce-product-gallery-large-image wc-block-product-gallery-large-image__inner-blocks">
+				<!-- wp:woocommerce/product-image {"showProductLink":false,"showSaleBadge":false} /-->
+			</div>
+			<!-- /wp:woocommerce/product-gallery-large-image -->
+		</div>
+		<!-- /wp:woocommerce/product-gallery -->
+
+		<!-- wp:group {"className":"newspack-product__summary","style":{"spacing":{"blockGap":"var:preset|spacing|40"}},"layout":{"type":"default"}} -->
+		<div class="wp-block-group newspack-product__summary">
+			<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
+			<div class="wp-block-group">
+				<!-- wp:post-title {"level":1,"fontSize":"xx-large","__woocommerceNamespace":"woocommerce/product-title"} /-->
+
+				<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"flex","flexWrap":"wrap"}} -->
+				<div class="wp-block-group">
+					<!-- wp:woocommerce/product-price {"isDescendentOfSingleProductTemplate":true,"fontSize":"large"} /-->
+
+					<!-- wp:woocommerce/product-sale-badge /-->
+				</div>
+				<!-- /wp:group -->
+
+				<!-- wp:woocommerce/product-rating {"isDescendentOfSingleProductTemplate":true} /-->
+			</div>
+			<!-- /wp:group -->
+
+			<!-- wp:post-excerpt {"excerptLength":100,"fontSize":"medium","__woocommerceNamespace":"woocommerce/product-summary"} /-->
+
+			<!-- wp:woocommerce/add-to-cart-with-options /-->
+
+			<!-- wp:pattern {"slug":"newspack-block-theme/hidden-product-meta"} /-->
+		</div>
+		<!-- /wp:group -->
+
+		<!-- wp:group {"className":"newspack-product__details","style":{"spacing":{"blockGap":"var:preset|spacing|40"}},"layout":{"type":"default"}} -->
+		<div class="wp-block-group newspack-product__details">
+			<!-- wp:pattern {"slug":"newspack-block-theme/hidden-product-details"} /-->
+		</div>
+		<!-- /wp:group -->
+	</div>
+	<!-- /wp:group -->
+
+	<!-- wp:pattern {"slug":"newspack-block-theme/hidden-related-products"} /-->
+
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->

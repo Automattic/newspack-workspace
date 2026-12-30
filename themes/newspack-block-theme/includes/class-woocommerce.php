@@ -65,6 +65,10 @@ final class WooCommerce {
 			[
 				'thumbnail_image_width' => 300,
 				'single_image_width'    => 1296,
+				'product_grid'          => [
+					'default_columns' => 3,
+					'default_rows'    => 4,
+				],
 			]
 		);
 		\add_theme_support( 'wc-product-gallery-zoom' );

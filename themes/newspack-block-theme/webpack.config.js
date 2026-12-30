@@ -30,9 +30,10 @@ const editor = path.join( __dirname, 'src', 'js', 'editor' );
 const templatePicker = path.join( __dirname, 'src', 'js', 'template-picker' );
 
 const style = [ path.join( __dirname, 'src', 'scss' ) ];
+const woocommerce = path.join( __dirname, 'src', 'scss', 'woocommerce' );
 
 const webpackConfig = getBaseWebpackConfig( {
-	entry: { editor, 'template-picker': templatePicker, ...blocks, style },
+	entry: { editor, 'template-picker': templatePicker, ...blocks, style, woocommerce },
 	output: {
 		path: path.join( __dirname, 'dist' ),
 	},

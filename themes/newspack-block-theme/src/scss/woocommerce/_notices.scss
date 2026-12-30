@@ -1,0 +1,92 @@
+@use "../mixins";
+
+@mixin tone($tone, $icon: $tone) {
+	background: var(--newspack-ui-color-#{$tone}-tint, var(--wp--custom--color--#{$tone}-tint));
+	border-color: var(--newspack-ui-color-#{$tone}-border, color-mix(in oklab, var(--wp--custom--color--#{$tone}) 20%, var(--wp--custom--color--#{$tone}-tint)));
+
+	> svg {
+		fill: var(--newspack-ui-color-#{$icon}, var(--wp--custom--color--#{$tone}));
+	}
+}
+
+:root .wc-block-components-notice-banner {
+	align-items: flex-start;
+	background: var(--newspack-ui-color-surface-subtle, var(--wp--custom--color--notice-tint));
+	border: 1px solid var(--newspack-ui-color-border, var(--wp--preset--color--base-3));
+	border-radius: var(--wp--custom--border--radius-large);
+	color: var(--wp--preset--color--contrast);
+	font-size: var(--wp--preset--font-size--small);
+	gap: var(--wp--custom--spacing--25);
+	line-height: var(--wp--custom--line-height--small);
+	margin: 0;
+	padding: var(--wp--custom--spacing--25) var(--wp--preset--spacing--30) !important;
+
+	> svg {
+		background: none;
+		border-radius: 0;
+		fill: var(--newspack-ui-color-text-muted, var(--wp--preset--color--contrast-2));
+		flex: none;
+		height: var(--wp--preset--spacing--40);
+		margin-inline: calc(-1 * var(--wp--custom--spacing--05));
+		padding: 0;
+		width: var(--wp--preset--spacing--40);
+	}
+
+	&.is-success {
+		@include tone("success");
+	}
+
+	&.is-error {
+		@include tone("error");
+	}
+
+	&.is-warning {
+		@include tone("warning", "warning-dot");
+	}
+
+	&:focus {
+		outline: none;
+	}
+
+	&:focus-visible {
+		outline: none;
+		@include mixins.focus-line(var(--wp--preset--color--contrast));
+	}
+
+	> .wc-block-components-notice-banner__content {
+		align-items: center;
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--wp--custom--spacing--10) var(--wp--preset--spacing--30);
+		justify-content: space-between;
+		overflow-wrap: anywhere;
+
+		> :is(ul, div, p) {
+			margin: 0;
+			width: 100%;
+		}
+
+		.wc-forward {
+			background: none;
+			border: 0;
+			color: inherit !important;
+			float: none;
+			font-size: inherit;
+			font-weight: 600;
+			line-height: inherit;
+			margin: 0;
+			opacity: 1;
+			order: 1;
+			padding: 0;
+			text-decoration: underline;
+		}
+	}
+}
+
+:root .woocommerce-notices-wrapper:empty {
+	display: none;
+}
+
+:root .wc-block-store-notices:not(:has(.woocommerce-notices-wrapper > *)) {
+	display: none;
+}

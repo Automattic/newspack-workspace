@@ -17,10 +17,11 @@ class Test_Template_Patterns extends WP_UnitTestCase {
 	 * - index: cannot be created.
 	 * - archive-newspack_nl_cpt, single-newspack_nl_cpt: the newsletter archive and default newsletter template exist from the start.
 	 * - 404, search, home, front-page: the theme ships them, so they exist from the start.
+	 * - archive-product, product-search-results, single-product: the same, and WooCommerce uses the first for its taxonomies.
 	 *
 	 * @var string[]
 	 */
-	const NOT_OFFERED = [ 'index', 'archive-newspack_nl_cpt', 'single-newspack_nl_cpt', '404', 'search', 'home', 'front-page' ];
+	const NOT_OFFERED = [ 'index', 'archive-newspack_nl_cpt', 'single-newspack_nl_cpt', '404', 'search', 'home', 'front-page', 'archive-product', 'product-search-results', 'single-product' ];
 
 	/**
 	 * Normalize block markup for comparison. WordPress adds the theme attribute to the

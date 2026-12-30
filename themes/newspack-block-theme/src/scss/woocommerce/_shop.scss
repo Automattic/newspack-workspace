@@ -1,0 +1,111 @@
+@use "../sass-utils";
+
+:root .newspack-shop {
+	column-gap: var(--wp--preset--spacing--30);
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 9.5rem), calc((100% - var(--wp--preset--spacing--30)) / 2)), 1fr));
+	row-gap: var(--wp--preset--spacing--30);
+
+	> * {
+		grid-column: 1 / -1;
+		margin-block: 0;
+		min-width: 0;
+	}
+
+	> .wc-block-product-filters {
+		grid-column: auto;
+	}
+
+	> .wp-block-woocommerce-product-collection {
+		container: newspack-shop-list / inline-size;
+		margin-block-start: var(--wp--preset--spacing--30);
+	}
+
+	> .wp-block-woocommerce-product-collection:first-child {
+		margin-block-start: 0;
+	}
+
+	@include sass-utils.media(medium) {
+		column-gap: var(--wp--preset--spacing--80);
+		grid-template-columns: minmax(0, 1fr);
+
+		&:has(> .wc-block-product-filters) {
+			grid-template-columns: 12rem minmax(0, 1fr);
+			grid-template-rows: auto 1fr;
+
+			> * {
+				grid-column: 2;
+			}
+		}
+
+		> .wc-block-product-filters.wc-block-product-filters {
+			grid-column: 1;
+			grid-row: 1 / span 2;
+		}
+	}
+}
+
+:root .newspack-shop__toolbar {
+	display: contents;
+
+	> * {
+		margin: 0;
+	}
+
+	> :first-child {
+		grid-column: 1 / -1;
+	}
+
+	.woocommerce-result-count {
+		color: var(--wp--preset--color--contrast-3);
+		float: none;
+		font-size: var(--wp--preset--font-size--small);
+		line-height: var(--wp--custom--line-height--small);
+		margin: 0;
+	}
+
+	.woocommerce-ordering {
+		float: none;
+		margin: 0;
+	}
+
+	@include sass-utils.media(medium) {
+		align-items: center;
+		display: flex;
+		gap: var(--wp--preset--spacing--30);
+		justify-content: space-between;
+	}
+}
+
+:root .newspack-shop .wp-block-query-pagination {
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+
+	&::before {
+		content: none;
+	}
+
+	.wp-block-query-pagination-numbers {
+		grid-column: 2;
+		margin: 0;
+	}
+
+	.wp-block-query-pagination-next {
+		grid-column: 3;
+		justify-self: end;
+	}
+}
+
+.newspack-shop__search {
+	max-width: var(--wp--custom--width--medium);
+	width: 100%;
+}
+
+:root .newspack-shop .wp-block-woocommerce-product-collection-no-results,
+:root .newspack-shop__empty > :first-child {
+	margin-block-start: 0;
+}
+
+.newspack-shop__empty p:not(:has(a)) {
+	color: var(--wp--preset--color--contrast-3);
+}
