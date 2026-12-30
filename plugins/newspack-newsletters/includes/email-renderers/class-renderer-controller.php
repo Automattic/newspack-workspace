@@ -85,6 +85,31 @@ class Renderer_Controller {
 	}
 
 	/**
+	 * Post types the WC engine renders. Everything else edited as an email, such as
+	 * layouts and ads, is still rendered by MJML.
+	 *
+	 * @return string[]
+	 */
+	public static function get_post_types(): array {
+		/**
+		 * Filters the post types rendered by the WC engine when it is on.
+		 *
+		 * @param string[] $post_types Post type names.
+		 */
+		return (array) apply_filters( 'newspack_newsletters_woo_renderer_post_types', [ \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ] );
+	}
+
+	/**
+	 * Whether posts of a type are rendered by the WC engine right now.
+	 *
+	 * @param string $post_type Post type name.
+	 * @return bool
+	 */
+	public static function is_active_for( string $post_type ): bool {
+		return Feature_Flag::is_enabled() && in_array( $post_type, self::get_post_types(), true );
+	}
+
+	/**
 	 * The post currently being rendered by render_wc(), or null when idle.
 	 *
 	 * @return \WP_Post|null
@@ -246,6 +271,9 @@ class Renderer_Controller {
 	 * exactly. The engine treats it as part of an address: it encodes `|`, `[` and `]`,
 	 * and a button that links to a tag also gets `http://` in front of it.
 	 *
+	 * Transactional emails have the same problem with placeholders such as `*MAGIC_LINK_URL*`,
+	 * which become a full URL at send: the link would start with `http://https://`.
+	 *
 	 * Runs before process_links(), which then leaves these links alone, as in the MJML path.
 	 *
 	 * @param string $html Email HTML.
@@ -265,7 +293,7 @@ class Renderer_Controller {
 				);
 				// ActiveCampaign: `%UNSUBSCRIBELINK%`. At least three characters, because `%C3%`
 				// starts an encoded domain in another alphabet.
-				return preg_replace( '#^http://(?=\*\||\[|%[A-Z][A-Z0-9_-]{2,}%)#', '', $url );
+				return preg_replace( '#^http://(?=\*\||\*[A-Z][A-Z0-9_]*\*|\[|%[A-Z][A-Z0-9_-]{2,}%)#', '', $url );
 			},
 			$html
 		);
@@ -450,14 +478,16 @@ class Renderer_Controller {
 
 	/**
 	 * Inject the open-tracking pixel before </body> when tracking is enabled, mirroring
-	 * the MJML path's newspack_newsletters_editor_mjml_body hook.
+	 * the MJML path's newspack_newsletters_editor_mjml_body hook. Newsletters only: other
+	 * emails are not sent by a newsletter provider, which is what fills in the reader's
+	 * address in the pixel.
 	 *
 	 * @param string   $html Email HTML.
 	 * @param \WP_Post $post Newsletter post.
 	 * @return string
 	 */
 	private static function inject_tracking_pixel( string $html, \WP_Post $post ): string {
-		if ( ! class_exists( '\Newspack_Newsletters\Tracking\Pixel' ) ) {
+		if ( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT !== $post->post_type || ! class_exists( '\Newspack_Newsletters\Tracking\Pixel' ) ) {
 			return $html;
 		}
 		$pixel = \Newspack_Newsletters\Tracking\Pixel::get_pixel_markup( $post->ID );

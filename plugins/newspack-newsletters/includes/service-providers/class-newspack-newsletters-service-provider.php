@@ -417,9 +417,8 @@ abstract class Newspack_Newsletters_Service_Provider implements Newspack_Newslet
 
 	/**
 	 * Whether the given post is a layout-CPT post. Layouts share the
-	 * email editor surface with newsletters but must never trigger ESP
-	 * campaign sync / dispatch — every lifecycle hook in this class
-	 * (and its subclasses) gates on this.
+	 * email editor surface with newsletters but must never be sent
+	 * through the ESP.
 	 *
 	 * @param int|\WP_Post $post_or_id Post ID or post object.
 	 * @return bool

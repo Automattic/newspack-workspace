@@ -41,7 +41,7 @@ class Quote extends Package_Quote {
 	 * Runs at priority 11, after the Core Initializer's priority-10 defaults, so
 	 * the CSS inliner sees `font-style: normal` and a 2px left border.
 	 *
-	 * Guarded to the newsletter CPT: `woocommerce_email_editor_theme_json` is a
+	 * Guarded to the post types this plugin renders: `woocommerce_email_editor_theme_json` is a
 	 * global hook shared with WC transactional emails — an unguarded override
 	 * would restyle core/quote in WC emails too.
 	 *
@@ -53,7 +53,7 @@ class Quote extends Package_Quote {
 		if ( ! $post ) {
 			$post = \get_post();
 		}
-		if ( ! $post || \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT !== $post->post_type ) {
+		if ( ! $post || ! in_array( $post->post_type, \Newspack\Newsletters\Email_Renderers\Renderer_Controller::get_post_types(), true ) ) {
 			return $theme;
 		}
 

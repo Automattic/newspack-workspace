@@ -43,10 +43,4 @@ describe( 'getWarnings', () => {
 		global.newspack_email_editor_data = { is_woo_rendered_content: '1' };
 		expect( warningsFor( name, attributes ) ).toEqual( [ warning ] );
 	} );
-
-	// The transactional email editor on a site that uses the new renderer for newsletters.
-	it( 'keeps the warnings where only newsletters use the new renderer', () => {
-		global.newspack_email_editor_data = { use_woo_renderer: '1', is_woo_rendered_content: '' };
-		expect( warningsFor( 'core/column', { __nestedColumnWarning: true } ) ).toEqual( [ 'Nested columns' ] );
-	} );
 } );

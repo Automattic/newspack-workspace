@@ -342,7 +342,12 @@ class Theme_Json_Builder {
 		}
 		foreach ( $option as $slug => $hex ) {
 			// Slugs become CSS custom-property/classname fragments, so sanitize them.
-			$slug  = \sanitize_key( (string) $slug );
+			$slug = \sanitize_key( (string) $slug );
+			// newspack-plugin stores the text color for a brand color as `white` or `black`.
+			$hex   = [
+				'white' => '#ffffff',
+				'black' => '#000000',
+			][ $hex ] ?? $hex;
 			$color = \sanitize_hex_color( (string) $hex );
 			if ( '' === $slug || ! $color ) {
 				continue;

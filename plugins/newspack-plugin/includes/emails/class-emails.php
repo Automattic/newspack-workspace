@@ -48,15 +48,20 @@ class Emails {
 		add_action( 'rest_api_init', [ __CLASS__, 'register_api_endpoints' ] );
 		add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_block_editor_assets' ] );
 		add_filter( 'newspack_newsletters_email_editor_cpts', [ __CLASS__, 'register_email_cpt_with_email_editor' ] );
+		add_filter( 'newspack_newsletters_woo_renderer_post_types', [ __CLASS__, 'register_email_cpt_with_email_editor' ] );
 		add_filter( 'newspack_newsletters_allowed_editor_actions', [ __CLASS__, 'register_scripts_enqueue_with_email_editor' ] );
 		add_action( 'update_option_theme_mods_' . ( wp_get_theme()->parent() ? get_stylesheet() : get_template() ), [ __CLASS__, 'maybe_update_email_templates' ], 10, 2 );
+		foreach ( [ 'add', 'update', 'delete' ] as $change ) {
+			add_action( $change . '_option_site_logo', [ __CLASS__, 'schedule_render' ] );
+		}
 		add_action( 'admin_head', [ __CLASS__, 'inject_dynamic_email_template_styles' ] );
 	}
 
 	/**
-	 * Register the custom post type as edited-as-email.
+	 * Add the custom post type to a list of email post types: those edited as emails,
+	 * and those rendered by the new email renderer when it is on.
 	 *
-	 * @param array $email_editor_cpts Post type which should be edited as emails.
+	 * @param array $email_editor_cpts Post types.
 	 * @codeCoverageIgnore
 	 */
 	public static function register_email_cpt_with_email_editor( $email_editor_cpts ) {
@@ -1297,17 +1302,135 @@ class Emails {
 			$email_post_data['post_type']   = self::POST_TYPE;
 			$email_post_data['meta_input']  = [
 				self::EMAIL_CONFIG_NAME_META           => $type,
-				\Newspack_Newsletters::EMAIL_HTML_META => $email_post_data['email_html'],
 				'font_body'                            => 'Arial, Helvetica, sans-serif',
 				'font_header'                          => 'Arial, Helvetica, sans-serif',
+				// Made with MJML, so the new renderer replaces it below. Without it, an email whose
+				// first render never finishes would have no HTML and could not be sent.
+				\Newspack_Newsletters::EMAIL_HTML_META => $email_post_data['email_html'],
 			];
 			$post_id                        = wp_insert_post( $email_post_data );
 			Logger::log( sprintf( 'Creating email of type %s (id: %s).', $type, $post_id ) );
+			$email_html = self::render_with_new_renderer( $post_id );
+			if ( $email_html ) {
+				update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
+			}
 			return self::serialize_email(
 				$type,
 				$post_id
 			);
 		}
+	}
+
+	/**
+	 * Render an email's saved content with the new email renderer in Newspack Newsletters.
+	 *
+	 * @param int $post_id Email post ID.
+	 *
+	 * @return string The HTML, or an empty string if the renderer is off, unavailable or failed.
+	 */
+	private static function render_with_new_renderer( int $post_id ): string {
+		if ( ! $post_id || ! self::is_new_renderer_active() ) {
+			return '';
+		}
+		return \Newspack\Newsletters\Email_Renderers\Renderer_Controller::render_wc( get_post( $post_id ) );
+	}
+
+	/**
+	 * Whether the new email renderer in Newspack Newsletters renders these emails.
+	 */
+	private static function is_new_renderer_active(): bool {
+		$renderer = '\Newspack\Newsletters\Email_Renderers\Renderer_Controller';
+		// Before `wp_loaded`, the blocks and the renderer may not be registered yet.
+		return did_action( 'wp_loaded' ) && method_exists( $renderer, 'is_active_for' ) && $renderer::is_active_for( self::POST_TYPE );
+	}
+
+	/**
+	 * Render all emails again at the end of the request, after a change to the site's
+	 * logo or brand colors.
+	 *
+	 * Each setting is saved on its own, and the renderer keeps the first palette it reads,
+	 * so rendering after each one would leave emails with a mix of old and new colors.
+	 */
+	public static function schedule_render(): void {
+		if ( self::supports_emails() && self::is_new_renderer_active() ) {
+			add_action( 'shutdown', [ __CLASS__, 'render_emails_again' ] );
+		}
+	}
+
+	/**
+	 * Render all emails again with the new email renderer.
+	 */
+	public static function render_emails_again(): void {
+		foreach ( self::get_saved_emails() as $email ) {
+			$email_html = self::render_with_new_renderer( $email->ID );
+			if ( ! $email_html ) {
+				Logger::error( sprintf( 'Could not render email %s again. It keeps its previous design.', $email->ID ) );
+				continue;
+			}
+			update_post_meta( $email->ID, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
+		}
+	}
+
+	/**
+	 * Get all active and deactivated emails. Reactivating an email only changes its status,
+	 * so a deactivated one has to be kept current too.
+	 *
+	 * @return \WP_Post[]
+	 */
+	private static function get_saved_emails(): array {
+		return get_posts(
+			[
+				'post_type'      => self::POST_TYPE,
+				'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Email-template CPT; config-scale.
+				'post_status'    => [ 'publish', 'draft' ],
+			]
+		);
+	}
+
+	/**
+	 * Get the brand colors a site shows with the given theme settings.
+	 *
+	 * @param mixed $theme_mods Theme mods.
+	 * @return string[] Colors by palette slug.
+	 */
+	private static function get_brand_palette( $theme_mods ): array {
+		// Custom colors stay saved while the theme is set to its default colors.
+		if ( ! is_array( $theme_mods ) || 'default' === ( $theme_mods['theme_colors'] ?? '' ) ) {
+			$theme_mods = [];
+		}
+		$primary   = $theme_mods['primary_color_hex'] ?? ( function_exists( 'newspack_get_primary_color' ) ? newspack_get_primary_color() : '#003da5' );
+		$secondary = $theme_mods['secondary_color_hex'] ?? ( function_exists( 'newspack_get_secondary_color' ) ? newspack_get_secondary_color() : '#666666' );
+		return [
+			'primary'             => $primary,
+			'primary-text'        => newspack_get_color_contrast( $primary ),
+			'primary-variation'   => newspack_adjust_brightness( $primary, -40 ),
+			'secondary'           => $secondary,
+			'secondary-text'      => newspack_get_color_contrast( $secondary ),
+			'secondary-variation' => newspack_adjust_brightness( $secondary, -40 ),
+		];
+	}
+
+	/**
+	 * Update the brand colors in the theme's registered palette.
+	 *
+	 * The theme registers its colors at the start of the request, before a color change is
+	 * saved. The new email renderer reads them, so without this an email rendered in the
+	 * same request keeps the previous brand color.
+	 *
+	 * @param string[] $colors Colors by palette slug.
+	 */
+	private static function refresh_theme_palette( array $colors ): void {
+		$theme_palette = get_theme_support( 'editor-color-palette' );
+		if ( empty( $theme_palette[0] ) || ! is_array( $theme_palette[0] ) ) {
+			return;
+		}
+		foreach ( $theme_palette[0] as $index => $color ) {
+			if ( isset( $color['slug'], $colors[ $color['slug'] ] ) ) {
+				$theme_palette[0][ $index ]['color'] = $colors[ $color['slug'] ];
+			}
+		}
+		add_theme_support( 'editor-color-palette', $theme_palette[0] );
+		wp_clean_theme_json_cache();
 	}
 
 	/**
@@ -1449,6 +1572,16 @@ class Emails {
 			return;
 		}
 
+		if ( self::is_new_renderer_active() ) {
+			$palette = self::get_brand_palette( $updated_value );
+			if ( self::get_brand_palette( $previous_value ) !== $palette ) {
+				\Newspack_Newsletters::update_color_palette( $palette );
+				self::refresh_theme_palette( $palette );
+				self::schedule_render();
+			}
+			return;
+		}
+
 		// Check for theme mod color settings in case a non-newspack theme is installed.
 		if ( ! isset( $previous_value['primary_color_hex'], $updated_value['primary_color_hex'] ) ) {
 			return;
@@ -1478,15 +1611,7 @@ class Emails {
 			}
 
 			// Trigger an update of all email templates to regenerate HTML.
-			$templates = get_posts(
-				[
-					'post_type'      => self::POST_TYPE,
-					'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Email-template CPT; config-scale.
-					'post_status'    => 'publish',
-				]
-			);
-
-			foreach ( $templates as $template ) {
+			foreach ( self::get_saved_emails() as $template ) {
 				// Find/replace the old hex values with the new ones in the rendered email HTML.
 				$email_html = get_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, true );
 				$email_html = str_replace(
