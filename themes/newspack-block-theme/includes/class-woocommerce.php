@@ -30,11 +30,12 @@ final class WooCommerce {
 	/**
 	 * Blocks each part has styles for, by the start of their name. The blocks inside them
 	 * need no entry of their own. A list of products counts by its template, which is empty
-	 * when there is nothing to list, as in the cart of a shop without cross-sells.
+	 * when there is nothing to list, as in the cart of a shop without cross-sells. The
+	 * mini-cart can be on every page, so what it needs is in the shared stylesheet.
 	 */
 	const STYLE_PARTS = [
 		'shop'     => '#^woocommerce/(breadcrumbs|product-(template|filter|details|review|specifications)|add-to-cart-with-options)#',
-		'checkout' => '#^woocommerce/(cart$|checkout$|mini-cart$|classic-shortcode$|order-confirmation-)#',
+		'checkout' => '#^woocommerce/(cart$|checkout$|classic-shortcode$|order-confirmation-)#',
 	];
 
 	/**

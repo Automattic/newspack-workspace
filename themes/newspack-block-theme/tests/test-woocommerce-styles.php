@@ -324,7 +324,7 @@ class Test_WooCommerce_Styles extends WP_UnitTestCase {
 			'add to cart'                => [ 'woocommerce/add-to-cart-with-options', $shop ],
 			'cart'                       => [ 'woocommerce/cart', $checkout ],
 			'checkout'                   => [ 'woocommerce/checkout', $checkout ],
-			'mini-cart'                  => [ 'woocommerce/mini-cart', $checkout ],
+			'mini-cart'                  => [ 'woocommerce/mini-cart', [ 'shared' ] ],
 			'shortcode'                  => [ 'woocommerce/classic-shortcode', $checkout ],
 			'order'                      => [ 'woocommerce/order-confirmation-status', $checkout ],
 			'notices'                    => [ 'woocommerce/store-notices', [ 'shared' ] ],
