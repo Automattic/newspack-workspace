@@ -1,5 +1,9 @@
 @use "../mixins";
 
+:root .newspack-product .wp-block-accordion-panel > [id] {
+	scroll-margin-block-start: calc(var(--wp-admin--admin-bar--height, 0px) + var(--wp--preset--spacing--80) + var(--wp--preset--spacing--50));
+}
+
 :root .wp-block-woocommerce-product-review-template {
 	list-style: none;
 	margin: 0 0 var(--wp--preset--spacing--50);

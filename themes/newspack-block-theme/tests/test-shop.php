@@ -246,6 +246,15 @@ class Test_Shop extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The link with the number of reviews has a place to go to.
+	 */
+	public function test_reviews_can_be_linked_to() {
+		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack-block-theme/hidden-product-details' );
+		$this->assertStringContainsString( 'id="reviews"', $pattern['content'] );
+		$this->assertFalse( Shop::has_reviews() );
+	}
+
+	/**
 	 * An empty shop, a search and a filtered list each say what is going on.
 	 */
 	public function test_empty_messages_differ() {

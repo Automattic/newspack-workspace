@@ -306,6 +306,21 @@ final class Shop {
 	}
 
 	/**
+	 * Whether the current product has reviews. They are then open from the start, because
+	 * the link with their number under the price can't open the accordion they are in.
+	 *
+	 * @return bool
+	 */
+	public static function has_reviews() {
+		if ( ! function_exists( 'is_product' ) || ! \is_product() ) {
+			return false;
+		}
+
+		$product = \wc_get_product( \get_queried_object_id() );
+		return $product && $product->get_review_count() > 0;
+	}
+
+	/**
 	 * What an empty list of products says.
 	 *
 	 * @return string[] Title, text, and the address of the shop when there is more to see there.
