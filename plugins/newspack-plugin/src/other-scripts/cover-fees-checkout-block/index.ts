@@ -1,47 +1,90 @@
+import '../../shared/js/public-path';
+
 /**
  * WordPress dependencies
  */
+import { speak } from '@wordpress/a11y';
 import { dispatch, select, subscribe } from '@wordpress/data';
 
+const CART_STORE = 'wc/store/cart';
 const CHECKOUT_STORE = 'wc/store/checkout';
 const PAYMENT_STORE = 'wc/store/payment';
 const FIELD = 'newspack/cover-fees';
+const CART_EXTENSION = 'newspack-cover-fees';
 
 interface CheckoutActions {
 	disableCheckoutFor: ( callback: () => Promise< unknown > ) => Promise< unknown >;
-	updateDraftOrder: ( data: { additional_fields: Record< string, boolean >; payment_method?: string } ) => Promise< unknown >;
+	setAdditionalFields: ( fields: Record< string, unknown > ) => void;
+	updateDraftOrder: ( data: { additional_fields: Record< string, boolean >; payment_method: string } ) => Promise< unknown >;
 }
 
-const isTicked = (): boolean => Boolean( select( CHECKOUT_STORE ).getAdditionalFields()[ FIELD ] );
-const getPaymentMethod = (): string => select( PAYMENT_STORE ).getActivePaymentMethod();
+interface PriceFormat {
+	formatPrice: ( price: string, currency: unknown ) => string;
+	getCurrencyFromPriceResponse: ( totals: unknown ) => unknown;
+}
 
-let ticked = isTicked();
-let paymentMethod = getPaymentMethod();
+const settings = window.newspack_cover_fees_checkout_block;
 
 /**
- * Updates the total as soon as the fee changes. The Checkout block sends the same change
- * itself, but only after a pause, in which an order placed at once would be refused
- * because its total no longer matches.
+ * The reader's choice, which the field itself loses while it is hidden.
  */
-subscribe( () => {
-	if ( select( PAYMENT_STORE ).isExpressPaymentMethodActive() ) {
-		return;
-	}
-	const previous = { ticked, paymentMethod };
-	ticked = isTicked();
-	paymentMethod = getPaymentMethod();
+let ticked = Boolean( settings.is_ticked );
+let paymentMethod = settings.payment_method;
+let sent = { ticked, paymentMethod };
+let isSending = false;
 
-	const isMethodChanged = '' !== previous.paymentMethod && paymentMethod !== previous.paymentMethod;
-	if ( ticked === previous.ticked && ! ( ticked && isMethodChanged ) ) {
+const isUpToDate = () => ticked === sent.ticked && ( ! ticked || paymentMethod === sent.paymentMethod );
+
+const announceTotal = () => {
+	const totals = select( CART_STORE ).getCartTotals();
+	const { formatPrice, getCurrencyFromPriceResponse } = ( window as unknown as { wc: { priceFormat: PriceFormat } } ).wc.priceFormat;
+	speak( `${ settings.total_label }: ${ formatPrice( totals.total_price, getCurrencyFromPriceResponse( totals ) ) }` );
+};
+
+/**
+ * Updates the total as soon as the fee changes, one request at a time. The Checkout block
+ * sends the same change itself, but only after a pause, in which an order placed at once
+ * would be refused because its total no longer matches.
+ */
+const updateTotal = async () => {
+	if ( isSending || isUpToDate() ) {
 		return;
 	}
+	isSending = true;
 	const { disableCheckoutFor, updateDraftOrder } = dispatch( CHECKOUT_STORE ) as CheckoutActions;
-	disableCheckoutFor( () =>
-		updateDraftOrder( {
-			additional_fields: { [ FIELD ]: ticked },
-			...( paymentMethod ? { payment_method: paymentMethod } : {} ),
-		} )
-	).catch( () => {
-		// The Checkout block repeats the request, and shows the error if it fails again.
-	} );
+	try {
+		await disableCheckoutFor( async () => {
+			while ( ! isUpToDate() ) {
+				sent = { ticked, paymentMethod };
+				await updateDraftOrder( {
+					additional_fields: { [ FIELD ]: ticked },
+					payment_method: paymentMethod,
+				} );
+			}
+		} );
+		announceTotal();
+	} catch {
+		// The Checkout block's own request follows, and shows the error if it fails too.
+	}
+	isSending = false;
+};
+
+subscribe( () => {
+	const activePaymentMethod = select( PAYMENT_STORE ).getActivePaymentMethod();
+	if ( ! activePaymentMethod || select( PAYMENT_STORE ).isExpressPaymentMethodActive() ) {
+		return;
+	}
+	paymentMethod = activePaymentMethod;
+
+	const isOffered =
+		select( CART_STORE ).getCartData().extensions?.[ CART_EXTENSION ]?.available && ! settings.gateways_without_fee.includes( paymentMethod );
+	if ( isOffered ) {
+		const fields = select( CHECKOUT_STORE ).getAdditionalFields();
+		if ( ticked && '' === fields[ FIELD ] ) {
+			( dispatch( CHECKOUT_STORE ) as CheckoutActions ).setAdditionalFields( { ...fields, [ FIELD ]: true } );
+			return;
+		}
+		ticked = Boolean( fields[ FIELD ] );
+	}
+	updateTotal();
 } );

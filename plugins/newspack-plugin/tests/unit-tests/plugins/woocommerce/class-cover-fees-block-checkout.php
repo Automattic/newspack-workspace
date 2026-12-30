@@ -74,7 +74,52 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 		// phpcs:enable
 
 		update_option( 'newspack_donations_allow_covering_fees_donations_only', 0 );
-		$GLOBALS['newspack_test_wc'] = (object) [
+		$GLOBALS['newspack_test_wc'] = new class() {
+			/**
+			 * Session.
+			 *
+			 * @var object
+			 */
+			public $session;
+
+			/**
+			 * Cart.
+			 *
+			 * @var object
+			 */
+			public $cart;
+
+			/**
+			 * Customer.
+			 *
+			 * @var object
+			 */
+			public $customer;
+
+			/**
+			 * Payment gateways.
+			 *
+			 * @return object
+			 */
+			public function payment_gateways() {
+				return new class() {
+					/**
+					 * All gateways, by ID.
+					 *
+					 * @return array
+					 */
+					public function payment_gateways() {
+						return [
+							'stripe' => (object) [ 'enabled' => 'yes' ],
+							'cod'    => (object) [ 'enabled' => 'yes' ],
+							'cheque' => (object) [ 'enabled' => 'no' ],
+						];
+					}
+				};
+			}
+		};
+
+		$doubles = [
 			'session'  => new class() {
 				/**
 				 * Stored values.
@@ -151,6 +196,15 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 				}
 
 				/**
+				 * Whether the cart is empty.
+				 *
+				 * @return bool
+				 */
+				public function is_empty() {
+					return ! $this->cart_contents;
+				}
+
+				/**
 				 * Cart items.
 				 *
 				 * @return array
@@ -218,6 +272,9 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 				}
 			},
 		];
+		foreach ( $doubles as $name => $double ) {
+			WC()->$name = $double;
+		}
 	}
 
 	/**
@@ -317,9 +374,9 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 	}
 
 	/**
-	 * The hooks run before WooCommerce reads what they set.
+	 * The page and the Store API routes find the field registered.
 	 */
-	public function test_page_and_routes_are_hooked() {
+	public function test_hook_priorities() {
 		$this->assertSame( 5, has_action( 'template_redirect', [ WooCommerce_Cover_Fees::class, 'prepare_block_page' ] ) );
 		$this->assertSame( 1, has_action( 'rest_api_init', [ WooCommerce_Cover_Fees::class, 'register_api_checkout_field' ] ) );
 	}
@@ -328,6 +385,9 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 	 * The first total matches the checkbox the page opens with.
 	 */
 	public function test_page_opens_with_the_default() {
+		WC()->session->set( WooCommerce_Cover_Fees::CUSTOM_FIELD_NAME, 1 );
+		WC()->cart->calculate_totals();
+		$this->assertCount( 1, WC()->cart->fees );
 		$this->open_page();
 		$this->assertFalse( $this->is_ticked() );
 		$this->assertSame( [], WC()->cart->fees );
@@ -351,6 +411,43 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 
 		do_action( 'woocommerce_cart_emptied' );
 		$this->assertTrue( $this->is_ticked() );
+	}
+
+	/**
+	 * The next cart starts without the fee, because it may be bought with an express
+	 * button on a product page, which shows no checkbox.
+	 */
+	public function test_next_cart_starts_without_the_fee() {
+		$this->change_form( [ 'additional_fields' => [ self::FIELD => true ] ] );
+		do_action( 'woocommerce_cart_emptied' );
+		$this->place_order( [ 'payment_method' => 'stripe' ] );
+		$this->assertSame( [], WC()->cart->fees, 'Cart emptied' );
+
+		$this->change_form( [ 'additional_fields' => [ self::FIELD => true ] ] );
+		WC()->cart->cart_contents = [ 'left' => [] ];
+		do_action( 'woocommerce_cart_item_removed', 'gone', WC()->cart );
+		WC()->cart->calculate_totals();
+		$this->assertCount( 1, WC()->cart->fees, 'One of two items removed' );
+
+		WC()->cart->cart_contents = [];
+		do_action( 'woocommerce_cart_item_removed', 'left', WC()->cart );
+		$this->place_order( [ 'payment_method' => 'stripe' ] );
+		$this->assertSame( [], WC()->cart->fees, 'Last item removed' );
+	}
+
+	/**
+	 * WooCommerce empties the checkbox while it is hidden, which isn't the reader's choice.
+	 */
+	public function test_hidden_checkbox_does_not_replace_the_choice() {
+		$this->change_form( [ 'additional_fields' => [ self::FIELD => true ] ] );
+		$this->change_form( [ 'payment_method' => 'cod' ] );
+		$this->change_form( [ 'additional_fields' => [ self::FIELD => false ] ] );
+		$this->assertTrue( $this->is_ticked(), 'Unsupported payment method' );
+		$this->assertCount( 1, $this->change_form( [ 'payment_method' => 'stripe' ] ) );
+
+		WC()->cart->discounts = [ 'save' => 5 ];
+		$this->change_form( [ 'additional_fields' => [ self::FIELD => false ] ] );
+		$this->assertTrue( $this->is_ticked(), 'Coupon' );
 	}
 
 	/**
@@ -446,7 +543,7 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 	 * and stays off the order confirmation.
 	 */
 	public function test_field_registration() {
-		update_option( 'newspack_donations_allow_covering_fees_label', 'Cover "fees" & don’t ask' );
+		update_option( 'newspack_donations_allow_covering_fees_label', ' Cover "fees" & don’t ask ' );
 		$this->open_page();
 		$this->open_page();
 		$this->assertCount( 1, $GLOBALS['newspack_test_fields'] );
@@ -458,21 +555,18 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 		$cart    = $field['hidden']['anyOf'][0]['properties']['cart']['properties']['extensions']['properties'];
 		$gateway = $field['hidden']['anyOf'][1]['properties']['checkout']['properties']['payment_method'];
 		$this->assertSame( [ 'const' => false ], $cart[ WooCommerce_Cover_Fees::CART_EXTENSION ]['properties']['available'] );
-		$this->assertContains( 'stripe', $gateway['not']['enum'] );
-		$this->assertNotContains( 'cod', $gateway['not']['enum'] );
+		$this->assertSame( [ 'enum' => [ 'cod' ] ], $gateway, 'Only enabled gateways without a fee hide it, so an express button does not.' );
 	}
 
 	/**
-	 * The default label shows the amount of the fee, without the markup of a price. It also
+	 * The default label has no amount, which could change after the page loads, and also
 	 * stands in for a blank one, which WooCommerce would refuse.
 	 */
-	public function test_default_label_shows_the_amount() {
+	public function test_default_label() {
 		update_option( 'newspack_donations_allow_covering_fees_label', ' ' );
+		update_option( 'blogname', 'Bee & Co' );
 		$this->open_page();
-		$label = $GLOBALS['newspack_test_fields'][0]['label'];
-		$this->assertStringContainsString( '0.76', $label );
-		$this->assertSame( wp_strip_all_tags( $label ), $label );
-		$this->assertStringNotContainsString( '&#', $label );
+		$this->assertSame( 'I’d like to cover the transaction fee so my full donation goes to Bee & Co.', $GLOBALS['newspack_test_fields'][0]['label'] );
 	}
 
 	/**
@@ -547,17 +641,42 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 	}
 
 	/**
-	 * A new order is noted once when it covers the fee, and never otherwise.
+	 * An order is noted once, however many attempts its payment takes, and loses the note
+	 * when it ends up without the fee.
 	 */
 	public function test_order_note() {
-		foreach ( [ 1 => true, 0 => false ] as $count => $ticked ) { // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		if ( ! function_exists( 'wc_delete_order_note' ) ) {
+			/**
+			 * Record a deleted order note.
+			 *
+			 * @param int $note_id Note ID.
+			 */
+			function wc_delete_order_note( $note_id ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Mock of a WooCommerce function, isolated to a separate test process.
+				$GLOBALS['newspack_test_deleted_notes'][] = $note_id;
+			}
+		}
+		$GLOBALS['newspack_test_deleted_notes'] = [];
+
+		$order = wc_create_order(
+			[
+				'customer_id' => 0,
+				'status'      => 'pending',
+				'total'       => 15,
+			]
+		);
+		$place = function ( $ticked ) use ( $order ) {
 			$request = $this->get_request( 'POST', $this->get_form( $ticked ) );
 			do_action( 'woocommerce_store_api_checkout_update_customer_from_request', WC()->customer, $request );
-			$order = $this->getMockBuilder( WC_Order::class )->disableOriginalConstructor()->onlyMethods( [ 'get_id', 'add_order_note' ] )->getMock();
-			$order->method( 'get_id' )->willReturn( 5 );
-			$order->expects( $this->exactly( $count ) )->method( 'add_order_note' );
 			do_action( 'woocommerce_store_api_checkout_update_order_from_request', $order, $request );
-		}
+			return count( $order->data['order_notes'] ?? [] );
+		};
+		$this->assertSame( 0, $place( false ) );
+		$this->assertSame( 1, $place( true ) );
+		$this->assertSame( 1, $place( true ) );
+		$this->assertSame( [], $GLOBALS['newspack_test_deleted_notes'] );
+		$place( false );
+		$this->assertSame( [ 1 ], $GLOBALS['newspack_test_deleted_notes'] );
+		$this->assertSame( 2, $place( true ), 'Ticked again' );
 	}
 
 	/**

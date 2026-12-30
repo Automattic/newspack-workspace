@@ -143,15 +143,6 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 				}
 
 				/**
-				 * Whether the cart needs a payment.
-				 *
-				 * @return bool
-				 */
-				public function needs_payment() {
-					return true;
-				}
-
-				/**
 				 * Subtotal.
 				 *
 				 * @return float
@@ -218,17 +209,15 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Checkout and Cart blocks drop a fee without a ticked checkbox.
+	 * The Cart block drops the fee.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_block_pages_clear_the_selection() {
-		foreach ( [ 'checkout', 'cart' ] as $page ) {
-			$this->stub_woocommerce( 1 );
-			$this->open_page( $page, "<!-- wp:woocommerce/$page /-->" );
-			$this->assert_fee_state( 0, 1, $page );
-		}
+	public function test_cart_block_clears_the_selection() {
+		$this->stub_woocommerce( 1 );
+		$this->open_page( 'cart', '<!-- wp:woocommerce/cart /-->' );
+		$this->assert_fee_state( 0, 1 );
 	}
 
 	/**
@@ -240,7 +229,7 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 	public function test_nothing_happens_without_a_selection() {
 		foreach ( [ 0, null ] as $selection ) {
 			$this->stub_woocommerce( $selection );
-			$this->open_page( 'checkout', '<!-- wp:woocommerce/checkout /-->' );
+			$this->open_page( 'cart', '<!-- wp:woocommerce/cart /-->' );
 			$this->assert_fee_state( $selection, 0 );
 		}
 	}
