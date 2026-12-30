@@ -5,12 +5,15 @@ const HEADING = '<h2 data-top="32" style="line-height: 56px">Title</h2>';
 const TEXT = '<p data-top="120">Text</p>';
 const IMAGE = '<figure class="wp-block-image" data-top="32"></figure>';
 
-const column = content => `<div class="wp-block-column" data-top="32">${ content }</div>`;
+const column = ( content, left = 0, top = 32 ) => `<div class="wp-block-column" data-top="${ top }" data-left="${ left }">${ content }</div>`;
 
 const mockLayout = () => {
 	const define = ( name, get ) => jest.spyOn( HTMLElement.prototype, name, 'get' ).mockImplementation( get );
 	define( 'offsetTop', function () {
 		return Number( this.dataset.top || 0 );
+	} );
+	define( 'offsetLeft', function () {
+		return Number( this.dataset.left || 0 );
 	} );
 	define( 'offsetHeight', () => 40 );
 	define( 'offsetWidth', () => 100 );
@@ -41,7 +44,7 @@ describe( 'alignCloseButton', () => {
 		[ 'a title with padding of its own', HEADING.replace( 'style="', 'style="padding-top: 20px; ' ), 'Title', '80px' ],
 		[ 'a title in a group', `<div class="wp-block-group">${ HEADING }${ TEXT }</div>`, 'Title', '60px' ],
 		[ 'text without a title', '<p data-top="32">Text</p>', 'Text', '54px' ],
-		[ 'the title in the last column', `<div class="wp-block-columns">${ column( IMAGE ) }${ column( HEADING ) }</div>`, 'Title', '60px' ],
+		[ 'the title in the last column', `<div class="wp-block-columns">${ column( IMAGE ) }${ column( HEADING, 100 ) }</div>`, 'Title', '60px' ],
 		[
 			'the title of a registration block',
 			`<div class="newspack-registration"><form><div class="newspack-registration__header" data-top="32">${ HEADING }</div>${ TEXT }</form></div>`,
@@ -54,7 +57,9 @@ describe( 'alignCloseButton', () => {
 
 	it.each( [
 		[ 'an image', IMAGE + TEXT, {} ],
-		[ 'an image in the last column', `<div class="wp-block-columns">${ column( HEADING ) }${ column( IMAGE ) }</div>`, {} ],
+		[ 'an image in the last column', `<div class="wp-block-columns">${ column( HEADING ) }${ column( IMAGE, 100 ) }</div>`, {} ],
+		[ 'text centered beside an image', `<div class="wp-block-columns">${ column( IMAGE ) }${ column( HEADING, 100, 160 ) }</div>`, {} ],
+		[ 'an image floated beside text', IMAGE + HEADING, {} ],
 		[ 'a featured image', HEADING, { before: '<div class="newspack-popup__featured-image"></div>' } ],
 		[ 'the classic theme', HEADING, { blockTheme: false } ],
 	] )( 'keeps the corner with %s', ( _, content, options ) => {

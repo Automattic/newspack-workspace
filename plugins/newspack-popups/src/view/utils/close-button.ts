@@ -3,31 +3,36 @@ const CONTAINERS =
 	'.wp-block-group, .wp-block-columns, .wp-block-column, .wp-block-newspack-reader-registration, .newspack-registration, .newspack-registration form';
 const MEDIA = '.wp-block-image, .wp-block-cover, .wp-block-gallery, .wp-block-media-text, .wp-block-video, .wp-block-embed, .has-background, img';
 
-const isVisible = ( element: HTMLElement ): boolean => element.offsetWidth > 0 && element.offsetHeight > 0;
+// How far down a block can start and still share the corner with the button.
+const REACH = 48;
 
-/**
- * The block at the top right of the content (top left in a right-to-left language).
- *
- * Read from the layout rather than the markup, because columns and rows can sit side by side or stack.
- *
- * @param content Element that holds the prompt's blocks.
- */
-const getCornerBlock = ( content: HTMLElement ): HTMLElement | null => {
-	let block: HTMLElement | null = content;
-	while ( block && ( block === content || ( block.matches( CONTAINERS ) && ! block.matches( MEDIA ) ) ) ) {
-		const children: HTMLElement[] = [ ...block.children ].filter(
-			( child ): child is HTMLElement => child instanceof HTMLElement && isVisible( child )
-		);
-		const [ first ] = children;
-		const row = children.filter( child => child.offsetTop < first.offsetTop + first.offsetHeight );
-		block = row[ row.length - 1 ] ?? null;
-	}
-	return block;
-};
+const isVisible = ( element: HTMLElement ): boolean => element.offsetWidth > 0 && element.offsetHeight > 0;
 
 const getTop = ( element: HTMLElement, wrapper: HTMLElement ): number => {
 	const parent = element.offsetParent as HTMLElement | null;
 	return element.offsetTop + ( parent && parent !== wrapper && wrapper.contains( parent ) ? getTop( parent, wrapper ) : 0 );
+};
+
+/**
+ * The block at the top right of the content (top left in a right-to-left language).
+ *
+ * Read from the layout rather than the markup, because columns, rows and floats can sit side by side or stack.
+ *
+ * @param content Element that holds the prompt's blocks.
+ */
+const getCornerBlock = ( content: HTMLElement ): HTMLElement | null => {
+	const isRTL = getComputedStyle( content ).direction === 'rtl';
+	const getEnd = ( { offsetLeft, offsetWidth }: HTMLElement ) => ( isRTL ? -offsetLeft : offsetLeft + offsetWidth );
+	let block: HTMLElement | null = content;
+	while ( block && ( block === content || block.matches( CONTAINERS ) ) ) {
+		const children: HTMLElement[] = [ ...block.children ].filter(
+			( child ): child is HTMLElement => child instanceof HTMLElement && isVisible( child )
+		);
+		const top = Math.min( ...children.map( child => child.offsetTop ) );
+		const row = children.filter( child => child.offsetTop < top + REACH );
+		block = row.length ? row.reduce( ( corner, child ) => ( getEnd( child ) > getEnd( corner ) + 1 ? child : corner ) ) : null;
+	}
+	return block;
 };
 
 const placeCloseButton = ( prompt: HTMLElement, wrapper: HTMLElement, content: HTMLElement ): void => {
@@ -39,8 +44,18 @@ const placeCloseButton = ( prompt: HTMLElement, wrapper: HTMLElement, content: H
 	if ( ! block || ( featuredImage && isVisible( featuredImage ) ) || block.matches( MEDIA ) ) {
 		return;
 	}
+	const contentTop = getTop( content, wrapper ) + parseFloat( getComputedStyle( content ).paddingTop );
+	if ( getTop( block, wrapper ) > contentTop + REACH ) {
+		return;
+	}
+	const isFilled = content.contains( block.closest( '.has-background' ) );
 	if ( ! block.matches( TEXT ) ) {
-		prompt.classList.add( 'newspack-popup--close-above' );
+		prompt.classList.toggle( 'newspack-popup--close-above', ! isFilled );
+		return;
+	}
+
+	block.classList.add( 'newspack-popup__beside-close' );
+	if ( isFilled ) {
 		return;
 	}
 
@@ -51,7 +66,6 @@ const placeCloseButton = ( prompt: HTMLElement, wrapper: HTMLElement, content: H
 	const line = /^H[1-6]$/.test( title.tagName ) ? parseFloat( lineHeight ) || parseFloat( fontSize ) * 1.2 : defaultLine;
 	const center = getTop( title, wrapper ) + ( parseFloat( borderTopWidth ) || 0 ) + ( parseFloat( paddingTop ) || 0 ) + line / 2;
 
-	block.classList.add( 'newspack-popup__beside-close' );
 	prompt.style.setProperty( '--newspack-popup-close-center', `${ center }px` );
 	prompt.classList.add( 'newspack-popup--close-beside-text' );
 };
@@ -70,8 +84,22 @@ export const alignCloseButton = ( prompt: HTMLElement ): void => {
 		return;
 	}
 
-	placeCloseButton( prompt, wrapper, content );
+	const scroller = content.parentElement;
+	const place = () => {
+		const scrollTop = scroller?.scrollTop;
+		placeCloseButton( prompt, wrapper, content );
+		if ( scroller && scrollTop ) {
+			scroller.scrollTop = scrollTop;
+		}
+	};
+
+	place();
 	if ( 'ResizeObserver' in window ) {
-		new ResizeObserver( () => placeCloseButton( prompt, wrapper, content ) ).observe( content, { box: 'border-box' } );
+		const observer = new ResizeObserver( place );
+		observer.observe( content, { box: 'border-box' } );
+		const featuredImage = prompt.querySelector( '.newspack-popup__featured-image' );
+		if ( featuredImage ) {
+			observer.observe( featuredImage );
+		}
 	}
 };

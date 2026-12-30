@@ -692,18 +692,18 @@ $theme-image: "img:not([style*='-radius'], #{$small-image} *)";
 			.newspack-lightbox__close {
 				margin: max(0px, calc(var(--newspack-popup-close-center) - var(--newspack-popup-close-size) / 2)) max(4px, calc((var(--newspack-popup-padding-inline-total) - var(--newspack-popup-close-size) + var(--newspack-ui-spacer-4, 20px)) / 2)) 0 0;
 			}
+		}
 
-			.newspack-popup__content .newspack-popup__beside-close {
-				padding-inline-end: calc(var(--newspack-popup-close-size) + 4px);
+		.newspack-popup__content .newspack-popup__beside-close {
+			padding-inline-end: calc(var(--newspack-popup-close-size) + 4px);
 
-				&.has-text-align-center {
-					padding-inline-start: calc(var(--newspack-popup-close-size) + 4px);
-				}
+			&.has-text-align-center {
+				padding-inline-start: calc(var(--newspack-popup-close-size) + 4px);
 			}
 		}
 
 		&.newspack-popup--close-above .newspack-popup__content {
-			padding-top: calc(var(--newspack-popup-close-size) + 2 * var(--newspack-ui-spacer-base, 8px));
+			padding-top: max(calc(var(--newspack-popup-padding-inline-total) / 2), calc(var(--newspack-popup-close-size) + 2 * var(--newspack-ui-spacer-base, 8px)));
 		}
 
 		&.newspack-lightbox-large-border {
