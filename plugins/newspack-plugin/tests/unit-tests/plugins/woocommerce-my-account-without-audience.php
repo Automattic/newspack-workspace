@@ -347,4 +347,82 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 		$this->assertStringNotContainsString( 'data-newspack-reader-account-link', $button );
 		$this->assertStringContainsString( 'Sign in', $button );
 	}
+
+	/**
+	 * Signed-out form templates, with what WooCommerce needs from each: the fields its
+	 * handlers read, and the hooks other plugins use.
+	 *
+	 * @return array[]
+	 */
+	public function signed_out_forms() {
+		return [
+			'sign in and create an account' => [
+				'form-login.php',
+				[ 'username', 'password', 'rememberme', 'woocommerce-login-nonce', 'login', 'email', 'woocommerce-register-nonce', 'register' ],
+				[ 'woocommerce_before_customer_login_form', 'woocommerce_login_form_start', 'woocommerce_login_form', 'woocommerce_login_form_end', 'woocommerce_register_form_tag', 'woocommerce_register_form_start', 'woocommerce_register_form', 'woocommerce_register_form_end', 'woocommerce_after_customer_login_form' ],
+			],
+			'lost password'                 => [
+				'form-lost-password.php',
+				[ 'user_login', 'wc_reset_password', 'woocommerce-lost-password-nonce' ],
+				[ 'woocommerce_before_lost_password_form', 'woocommerce_lostpassword_form', 'woocommerce_after_lost_password_form' ],
+			],
+			'set a new password'            => [
+				'form-reset-password.php',
+				[ 'password_1', 'password_2', 'reset_key', 'reset_login', 'wc_reset_password', 'woocommerce-reset-password-nonce' ],
+				[ 'woocommerce_before_reset_password_form', 'woocommerce_resetpassword_form', 'woocommerce_after_reset_password_form' ],
+			],
+			'link sent'                     => [
+				'lost-password-confirmation.php',
+				[],
+				[ 'woocommerce_before_lost_password_confirmation_message', 'woocommerce_after_lost_password_confirmation_message' ],
+			],
+		];
+	}
+
+	/**
+	 * The Block Theme gets our signed-out forms, which keep WooCommerce's fields and
+	 * hooks. The classic theme keeps WooCommerce's templates.
+	 *
+	 * @dataProvider signed_out_forms
+	 *
+	 * @param string   $file   Template file.
+	 * @param string[] $fields Names of the fields WooCommerce reads.
+	 * @param string[] $hooks  Hooks the template fires.
+	 */
+	public function test_signed_out_forms_keep_woocommerce_fields_and_hooks( $file, $fields, $hooks ) {
+		$this->use_theme( 'newspack-theme' );
+		$this->assertSame( 'woocommerce.php', My_Account_UI_V1::wc_get_template( 'woocommerce.php', 'myaccount/' . $file ) );
+
+		$this->use_theme( 'newspack-block-theme' );
+		update_option( 'woocommerce_enable_myaccount_registration', 'yes' );
+		$template = My_Account_UI_V1::wc_get_template( 'woocommerce.php', 'myaccount/' . $file );
+		$args     = [
+			'key'   => 'reset-key',
+			'login' => 'reader',
+		];
+		ob_start();
+		include $template;
+		$html = ob_get_clean();
+
+		foreach ( $fields as $field ) {
+			$this->assertStringContainsString( 'name="' . $field . '"', $html );
+		}
+		foreach ( $hooks as $hook ) {
+			$this->assertSame( 1, did_action( $hook ), $hook );
+		}
+		$this->assertSame( 1, substr_count( $html, '<h1' ), 'The card carries the page heading.' );
+	}
+
+	/**
+	 * Creating an account shows only where WooCommerce allows it.
+	 */
+	public function test_no_create_account_form_when_registration_is_off() {
+		$this->use_theme( 'newspack-block-theme' );
+		update_option( 'woocommerce_enable_myaccount_registration', 'no' );
+		ob_start();
+		include My_Account_UI_V1::wc_get_template( '', 'myaccount/form-login.php' );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'name="login"', $html );
+		$this->assertStringNotContainsString( 'name="register"', $html );
+	}
 }

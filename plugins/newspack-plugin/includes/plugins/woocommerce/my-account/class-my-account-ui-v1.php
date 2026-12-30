@@ -33,6 +33,7 @@ class My_Account_UI_V1 {
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_assets' ], 11 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_template' ], 1, 5 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_notice_template' ], 11, 2 );
+		\add_filter( 'render_block_core/post-title', [ __CLASS__, 'hide_signed_out_page_title' ], 10, 3 );
 		\add_action( 'wp', [ __CLASS__, 'remove_related_subscriptions' ] );
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1001 );
 		\add_filter( 'woocommerce_account_menu_item_classes', [ __CLASS__, 'menu_item_classes' ], 11, 2 );
@@ -288,6 +289,11 @@ class My_Account_UI_V1 {
 		switch ( $template_name ) {
 			case 'myaccount/dashboard.php':
 				return My_Account_Overview::is_shown_to_current_reader() ? __DIR__ . '/templates/v1/overview.php' : $template;
+			case 'myaccount/form-login.php':
+			case 'myaccount/form-lost-password.php':
+			case 'myaccount/form-reset-password.php':
+			case 'myaccount/lost-password-confirmation.php':
+				return Block_Theme_Guard::is_block_theme_active() ? __DIR__ . '/templates/v1/' . basename( $template_name ) : $template;
 			case 'myaccount/navigation.php':
 				return __DIR__ . '/templates/v1/navigation.php';
 			case 'myaccount/form-edit-account.php':
@@ -329,6 +335,30 @@ class My_Account_UI_V1 {
 			default:
 				return $template;
 		}
+	}
+
+	/**
+	 * Leave the account page's title out while a signed-out reader sees one of our forms,
+	 * whose card carries the page's heading. With Audience Management on, signing in has
+	 * its own form, so that page keeps its title.
+	 *
+	 * @param string    $block_content The rendered title.
+	 * @param array     $block         The parsed block.
+	 * @param \WP_Block $instance      The block instance.
+	 * @return string
+	 */
+	public static function hide_signed_out_page_title( $block_content, $block, $instance ) {
+		if (
+			\is_user_logged_in()
+			|| ! Block_Theme_Guard::is_block_theme_active()
+			|| ! function_exists( 'wc_get_page_id' )
+			|| (int) ( $instance->context['postId'] ?? 0 ) !== (int) \wc_get_page_id( 'myaccount' )
+			|| ! \is_page( \wc_get_page_id( 'myaccount' ) )
+			|| ( Reader_Activation::is_enabled() && ! \is_wc_endpoint_url( 'lost-password' ) )
+		) {
+			return $block_content;
+		}
+		return '';
 	}
 
 	/**
