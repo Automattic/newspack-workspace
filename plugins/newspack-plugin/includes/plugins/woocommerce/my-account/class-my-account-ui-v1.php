@@ -296,7 +296,7 @@ class My_Account_UI_V1 {
 			case 'myaccount/form-lost-password.php':
 			case 'myaccount/form-reset-password.php':
 			case 'myaccount/lost-password-confirmation.php':
-				return Block_Theme_Guard::is_block_theme_active() ? __DIR__ . '/templates/v1/' . basename( $template_name ) : $template;
+				return Block_Theme_Guard::is_block_theme_active() && ! \is_user_logged_in() ? __DIR__ . '/templates/v1/' . basename( $template_name ) : $template;
 			case 'myaccount/navigation.php':
 				return __DIR__ . '/templates/v1/navigation.php';
 			case 'myaccount/form-edit-account.php':
