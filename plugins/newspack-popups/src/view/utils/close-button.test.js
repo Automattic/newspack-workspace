@@ -59,10 +59,10 @@ describe( 'alignCloseButton', () => {
 	} );
 
 	it.each( [
-		[ 'an image', IMAGE + TEXT, 'IMG', {} ],
-		[ 'an image in the last column', columns( column( HEADING ), column( IMAGE, 100 ) ), 'IMG', {} ],
-	] )( 'cuts the corner of %s', ( _, content, cutout, options ) => {
-		expect( align( content, options ) ).toEqual( { top: '22px', isAbove: false, text: null, cutout } );
+		[ 'an image', IMAGE + TEXT, 'IMG' ],
+		[ 'an image in the last column', columns( column( HEADING ), column( IMAGE, 100 ) ), 'IMG' ],
+	] )( 'cuts the corner of %s', ( _, content, cutout ) => {
+		expect( align( content ) ).toEqual( { top: '22px', isAbove: false, text: null, cutout } );
 	} );
 
 	it( 'cuts the corner of a featured image', () => {
@@ -74,6 +74,8 @@ describe( 'alignCloseButton', () => {
 		[ 'a form', '<div class="wp-block-newspack-blocks-donate" data-top="32"></div>' ],
 		[ 'a circular image', IMAGE.replace( '<img', '<img style="border-top-right-radius: 9999px"' ) ],
 		[ 'an image too small to cut', IMAGE.replace( '<img', '<img data-height="60"' ) ],
+		[ 'a group with a section style', `<div class="wp-block-group is-style-section-boxed" data-top="32">${ HEADING }</div>` ],
+		[ 'text with a background', '<p class="has-background" data-top="32">Text</p>' ],
 		[ 'a group with a background', `<div class="wp-block-group has-background" data-top="32">${ HEADING }</div>` ],
 	] )( 'gets a row of its own above %s', ( _, content ) => {
 		expect( align( content ) ).toEqual( { top: '16px', isAbove: true, text: null, cutout: null } );
@@ -94,6 +96,10 @@ describe( 'getCutoutPath', () => {
 		expect( getCutoutPath( 300, 200, 34, 34, 16, false ) ).toBe(
 			'M0 0H250A16 16 0 0 1 266 16V18A16 16 0 0 0 282 34H284A16 16 0 0 1 300 50V200H0Z'
 		);
+	} );
+
+	it( 'keeps two rounded corners within each side of the cutout', () => {
+		expect( getCutoutPath( 300, 200, 34, 34, 40, false ) ).toBe( getCutoutPath( 300, 200, 34, 34, 17, false ) );
 	} );
 
 	it( 'cuts the top left corner in a right-to-left language', () => {

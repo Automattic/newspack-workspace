@@ -676,6 +676,7 @@ $theme-image: "img:not([style*='-radius'], #{$small-image} *)";
 			margin: var(--newspack-ui-spacer-base, 8px);
 			padding: 0;
 			width: var(--newspack-popup-close-size);
+			z-index: 101;
 
 			svg {
 				flex-basis: var(--newspack-ui-spacer-4, 20px);
@@ -693,11 +694,15 @@ $theme-image: "img:not([style*='-radius'], #{$small-image} *)";
 		}
 
 		.newspack-popup__content .newspack-popup__beside-close {
-			padding-inline-end: calc(var(--newspack-popup-close-size) + 4px);
+			padding-inline-end: calc(var(--newspack-popup-close-size) + 4px) !important;
 
 			&.has-text-align-center {
-				padding-inline-start: calc(var(--newspack-popup-close-size) + 4px);
+				padding-inline-start: calc(var(--newspack-popup-close-size) + 4px) !important;
 			}
+		}
+
+		.newspack-popup__cutout ~ .lightbox-trigger {
+			margin-top: var(--newspack-popup-close-size);
 		}
 
 		.newspack-popup__featured-image {
