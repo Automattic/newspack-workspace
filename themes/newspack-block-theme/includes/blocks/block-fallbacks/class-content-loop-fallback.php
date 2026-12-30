@@ -34,6 +34,34 @@ final class Content_Loop_Fallback {
 	];
 
 	/**
+	 * IDs of the posts the loops of this page have listed.
+	 *
+	 * @var int[]
+	 */
+	private static $listed = [];
+
+	/**
+	 * The main query of the page view those posts were listed in.
+	 *
+	 * @var \WP_Query|null
+	 */
+	private static $page_query = null;
+
+	/**
+	 * Forgets the listed posts before content renders outside a page view, where one request can render
+	 * the same content twice, or several posts. A page keeps them, as its template can hold loops too.
+	 *
+	 * @param string $content Post content.
+	 * @return string The content, unchanged.
+	 */
+	public static function start_content( $content ) {
+		if ( \is_admin() || \wp_doing_ajax() || \wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+			self::$listed = [];
+		}
+		return $content;
+	}
+
+	/**
 	 * Render callback for the Content Loop.
 	 *
 	 * @param array     $attributes Block attributes.
@@ -44,6 +72,11 @@ final class Content_Loop_Fallback {
 	public static function render( $attributes, $content, $block ) {
 		if ( \is_feed() || ( ! empty( $attributes['hideOnPaged'] ) && \is_paged() ) ) {
 			return '';
+		}
+
+		if ( $GLOBALS['wp_the_query'] !== self::$page_query ) {
+			self::$page_query = $GLOBALS['wp_the_query'];
+			self::$listed     = [];
 		}
 
 		$inner_blocks = $block->parsed_block['innerBlocks'] ?? [];
@@ -116,8 +149,24 @@ final class Content_Loop_Fallback {
 			}
 			return $block_context;
 		};
-		$set_query   = function () use ( $attributes ) {
-			return self::get_query_vars( $attributes );
+		if ( $uses_main_query ) {
+			$post_ids = \wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' );
+		} else {
+			$query    = self::get_query_vars( $attributes );
+			$post_ids = ( new \WP_Query( [ 'fields' => 'ids' ] + $query ) )->posts;
+			if ( ! $post_ids ) {
+				return '';
+			}
+			$query['post__in']       = $post_ids;
+			$query['posts_per_page'] = count( $post_ids );
+			$query['orderby']        = 'post__in';
+			unset( $query['post__not_in'] );
+		}
+		if ( $attributes['deduplicate'] ?? true ) {
+			self::$listed = array_merge( self::$listed, array_map( 'intval', $post_ids ) );
+		}
+		$set_query = function () use ( &$query ) {
+			return $query;
 		};
 
 		$item['blockName'] = 'core/post-template';
@@ -178,6 +227,10 @@ final class Content_Loop_Fallback {
 			return $query;
 		}
 
+		if ( $attributes['deduplicate'] ?? true ) {
+			$query['post__not_in'] = array_merge( $query['post__not_in'], self::$listed, self::get_picked_posts( $post_id ) ); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+		}
+
 		if ( ! empty( $attributes['authors'] ) ) {
 			$query['author__in'] = array_map( 'intval', $attributes['authors'] );
 		}
@@ -225,6 +278,26 @@ final class Content_Loop_Fallback {
 			}
 		}
 		return $query;
+	}
+
+	/**
+	 * IDs of the posts picked by hand in the lists of a page, which its other lists leave out.
+	 *
+	 * @param int $post_id Page ID, or 0.
+	 * @return int[]
+	 */
+	private static function get_picked_posts( $post_id ) {
+		$picked = [];
+		$blocks = $post_id ? \parse_blocks( \get_post_field( 'post_content', $post_id, 'raw' ) ) : [];
+		while ( $blocks ) {
+			$block  = array_shift( $blocks );
+			$attrs  = $block['attrs'];
+			$blocks = array_merge( $blocks, $block['innerBlocks'] );
+			if ( 'newspack-blocks/content-loop' === $block['blockName'] && ! empty( $attrs['specificMode'] ) && ( $attrs['deduplicate'] ?? true ) ) {
+				$picked = array_merge( $picked, array_map( 'intval', $attrs['specificPosts'] ?? [] ) );
+			}
+		}
+		return $picked;
 	}
 
 	/**

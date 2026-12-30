@@ -36,6 +36,7 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 		'newspack-blocks/homepage-articles'        => 'newspack-content-blocks/src/blocks/homepage-articles/block.json',
 		'newspack-blocks/content-loop'             => 'newspack-content-blocks/src/blocks/content-loop/block.json',
 		'newspack-blocks/content-loop-item'        => 'newspack-content-blocks/src/blocks/content-loop-item/block.json',
+		'newspack-blocks/content-loop-load-more'   => 'newspack-content-blocks/src/blocks/content-loop-load-more/block.json',
 		'newspack-blocks/content-loop-sponsor'     => 'newspack-content-blocks/src/blocks/content-loop-sponsor/block.json',
 		'newspack-blocks/content-loop-tag-labels'  => 'newspack-content-blocks/src/blocks/content-loop-tag-labels/block.json',
 		'newspack-blocks/donate'                   => 'newspack-plugin/src/blocks/donate/block.json',
@@ -112,7 +113,7 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A box with nothing but the sign-up form and text about it goes when the form prints nothing,
+	 * A box with nothing but a heading and the sign-up form goes when the form prints nothing,
 	 * as a stand-in or without a list, and any other group stays.
 	 */
 	public function test_sign_up_box_goes_with_its_form() {
@@ -120,6 +121,7 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 
 		$this->assertTrue( Block_Fallbacks::is_stand_in( 'newspack-newsletters/subscribe' ) );
 		$this->assertSame( '', do_blocks( sprintf( $box, '' ) ) );
+		$this->assertStringContainsString( 'By email', do_blocks( sprintf( $box, '<!-- wp:paragraph --><p>We never share it.</p><!-- /wp:paragraph -->' ) ) );
 		$this->assertStringContainsString( 'By email', do_blocks( sprintf( $box, '<!-- wp:buttons --><div class="wp-block-buttons"></div><!-- /wp:buttons -->' ) ) );
 
 		$prints = '';
@@ -136,6 +138,21 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 
 		$prints = '<div class="wp-block-newspack-newsletters-subscribe"><form></form></div>';
 		$this->assertStringContainsString( 'By email', do_blocks( sprintf( $box, '' ) ) );
+	}
+
+	/**
+	 * A box made for the donation form goes when there is nothing to click in it, and any other group stays.
+	 */
+	public function test_donation_box_goes_without_a_way_to_give() {
+		$box  = '<!-- wp:group --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">Give</h2><!-- /wp:heading --><!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph --><p>%s</p><!-- /wp:paragraph --><!-- wp:newspack-blocks/donate /--></div><!-- /wp:group -->%s</div><!-- /wp:group -->';
+		$more = '<!-- wp:paragraph --><p>By check.</p><!-- /wp:paragraph -->';
+
+		$this->assertSame( '', do_blocks( sprintf( $box, 'Any size helps.', '' ) ) );
+		$this->assertStringContainsString( 'Give', do_blocks( sprintf( $box, 'Any size helps.', $more ) ) );
+		$this->assertStringContainsString( 'Give', do_blocks( sprintf( $box, '<a href="https://example.com/">Give here</a>', '' ) ) );
+
+		update_option( 'newspack_donation_page_id', self::factory()->post->create( [ 'post_type' => 'page' ] ) );
+		$this->assertStringContainsString( 'Give', do_blocks( sprintf( $box, 'Any size helps.', '' ) ) );
 	}
 
 	/**

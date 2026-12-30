@@ -49,6 +49,8 @@ final class Block_Fallbacks {
 		// After plugins register the real blocks at the default priority, and before block supports add their attributes at 22.
 		\add_action( 'init', [ __CLASS__, 'register_blocks' ], 20 );
 		\add_filter( 'render_block_core/group', [ __CLASS__, 'hide_sign_up_box' ], 10, 2 );
+		\add_filter( 'render_block_core/group', [ __CLASS__, 'hide_donation_box' ], 10, 2 );
+		\add_filter( 'the_content', [ Content_Loop_Fallback::class, 'start_content' ], PHP_INT_MIN );
 	}
 
 	/**
@@ -57,15 +59,39 @@ final class Block_Fallbacks {
 	 *
 	 * @param string $content Block markup.
 	 * @param array  $block   Parsed block.
-	 * @return string The markup, or nothing when the group holds only the form and text about it.
+	 * @return string The markup, or nothing when the group holds only a heading and the form.
 	 */
 	public static function hide_sign_up_box( $content, $block ) {
-		$form  = 'newspack-newsletters/subscribe';
-		$names = array_column( $block['innerBlocks'] ?? [], 'blockName' );
-		if ( ! in_array( $form, $names, true ) || array_diff( $names, [ $form, 'core/heading', 'core/paragraph' ] ) ) {
+		$form = 'newspack-newsletters/subscribe';
+		if ( [ 'core/heading', $form ] !== self::get_inner_names( $block ) ) {
 			return $content;
 		}
 		return self::is_stand_in( $form ) || ! str_contains( $content, 'wp-block-newspack-newsletters-subscribe' ) ? '' : $content;
+	}
+
+	/**
+	 * Hides a box made for the donation form when it leaves the reader nothing to click: the form prints
+	 * nothing without donations set up, and its stand-in without a donation page.
+	 *
+	 * @param string $content Block markup.
+	 * @param array  $block   Parsed block.
+	 * @return string The markup, or nothing when the group holds only a heading and, in a group, a paragraph and the form.
+	 */
+	public static function hide_donation_box( $content, $block ) {
+		if ( [ 'core/heading', 'core/group' ] !== self::get_inner_names( $block ) || [ 'core/paragraph', 'newspack-blocks/donate' ] !== self::get_inner_names( $block['innerBlocks'][1] ) ) {
+			return $content;
+		}
+		return preg_match( '/<(?:a|button|form)\b/', $content ) ? $content : '';
+	}
+
+	/**
+	 * Names of the blocks directly inside a block.
+	 *
+	 * @param array $block Parsed block.
+	 * @return string[]
+	 */
+	private static function get_inner_names( $block ) {
+		return array_column( $block['innerBlocks'] ?? [], 'blockName' );
 	}
 
 	/**
@@ -105,6 +131,7 @@ final class Block_Fallbacks {
 				'edit'              => 'inner',
 				'save'              => 'inner',
 			],
+			'newspack-blocks/content-loop-load-more'   => [ 'save' => 'inner' ],
 			'newspack-blocks/content-loop-sponsor'     => [],
 			'newspack-blocks/content-loop-tag-labels'  => [],
 			'newspack/overlay-menu'                    => [ 'save' => 'wrapper' ],
