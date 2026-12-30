@@ -45,7 +45,8 @@ const placeCloseButton = ( prompt: HTMLElement, wrapper: HTMLElement, content: H
 		return;
 	}
 	const contentTop = getTop( content, wrapper ) + parseFloat( getComputedStyle( content ).paddingTop );
-	if ( getTop( block, wrapper ) > contentTop + REACH ) {
+	const offset = getTop( block, wrapper ) - contentTop;
+	if ( offset > REACH ) {
 		return;
 	}
 	const isFilled = content.contains( block.closest( '.has-background' ) );
@@ -55,7 +56,8 @@ const placeCloseButton = ( prompt: HTMLElement, wrapper: HTMLElement, content: H
 	}
 
 	block.classList.add( 'newspack-popup__beside-close' );
-	if ( isFilled ) {
+	// Text that starts lower, such as a title centered beside an image, would pull the button away from the corner.
+	if ( isFilled || offset > 2 ) {
 		return;
 	}
 

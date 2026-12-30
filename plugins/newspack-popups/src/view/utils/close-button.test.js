@@ -25,7 +25,7 @@ const mockLayout = () => {
 const align = ( content, { blockTheme = true, before = '' } = {} ) => {
 	document.body.innerHTML = `<div class="newspack-lightbox ${
 		blockTheme ? 'newspack-popup--block-theme' : ''
-	}"><div class="newspack-popup-wrapper">${ before }<div class="newspack-popup__content">${ content }</div></div></div>`;
+	}"><div class="newspack-popup-wrapper">${ before }<div class="newspack-popup__content" style="padding-top: 32px">${ content }</div></div></div>`;
 	const prompt = document.querySelector( '.newspack-lightbox' );
 	alignCloseButton( prompt );
 	return {
@@ -64,6 +64,12 @@ describe( 'alignCloseButton', () => {
 		[ 'the classic theme', HEADING, { blockTheme: false } ],
 	] )( 'keeps the corner with %s', ( _, content, options ) => {
 		expect( align( content, options ) ).toEqual( { center: '', isAbove: false, text: null } );
+	} );
+
+	it( 'keeps the corner when the title starts below the top, but still makes room', () => {
+		const lowHeading = HEADING.replace( 'data-top="32"', 'data-top="60"' );
+		const content = `<div class="wp-block-columns">${ column( IMAGE ) }${ column( lowHeading, 100 ) }</div>`;
+		expect( align( content ) ).toEqual( { center: '', isAbove: false, text: 'Title' } );
 	} );
 
 	it( 'makes room above a form', () => {
