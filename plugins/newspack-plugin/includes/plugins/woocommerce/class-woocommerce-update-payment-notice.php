@@ -92,7 +92,7 @@ class WooCommerce_Update_Payment_Notice {
 		}
 
 		foreach ( $notices as $notice ) {
-			// WooCommerce's own notices lay their children out in a row, so the text and its link need a wrapper there.
+			// Newspack Theme lays the children of WooCommerce's notices out in a row, so the text and its link need a wrapper there.
 			wc_add_notice( WooCommerce_My_Account::is_ui_v1_active() ? $notice : '<span>' . $notice . '</span>', 'notice' );
 		}
 	}

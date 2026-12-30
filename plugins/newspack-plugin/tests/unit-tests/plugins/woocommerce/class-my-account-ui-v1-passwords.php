@@ -13,9 +13,6 @@ use Newspack\Reader_Activation;
 require_once dirname( __DIR__, 3 ) . '/mocks/filter-input-mock.php';
 require_once dirname( __DIR__, 3 ) . '/mocks/wc-mocks.php';
 
-// Only loaded on `init` when WooCommerce is active, which it isn't in the test env.
-require_once dirname( __DIR__, 4 ) . '/includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php';
-
 /**
  * Tests for Newspack\My_Account_UI_V1_Passwords.
  *

@@ -1223,8 +1223,33 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		foreach ( [ [ 'page', '' ], [ 'edit-account', '' ], [ 'orders', '' ], [ 'subscriptions', '' ], [ 'view-subscription', (string) $subscription->get_id() ] ] as [ $endpoint, $value ] ) {
 			$notices = $this->queued_notices_at( $endpoint, $value );
 			$this->assertCount( 1, $notices, $endpoint );
-			$this->assertStringContainsString( 'Newsroom Pro', wp_json_encode( $notices ), $endpoint );
+			$text = $notices[0]['notice'];
+			$this->assertStringContainsString( 'Newsroom Pro', $text, $endpoint );
+			$this->assertStringStartsWith( '<span>', $text, 'The text and its link stay together.' );
 		}
+
+		$GLOBALS['newspack_test_wc_endpoint'] = false;
+		$this->assertSame( [], $this->queued_notices_at( 'payment-methods', '' ), 'Only the pages above repeat the notice.' );
+		$GLOBALS['newspack_test_wc_endpoint'] = null;
+
 		$this->assertSame( [], My_Account_Alerts::get_alerts(), 'No Newspack alert prints on WooCommerce\'s pages.' );
+	}
+
+	/**
+	 * Newspack's own notices need no wrapper, so theirs keep the text as it is.
+	 */
+	public function test_notice_has_no_wrapper_with_audience_management() {
+		$customer_id = $this->make_current_customer();
+		$product     = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$this->make_needs_payment_subscription( $customer_id, 'pending', $product->get_id() );
+
+		$notices = $this->queued_notices_at( 'edit-account', '' );
+		$this->assertCount( 1, $notices );
+		$this->assertStringStartsNotWith( '<span>', $notices[0]['notice'] );
 	}
 }

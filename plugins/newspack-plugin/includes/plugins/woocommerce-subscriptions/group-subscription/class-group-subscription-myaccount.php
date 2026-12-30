@@ -74,6 +74,7 @@ class Group_Subscription_MyAccount {
 		add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_group_endpoint' ] );
 		add_action( 'woocommerce_account_' . self::GROUP_ENDPOINT . '_endpoint', [ __CLASS__, 'resolve_group_landing' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'redirect_legacy_manage_members' ] );
+		add_action( 'template_redirect', [ __CLASS__, 'redirect_unavailable_group_page' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'redirect_one_seat_group_page' ] );
 		add_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'inject_member_group_subscriptions' ], 15, 2 );
 		add_filter( 'map_meta_cap', [ __CLASS__, 'grant_group_member_view_order_cap' ], 15, 4 );
@@ -229,6 +230,22 @@ class Group_Subscription_MyAccount {
 	 */
 	public static function render_group_picker( $managed ) {
 		\wc_get_template( 'myaccount/group-picker.php', [ 'managed' => $managed ] );
+	}
+
+	/**
+	 * Send a signed-in reader from the group page to the dashboard while the page is
+	 * unavailable. A signed-out reader keeps the sign-in form My Account shows there.
+	 *
+	 * Runs on template_redirect, before any output, for the same reason as
+	 * redirect_legacy_manage_members().
+	 */
+	public static function redirect_unavailable_group_page() {
+		global $wp;
+		if ( ! isset( $wp->query_vars[ self::GROUP_ENDPOINT ] ) || ! is_user_logged_in() || self::is_group_page_available() ) {
+			return;
+		}
+		wp_safe_redirect( wc_get_account_endpoint_url( 'dashboard' ) );
+		exit;
 	}
 
 	/**

@@ -91,5 +91,23 @@ class Newspack_Test_WooCommerce_My_Account_UI_Loading extends WP_UnitTestCase {
 
 		add_filter( 'newspack_my_account_version', fn() => '0.0.0' );
 		$this->assertFalse( WooCommerce_My_Account::is_ui_v1_active() );
+		$this->assertFalse( Group_Subscription_MyAccount::is_group_page_available() );
+	}
+
+	/**
+	 * WooCommerce_My_Account loads the UI on `init` with Audience Management on, and
+	 * leaves it alone with it off.
+	 */
+	public function test_ui_loads_on_init_only_with_audience_management() {
+		$load_ui = [ WooCommerce_My_Account::class, 'load_ui' ];
+		remove_action( 'init', $load_ui );
+
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		WooCommerce_My_Account::init();
+		$this->assertFalse( has_action( 'init', $load_ui ) );
+		remove_all_filters( 'newspack_reader_activation_enabled' );
+
+		WooCommerce_My_Account::init();
+		$this->assertSame( 10, has_action( 'init', $load_ui ) );
 	}
 }
