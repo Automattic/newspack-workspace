@@ -58,6 +58,7 @@ class Subscriptions_Confirmation {
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'start_checkout_request' ], 10, 3 );
 		add_filter( 'rest_request_after_callbacks', [ __CLASS__, 'end_checkout_request' ], 10, 3 );
 		add_action( 'woocommerce_store_api_checkout_update_order_from_request', [ __CLASS__, 'remove_unconfirmed_consent' ], 10, 2 );
+		add_action( 'woocommerce_store_api_checkout_update_draft', [ __CLASS__, 'forget_customer_consent' ] );
 		add_filter( 'woocommerce_hydration_request_after_callbacks', [ __CLASS__, 'uncheck_fields_on_load' ], 10, 3 );
 		add_filter( 'render_block_data', [ __CLASS__, 'add_terms_link' ] );
 	}
@@ -219,8 +220,9 @@ class Subscriptions_Confirmation {
 	 *
 	 * Orders not placed with the checkout form are not asked for consent. These are the
 	 * orders from express buttons, on any page, and from anything else that calls the
-	 * Store API directly. Their buyers have no form to complete, and WooCommerce would
-	 * refuse the order after they approved the payment.
+	 * Store API directly. WooCommerce would refuse them after the buyer approved the
+	 * payment. A gateway can still ask: on the checkout page, PayPal Payments with Pay
+	 * Now on sends its buyers back to the form while a box is unchecked.
 	 *
 	 * The form is recognized by the total it sends for WooCommerce to compare. Since
 	 * WooCommerce 11.1.0 the block's client always sends one, zero included, and leaves
@@ -278,10 +280,16 @@ class Subscriptions_Confirmation {
 	 * orders, whichever way those are placed and whatever they contain. WooCommerce saves
 	 * the order after this action.
 	 *
+	 * A request that pays for an existing order leaves it alone, because consent was
+	 * given when that order was placed.
+	 *
 	 * @param \WC_Order        $order   Order.
 	 * @param \WP_REST_Request $request Checkout request.
 	 */
 	public static function remove_unconfirmed_consent( $order, $request ): void {
+		if ( 1 === preg_match( '#/checkout/\d+/?$#i', $request->get_route() ) ) {
+			return;
+		}
 		$fields           = (array) $request['additional_fields'];
 		$has_subscription = self::has_subscription_in_cart();
 		foreach ( [ self::CONFIRMATION_FIELD, self::TERMS_FIELD ] as $field ) {
@@ -289,6 +297,23 @@ class Subscriptions_Confirmation {
 				$order->delete_meta_data( '_wc_other/' . $field );
 			}
 		}
+	}
+
+	/**
+	 * Remove consent from the customer as soon as WooCommerce saves it there.
+	 *
+	 * Reloading the checkout after a failed payment copies the customer's values to the
+	 * unpaid order, which can then be paid without the Checkout block. The form keeps its
+	 * own state and sends it with the order.
+	 */
+	public static function forget_customer_consent(): void {
+		$customer = WC()->customer;
+		if ( ! $customer ) {
+			return;
+		}
+		$customer->delete_meta_data( '_wc_other/' . self::CONFIRMATION_FIELD );
+		$customer->delete_meta_data( '_wc_other/' . self::TERMS_FIELD );
+		$customer->save();
 	}
 
 	/**

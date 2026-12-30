@@ -328,15 +328,14 @@ class Newspack_Test_Subscriptions_Confirmation extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Get the consent left on an order that already carried both values from the customer.
+	 * Get an order or customer double holding both consent values and another field.
 	 *
-	 * @param array $body Request body.
-	 * @return array Meta keys left.
+	 * @return object
 	 */
-	private function get_consent_left( $body ) {
-		$order = new class() {
+	private function object_with_consent() {
+		return new class() {
 			/**
-			 * Order meta.
+			 * Meta.
 			 *
 			 * @var array
 			 */
@@ -347,6 +346,13 @@ class Newspack_Test_Subscriptions_Confirmation extends WP_UnitTestCase {
 			];
 
 			/**
+			 * Meta as last saved.
+			 *
+			 * @var array|null
+			 */
+			public $saved = null;
+
+			/**
 			 * Delete meta.
 			 *
 			 * @param string $key Meta key.
@@ -354,12 +360,49 @@ class Newspack_Test_Subscriptions_Confirmation extends WP_UnitTestCase {
 			public function delete_meta_data( $key ) {
 				unset( $this->meta[ $key ] );
 			}
+
+			/**
+			 * Save.
+			 */
+			public function save() {
+				$this->saved = $this->meta;
+			}
 		};
-		$request = new WP_REST_Request( 'POST', '/wc/store/v1/checkout' );
+	}
+
+	/**
+	 * Get the consent left on an order that already carried both values.
+	 *
+	 * @param array  $body  Request body.
+	 * @param string $route Route.
+	 * @return array Meta keys left.
+	 */
+	private function get_consent_left( $body, $route = '/wc/store/v1/checkout' ) {
+		$order   = $this->object_with_consent();
+		$request = new WP_REST_Request( 'POST', $route );
 		$request->set_header( 'Content-Type', 'application/json' );
 		$request->set_body( wp_json_encode( $body ) );
 		do_action( 'woocommerce_store_api_checkout_update_order_from_request', $order, $request );
 		return array_keys( $order->meta );
+	}
+
+	/**
+	 * Paying for an existing order keeps the consent given when it was placed.
+	 */
+	public function test_paying_for_an_order_keeps_consent() {
+		$this->set_cart( [] );
+		$this->assertCount( 3, $this->get_consent_left( [], '/wc/store/v1/checkout/12' ) );
+		$this->assertCount( 1, $this->get_consent_left( [] ) );
+	}
+
+	/**
+	 * Consent saved to the customer while they fill in the form is removed again.
+	 */
+	public function test_customer_consent_is_forgotten() {
+		$customer                              = $this->object_with_consent();
+		$GLOBALS['newspack_test_wc']->customer = $customer;
+		do_action( 'woocommerce_store_api_checkout_update_draft', new WP_REST_Request( 'PUT', '/wc/store/v1/checkout' ) );
+		$this->assertSame( [ '_wc_other/other/field' => '1' ], $customer->saved );
 	}
 
 	/**
