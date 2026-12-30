@@ -430,6 +430,10 @@ class WooCommerce_Cover_Fees {
 	/**
 	 * Add fee.
 	 *
+	 * WooCommerce Subscriptions calculates a cart per billing schedule as well, whose
+	 * totals are those of the renewals. Its fee follows that cart, so a renewal isn't
+	 * charged for a one-time item, a sign-up fee or a free trial.
+	 *
 	 * @param \WC_Cart $cart Cart object.
 	 */
 	public static function add_transaction_fee( $cart ) {
@@ -443,9 +447,9 @@ class WooCommerce_Cover_Fees {
 			sprintf(
 				// Translators: %s is the fee percentage.
 				__( 'Transaction fee (%s)', 'newspack-plugin' ),
-				self::get_cart_fee_percentage()
+				self::get_cart_fee_percentage( $cart )
 			),
-			self::get_cart_fee_value()
+			self::get_cart_fee_value( $cart )
 		);
 	}
 
@@ -686,21 +690,27 @@ class WooCommerce_Cover_Fees {
 	}
 
 	/**
-	 * Get the fee value for the current cart.
+	 * Get the fee value for a cart.
+	 *
+	 * @param \WC_Cart|null $cart Cart. Defaults to the current cart.
 	 *
 	 * @return float
 	 */
-	public static function get_cart_fee_value() {
-		return self::get_fee_value( WC()->cart->get_subtotal() + ( WC()->cart->get_subtotal_tax() ?? 0 ) );
+	public static function get_cart_fee_value( $cart = null ) {
+		$cart = $cart ?? WC()->cart;
+		return self::get_fee_value( $cart->get_subtotal() + ( $cart->get_subtotal_tax() ?? 0 ) );
 	}
 
 	/**
-	 * Get the fee percentage for the current cart.
+	 * Get the fee percentage for a cart.
 	 *
-	 * @return float
+	 * @param \WC_Cart|null $cart Cart. Defaults to the current cart.
+	 *
+	 * @return string
 	 */
-	public static function get_cart_fee_percentage() {
-		return self::get_fee_percentage( WC()->cart->get_subtotal() + ( WC()->cart->get_subtotal_tax() ?? 0 ) );
+	public static function get_cart_fee_percentage( $cart = null ) {
+		$cart = $cart ?? WC()->cart;
+		return self::get_fee_percentage( $cart->get_subtotal() + ( $cart->get_subtotal_tax() ?? 0 ) );
 	}
 
 	/**

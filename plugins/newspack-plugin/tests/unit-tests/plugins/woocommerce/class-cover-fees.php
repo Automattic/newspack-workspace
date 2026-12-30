@@ -353,4 +353,60 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 		$this->submit_checkout( 1, [ 'payment_method' => 'stripe' ] );
 		$this->assertSame( 0, WC()->session->get( WooCommerce_Cover_Fees::CHOICE_SESSION_KEY ) );
 	}
+
+	/**
+	 * A renewal's fee is based on what the renewal costs, not on what is due today.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_fee_is_based_on_the_cart_being_calculated() {
+		update_option( 'newspack_donations_allow_covering_fees_donations_only', 0 );
+		$this->stub_woocommerce( 1 );
+		$recurring = new class() {
+			/**
+			 * Fees added to the cart.
+			 *
+			 * @var array
+			 */
+			public $fees = [];
+
+			/**
+			 * Subtotal.
+			 *
+			 * @var float
+			 */
+			public $subtotal = 10.0;
+
+			/**
+			 * Subtotal.
+			 *
+			 * @return float
+			 */
+			public function get_subtotal() {
+				return $this->subtotal;
+			}
+
+			/**
+			 * Subtotal tax.
+			 *
+			 * @return float
+			 */
+			public function get_subtotal_tax() {
+				return 0.0;
+			}
+
+			/**
+			 * Add a fee.
+			 *
+			 * @param string $name   Name.
+			 * @param float  $amount Amount.
+			 */
+			public function add_fee( $name, $amount ) {
+				$this->fees[ $name ] = round( $amount, 2 );
+			}
+		};
+		do_action( 'woocommerce_cart_calculate_fees', $recurring );
+		$this->assertSame( [ 'Transaction fee (6.1%)' => 0.61 ], $recurring->fees );
+	}
 }
