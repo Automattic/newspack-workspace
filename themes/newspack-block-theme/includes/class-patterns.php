@@ -266,17 +266,13 @@ final class Patterns {
 	 * Whether a pattern must stay registered despite coming from a blacklisted source.
 	 *
 	 * Patterns kept out of the inserter are referenced by templates and default pages,
-	 * such as WooCommerce's order confirmation headings and empty cart. The Coming Soon
-	 * patterns stay listed, because the `woocommerce/coming-soon` pattern resolves at
-	 * runtime to another pattern with one of these prefixes.
+	 * such as WooCommerce's order confirmation headings and empty cart.
 	 *
 	 * @param array $pattern Registered pattern.
 	 * @return bool
 	 */
 	private static function is_required_pattern( $pattern ) {
-		return ( isset( $pattern['inserter'] ) && false === $pattern['inserter'] )
-			|| strpos( $pattern['name'], 'woocommerce/coming-soon' ) === 0
-			|| strpos( $pattern['name'], 'woocommerce/page-coming-soon' ) === 0;
+		return isset( $pattern['inserter'] ) && false === $pattern['inserter'];
 	}
 }
 

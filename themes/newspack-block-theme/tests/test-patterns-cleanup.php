@@ -245,7 +245,7 @@ class Test_Patterns_Cleanup extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The patterns route does the same.
+	 * The patterns route keeps patterns that are out of the inserter and removes the rest of WooCommerce's.
 	 */
 	public function test_patterns_route_keeps_patterns_hidden_from_the_inserter() {
 		$this->register_woocommerce_fixtures();
