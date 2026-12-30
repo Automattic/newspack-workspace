@@ -19,6 +19,12 @@ import metadata from './block.json';
 
 const v1 = {
 	...metadata,
+	// This markup put any shadow on the wrapper. Keep it there, so content
+	// saved with one still validates.
+	supports: {
+		...metadata.supports,
+		shadow: true,
+	},
 	attributes: {
 		...metadata.attributes,
 		afterSuccessButtonLabel: {
