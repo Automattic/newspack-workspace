@@ -88,14 +88,14 @@
 <p class="has-x-large-font-size"><?php esc_html_e( '[Do you work for the city or for a landlord? What should I know?]', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
-<!-- wp:buttons -->
-<div class="wp-block-buttons"><!-- wp:button {"metadata":{"name":"<?php esc_attr_e( 'Button: link to your email address or tip form', 'newspack-block-theme' ); ?>"}} -->
-<div class="wp-block-button"><a class="wp-block-button__link wp-element-button"><?php esc_html_e( 'Send me a tip', 'newspack-block-theme' ); ?></a></div>
+<!-- wp:buttons {"metadata":{"name":"<?php esc_attr_e( 'Button: hidden until you type a label', 'newspack-block-theme' ); ?>"}} -->
+<div class="wp-block-buttons"><!-- wp:button {"placeholder":"<?php esc_attr_e( 'Type a label, such as Send me a tip, then add your link', 'newspack-block-theme' ); ?>"} -->
+<div class="wp-block-button"><a class="wp-block-button__link wp-element-button"></a></div>
 <!-- /wp:button --></div>
 <!-- /wp:buttons -->
 
 <!-- wp:paragraph {"fontSize":"small"} -->
-<p class="has-small-font-size"><?php esc_html_e( '[You can also call or text (000) 000-0000. Tell me if you do not want your name used.]', 'newspack-block-theme' ); ?></p>
+<p class="has-small-font-size"><?php esc_html_e( 'Write to [email address], or call or text [phone number]. Tell me if you do not want your name used.', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:column --></div>
 <!-- /wp:columns --></div>

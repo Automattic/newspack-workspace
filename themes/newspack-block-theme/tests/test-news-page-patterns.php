@@ -118,4 +118,26 @@ class Test_News_Page_Patterns extends WP_UnitTestCase {
 	public function test_depends_on_content_loop( $name ) {
 		$this->assertSame( self::LOOP, Patterns::PAGE_PATTERN_BLOCKS[ 'newspack-block-theme/page-' . $name ] ?? '' );
 	}
+
+	/**
+	 * A pattern has several outer blocks. WordPress locks an inserted pattern with a single one
+	 * to its content, which hides the settings of its lists behind Edit pattern.
+	 *
+	 * @dataProvider news_patterns
+	 *
+	 * @param string $name File name, without the extension.
+	 */
+	public function test_has_several_outer_blocks( $name ) {
+		$this->assertGreaterThan( 1, count( array_filter( array_column( $this->get_blocks( $name ), 'blockName' ) ) ) );
+	}
+
+	/**
+	 * The tip button prints nothing until the publisher gives it a label.
+	 */
+	public function test_tip_button_is_hidden_until_it_is_filled_in() {
+		$buttons = array_values( wp_list_filter( $this->flatten( $this->get_blocks( 'beat' ) ), [ 'blockName' => 'core/button' ] ) );
+
+		$this->assertNotEmpty( $buttons[0]['attrs']['placeholder'] );
+		$this->assertSame( '', trim( render_block( $buttons[0] ) ) );
+	}
 }
