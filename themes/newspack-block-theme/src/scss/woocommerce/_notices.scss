@@ -1,48 +1,47 @@
 @use "../mixins";
-@use "../sass-utils";
+
+@mixin tone($tone, $icon: $tone) {
+	background: var(--newspack-ui-color-#{$tone}-tint, var(--wp--custom--color--#{$tone}-tint));
+	border-color: var(--newspack-ui-color-#{$tone}-border, color-mix(in oklab, var(--wp--custom--color--#{$tone}) 20%, var(--wp--custom--color--#{$tone}-tint)));
+
+	> svg {
+		fill: var(--newspack-ui-color-#{$icon}, var(--wp--custom--color--#{$tone}));
+	}
+}
 
 :root .wc-block-components-notice-banner {
-	align-items: center;
+	align-items: flex-start;
 	background: var(--newspack-ui-color-surface-subtle, var(--wp--custom--color--notice-tint));
-	border: 0;
+	border: 1px solid var(--newspack-ui-color-border, var(--wp--preset--color--base-3));
 	border-radius: var(--wp--custom--border--radius-large);
 	color: var(--wp--preset--color--contrast);
 	font-size: var(--wp--preset--font-size--small);
 	gap: var(--wp--custom--spacing--25);
 	line-height: var(--wp--custom--line-height--small);
 	margin: 0;
-	padding: var(--wp--preset--spacing--30);
+	padding: var(--wp--custom--spacing--25) var(--wp--preset--spacing--30) !important;
 
 	> svg {
 		background: none;
 		border-radius: 0;
-		fill: currentcolor;
+		fill: var(--newspack-ui-color-text-muted, var(--wp--preset--color--contrast-2));
 		flex: none;
+		height: var(--wp--preset--spacing--40);
+		margin-inline: calc(-1 * var(--wp--custom--spacing--05));
 		padding: 0;
+		width: var(--wp--preset--spacing--40);
 	}
 
 	&.is-success {
-		background: var(--newspack-ui-color-success-tint, var(--wp--custom--color--success-tint));
-
-		> svg {
-			fill: var(--newspack-ui-color-success-text, var(--wp--custom--color--success-text));
-		}
+		@include tone("success");
 	}
 
 	&.is-error {
-		background: var(--newspack-ui-color-error-tint, var(--wp--custom--color--error-tint));
-
-		> svg {
-			fill: var(--newspack-ui-color-error-text, var(--wp--custom--color--error-text));
-		}
+		@include tone("error");
 	}
 
 	&.is-warning {
-		background: var(--newspack-ui-color-warning-tint, var(--wp--custom--color--warning-tint));
-
-		> svg {
-			fill: var(--newspack-ui-color-warning-text, var(--wp--custom--color--warning-text));
-		}
+		@include tone("warning", "warning-dot");
 	}
 
 	&:focus {
