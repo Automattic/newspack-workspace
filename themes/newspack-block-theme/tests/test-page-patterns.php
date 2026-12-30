@@ -104,7 +104,7 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A page pattern leaves the title to the template, follows the site's own fonts and content,
+	 * A page pattern leaves the title to the template, follows the site's own typography and content,
 	 * and names a block of another plugin only when the pattern depends on it or the theme has a stand-in for it.
 	 *
 	 * @dataProvider page_patterns
@@ -120,6 +120,9 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<h1', $content );
 		$this->assertStringNotContainsStringIgnoringCase( 'fontFamily', $content );
 		$this->assertStringNotContainsStringIgnoringCase( 'font-family', $content );
+		foreach ( [ 'fontWeight', 'letterSpacing', 'lineHeight' ] as $override ) {
+			$this->assertStringNotContainsString( $override, $content );
+		}
 
 		$plugin = strtok( Patterns::PAGE_PATTERN_BLOCKS[ $headers['slug'] ], '/' );
 		foreach ( $blocks as $block ) {
