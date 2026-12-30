@@ -22,8 +22,10 @@ const answer = async ( isSuccess = true ) => {
 const sent = ( ticked, paymentMethod ) => ( { additional_fields: { [ FIELD ]: ticked }, payment_method: paymentMethod } );
 
 const load = ( settings = {} ) => {
+	const hasFee = settings.is_ticked && state.available;
 	window.newspack_cover_fees_checkout_block = {
 		is_ticked: '',
+		has_fee: hasFee ? '1' : '',
 		payment_method: 'stripe',
 		gateways_without_fee: [ 'cod' ],
 		total_label: 'Total',
@@ -35,7 +37,7 @@ const load = ( settings = {} ) => {
 
 beforeEach( () => {
 	jest.resetModules();
-	state = { field: false, paymentMethod: 'stripe', isExpress: false, available: true };
+	state = { field: false, paymentMethod: 'stripe', isExpress: false, isIdle: true, available: true };
 	requests = [];
 	speak = jest.fn();
 	actions = {
@@ -49,6 +51,7 @@ beforeEach( () => {
 	jest.doMock( '@wordpress/data', () => ( {
 		select: () => ( {
 			getAdditionalFields: () => ( { [ FIELD ]: state.field } ),
+			isIdle: () => state.isIdle,
 			getActivePaymentMethod: () => state.paymentMethod,
 			isExpressPaymentMethodActive: () => state.isExpress,
 			getCartData: () => ( { extensions: { 'newspack-cover-fees': { available: state.available } } } ),
@@ -97,12 +100,41 @@ describe( 'cover fees in the Checkout block', () => {
 		expect( actions.updateDraftOrder ).toHaveBeenLastCalledWith( sent( true, 'stripe' ) );
 	} );
 
-	it( 'keeps the tick through a coupon', () => {
+	it( 'keeps the tick through a coupon, and asks for the fee again', async () => {
 		load( { is_ticked: '1' } );
 		change( { available: false } );
+		await answer();
 		change( { field: '' } );
+		actions.updateDraftOrder.mockClear();
 		change( { available: true } );
 		expect( state.field ).toBe( true );
+		expect( actions.updateDraftOrder ).toHaveBeenCalledTimes( 1 );
+		expect( actions.updateDraftOrder ).toHaveBeenCalledWith( sent( true, 'stripe' ) );
+	} );
+
+	it( 'asks for the fee when a cart that opened without the checkbox gets one', () => {
+		state.available = false;
+		load( { is_ticked: '1' } );
+		change( {} );
+		expect( actions.updateDraftOrder ).not.toHaveBeenCalled();
+		change( { available: true } );
+		expect( actions.updateDraftOrder ).toHaveBeenCalledWith( sent( true, 'stripe' ) );
+	} );
+
+	it( 'sends nothing while an order is placed', () => {
+		load( { is_ticked: '1' } );
+		change( { isIdle: false } );
+		change( { available: false } );
+		expect( actions.updateDraftOrder ).not.toHaveBeenCalled();
+		change( { isIdle: true, available: true } );
+		expect( actions.updateDraftOrder ).not.toHaveBeenCalled();
+	} );
+
+	it( 'waits for the cart before it sends anything', () => {
+		load( { is_ticked: '1' } );
+		change( { available: undefined } );
+		change( { available: true } );
+		expect( actions.updateDraftOrder ).not.toHaveBeenCalled();
 	} );
 
 	it( 'does not tick a box the reader left unticked', () => {

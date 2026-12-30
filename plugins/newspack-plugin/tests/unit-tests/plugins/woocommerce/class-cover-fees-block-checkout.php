@@ -157,6 +157,13 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 				public $cart_contents = [];
 
 				/**
+				 * Subtotal.
+				 *
+				 * @var float
+				 */
+				public $subtotal = 15.0;
+
+				/**
 				 * Coupon discounts.
 				 *
 				 * @var array
@@ -219,7 +226,7 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 				 * @return float
 				 */
 				public function get_subtotal() {
-					return 15.0;
+					return $this->subtotal;
 				}
 
 				/**
@@ -710,5 +717,41 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 		$request = $this->get_request( 'PUT', [ 'additional_fields' => [ self::FIELD => false ] ] );
 		do_action( 'woocommerce_store_api_checkout_update_order_from_request', $order, $request );
 		$this->assertCount( 0, WC()->cart->fees );
+	}
+
+	/**
+	 * A renewal made from a noted order must not hold the ID of that order's note, which
+	 * it would delete when it is paid without the fee.
+	 */
+	public function test_note_is_not_copied_to_subscriptions() {
+		$data = [
+			WooCommerce_Cover_Fees::NOTE_META => 12,
+			'_payment_method'                 => 'stripe',
+		];
+		$this->assertSame( [ '_payment_method' => 'stripe' ], apply_filters( 'wc_subscriptions_object_data', $data ) );
+	}
+
+	/**
+	 * Nothing to pay has no fee, not even its fixed part.
+	 */
+	public function test_free_cart_has_no_fee() {
+		$this->change_form( [ 'additional_fields' => [ self::FIELD => true ] ] );
+		WC()->cart->subtotal = 0.0;
+		WC()->cart->calculate_totals();
+		$this->assertSame( [], WC()->cart->fees );
+	}
+
+	/**
+	 * The Cart block tells the server that it showed no ticked checkbox.
+	 */
+	public function test_cart_page_reports_no_ticked_checkbox() {
+		wp_register_script( 'wc-blocks-data-store', false, [], '1', true );
+		$this->open_page( 'cart' );
+		WooCommerce_Cover_Fees::mark_cart_block_unticked();
+		$this->assertNotFalse( has_action( 'wp_enqueue_scripts', [ WooCommerce_Cover_Fees::class, 'mark_cart_block_unticked' ] ) );
+		$this->assertStringContainsString(
+			"setExtensionData( 'newspack-cover-fees', { is_ticked: false } )",
+			implode( '', wp_scripts()->get_data( 'wc-blocks-data-store', 'after' ) )
+		);
 	}
 }

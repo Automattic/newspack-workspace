@@ -60,6 +60,7 @@ class WooCommerce_Cover_Fees {
 		\add_action( 'woocommerce_store_api_checkout_update_draft', [ __CLASS__, 'persist_block_selection' ] );
 		\add_action( 'woocommerce_store_api_checkout_update_customer_from_request', [ __CLASS__, 'persist_submitted_block_selection' ], 10, 2 );
 		\add_action( 'woocommerce_store_api_checkout_update_order_from_request', [ __CLASS__, 'update_block_order' ], 10, 2 );
+		\add_filter( 'wc_subscriptions_object_data', [ __CLASS__, 'exclude_note_from_subscription_copy' ] );
 		\add_action( 'woocommerce_cart_emptied', [ __CLASS__, 'forget_selection' ] );
 		\add_action( 'woocommerce_cart_item_removed', [ __CLASS__, 'forget_selection_without_items' ], 10, 2 );
 	}
@@ -141,6 +142,7 @@ class WooCommerce_Cover_Fees {
 		}
 		if ( \is_cart() && \has_block( 'woocommerce/cart' ) ) {
 			self::set_block_fee( false );
+			\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'mark_cart_block_unticked' ] );
 			return;
 		}
 		if ( ! \is_checkout() || \is_wc_endpoint_url() || ! \has_block( 'woocommerce/checkout' ) ) {
@@ -152,6 +154,17 @@ class WooCommerce_Cover_Fees {
 	}
 
 	/**
+	 * Make express orders from the Cart block tell that the page showed no ticked checkbox,
+	 * in case the reader ticks it in another tab.
+	 */
+	public static function mark_cart_block_unticked(): void {
+		\wp_add_inline_script(
+			'wc-blocks-data-store',
+			sprintf( "wp.data.dispatch( 'wc/store/checkout' ).setExtensionData( '%s', { is_ticked: false } );", self::STORE_API_EXTENSION )
+		);
+	}
+
+	/**
 	 * Enqueue the script that updates the total as soon as the checkbox changes in the
 	 * Checkout block.
 	 */
@@ -159,11 +172,12 @@ class WooCommerce_Cover_Fees {
 		if ( ! self::is_feature_enabled() ) {
 			return;
 		}
+		Newspack::load_common_assets();
 		$handle = 'newspack-cover-fees-checkout-block';
 		\wp_enqueue_script(
 			$handle,
 			Newspack::plugin_url() . '/dist/other-scripts/cover-fees-checkout-block.js',
-			[ 'wc-blocks-data-store', 'wc-price-format', 'wp-a11y', 'wp-data' ],
+			[ 'newspack_commons', 'wc-blocks-data-store', 'wc-price-format', 'wp-a11y', 'wp-data' ],
 			Newspack::asset_version( 'other-scripts/cover-fees-checkout-block' ),
 			true
 		);
@@ -172,6 +186,7 @@ class WooCommerce_Cover_Fees {
 			'newspack_cover_fees_checkout_block',
 			[
 				'is_ticked'            => self::is_choice_ticked() ? '1' : '',
+				'has_fee'              => \WC()->session->get( self::CUSTOM_FIELD_NAME ) && self::is_allowed_for_cart() ? '1' : '',
 				'payment_method'       => self::get_chosen_payment_method(),
 				'gateways_without_fee' => self::get_payment_gateways_without_fee(),
 				'total_label'          => __( 'Total', 'newspack-plugin' ),
@@ -422,6 +437,21 @@ class WooCommerce_Cover_Fees {
 	}
 
 	/**
+	 * Keep the note's ID out of the order meta WooCommerce Subscriptions copies to the
+	 * subscription and its renewals. The note stays with the order it was added to.
+	 *
+	 * @param array $data Meta to copy, keyed by meta key.
+	 *
+	 * @return array
+	 */
+	public static function exclude_note_from_subscription_copy( $data ) {
+		if ( is_array( $data ) ) {
+			unset( $data[ self::NOTE_META ] );
+		}
+		return $data;
+	}
+
+	/**
 	 * Whether a request places the order of the current cart, rather than pays for an
 	 * existing one.
 	 *
@@ -520,13 +550,17 @@ class WooCommerce_Cover_Fees {
 		if ( ! \WC()->session->get( self::CUSTOM_FIELD_NAME ) || ! self::is_allowed_for_cart() ) {
 			return;
 		}
+		$fee = self::get_cart_fee_value( $cart );
+		if ( ! $fee ) {
+			return;
+		}
 		$cart->add_fee(
 			sprintf(
 				// Translators: %s is the fee percentage.
 				__( 'Transaction fee (%s)', 'newspack-plugin' ),
 				self::get_cart_fee_percentage( $cart )
 			),
-			self::get_cart_fee_value( $cart )
+			$fee
 		);
 	}
 
@@ -803,15 +837,16 @@ class WooCommerce_Cover_Fees {
 	}
 
 	/**
-	 * Get the fee value for a cart.
+	 * Get the fee value for a cart. Nothing to pay has no fee, not even its fixed part.
 	 *
 	 * @param \WC_Cart|null $cart Cart. Defaults to the current cart.
 	 *
 	 * @return float
 	 */
 	public static function get_cart_fee_value( $cart = null ) {
-		$cart = $cart ?? WC()->cart;
-		return self::get_fee_value( $cart->get_subtotal() + ( $cart->get_subtotal_tax() ?? 0 ) );
+		$cart     = $cart ?? WC()->cart;
+		$subtotal = $cart->get_subtotal() + ( $cart->get_subtotal_tax() ?? 0 );
+		return $subtotal > 0 ? self::get_fee_value( $subtotal ) : 0.0;
 	}
 
 	/**

@@ -31,11 +31,16 @@ const settings = window.newspack_cover_fees_checkout_block;
  */
 let ticked = Boolean( settings.is_ticked );
 let paymentMethod = settings.payment_method;
-let sent = { ticked, paymentMethod };
 let isSending = false;
-let isShownTicked: boolean;
+let reported: boolean;
 
-const isUpToDate = () => ticked === sent.ticked && ( ! ticked || paymentMethod === sent.paymentMethod );
+/**
+ * Whether the page shows the box ticked, which takes a cart and a payment method that offer it.
+ */
+let isShownTicked = Boolean( settings.has_fee );
+let sent = { isShownTicked, paymentMethod };
+
+const isUpToDate = () => isShownTicked === sent.isShownTicked && ( ! isShownTicked || paymentMethod === sent.paymentMethod );
 
 const announceTotal = () => {
 	const totals = select( CART_STORE ).getCartTotals();
@@ -57,7 +62,7 @@ const updateTotal = async () => {
 	try {
 		await disableCheckoutFor( async () => {
 			while ( ! isUpToDate() ) {
-				sent = { ticked, paymentMethod };
+				sent = { isShownTicked, paymentMethod };
 				await updateDraftOrder( {
 					additional_fields: { [ FIELD ]: ticked },
 					payment_method: paymentMethod,
@@ -72,14 +77,21 @@ const updateTotal = async () => {
 };
 
 subscribe( () => {
+	// While an order is placed, its emptied cart looks like one without the checkbox.
+	if ( ! select( CHECKOUT_STORE ).isIdle() ) {
+		return;
+	}
 	const activePaymentMethod = select( PAYMENT_STORE ).getActivePaymentMethod();
 	if ( ! activePaymentMethod || select( PAYMENT_STORE ).isExpressPaymentMethodActive() ) {
 		return;
 	}
 	paymentMethod = activePaymentMethod;
 
-	const isOffered: boolean =
-		select( CART_STORE ).getCartData().extensions?.[ EXTENSION ]?.available && ! settings.gateways_without_fee.includes( paymentMethod );
+	const isAvailable: boolean | undefined = select( CART_STORE ).getCartData().extensions?.[ EXTENSION ]?.available;
+	if ( undefined === isAvailable ) {
+		return;
+	}
+	const isOffered = isAvailable && ! settings.gateways_without_fee.includes( paymentMethod );
 	if ( isOffered ) {
 		const fields = select( CHECKOUT_STORE ).getAdditionalFields();
 		if ( ticked && '' === fields[ FIELD ] ) {
@@ -88,8 +100,9 @@ subscribe( () => {
 		}
 		ticked = Boolean( fields[ FIELD ] );
 	}
-	if ( isShownTicked !== ( isOffered && ticked ) ) {
-		isShownTicked = isOffered && ticked;
+	isShownTicked = isOffered && ticked;
+	if ( reported !== isShownTicked ) {
+		reported = isShownTicked;
 		( dispatch( CHECKOUT_STORE ) as CheckoutActions ).setExtensionData( EXTENSION, { is_ticked: isShownTicked } );
 	}
 	updateTotal();
