@@ -68,6 +68,8 @@ describe( 'block registration', () => {
 	} );
 
 	it( 'leaves the My Account button out on classic themes', () => {
-		expect( getRegisteredBlocks( { has_reader_activation: '1', has_newspack_account: '1', is_block_theme: '' } ) ).not.toContain( 'newspack/my-account-button' );
+		expect( getRegisteredBlocks( { has_reader_activation: '1', has_newspack_account: '1', is_block_theme: '' } ) ).not.toContain(
+			'newspack/my-account-button'
+		);
 	} );
 } );

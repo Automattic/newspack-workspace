@@ -642,7 +642,7 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 	 * @return string
 	 */
 	private function get_signed_out_page( $template, $located = null ) {
-		$page_id  = self::factory()->post->create(
+		$page_id = self::factory()->post->create(
 			[
 				'post_type'  => 'page',
 				'post_title' => 'My account',
@@ -722,13 +722,11 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 		$this->go_to( home_url( '/my-account/orders' ) );
 		$GLOBALS['wp']->request = 'my-account/orders';
 		$redirects              = 0;
-		add_filter(
-			'wp_redirect',
-			function() use ( &$redirects ) {
-				++$redirects;
-				throw new Exception( 'redirect_intercepted' );
-			}
-		);
+		$capture                = function() use ( &$redirects ) {
+			++$redirects;
+			throw new Exception( 'redirect_intercepted' );
+		};
+		add_filter( 'wp_redirect', $capture );
 
 		My_Account_UI_V1::redirect_empty_orders_endpoint();
 		$this->assertSame( 0, $redirects );
@@ -808,8 +806,8 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 		$this->sign_in_reader();
 
 		$_GET = [
-			'my_account_checkout'                          => '1',
-			'change_payment_method'                        => '1',
+			'my_account_checkout'   => '1',
+			'change_payment_method' => '1',
 			WooCommerce_My_Account::VERIFY_EMAIL_CHANGE_PARAM => 'token',
 			WooCommerce_My_Account::CANCEL_EMAIL_CHANGE_PARAM => 'token',
 		];
