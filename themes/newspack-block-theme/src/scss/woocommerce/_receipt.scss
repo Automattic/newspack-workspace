@@ -1,4 +1,5 @@
 @use "../mixins";
+@use "buttons";
 @use "receipt-mixins" as receipt;
 @use "newspack-motion" as motion;
 
@@ -118,7 +119,7 @@ $receipt: ".wc-block-cart, .wc-block-checkout";
 	margin-block-end: 0;
 
 	.wc-block-components-totals-coupon__button {
-		@include receipt.outline-button;
+		@include buttons.outline-button;
 		height: auto;
 		min-height: var(--wp--custom--spacing--75);
 		padding-inline: var(--wp--preset--spacing--30);

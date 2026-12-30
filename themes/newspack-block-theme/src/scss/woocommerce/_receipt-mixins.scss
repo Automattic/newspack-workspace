@@ -104,15 +104,3 @@
 		margin-inline-start: auto;
 	}
 }
-
-@mixin outline-button {
-	background: var(--wp--preset--color--base);
-	border: 1px solid currentcolor;
-	color: var(--wp--custom--button--outline, var(--wp--preset--color--accent));
-	padding-block: calc(var(--wp--custom--spacing--25) - 1px);
-
-	&:is(:hover, :active) {
-		background: color-mix(in oklab, currentcolor var(--wp--custom--state--fill), var(--wp--preset--color--base));
-		color: var(--wp--custom--button--outline, var(--wp--preset--color--accent));
-	}
-}

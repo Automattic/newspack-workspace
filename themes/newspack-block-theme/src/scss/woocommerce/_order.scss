@@ -1,4 +1,5 @@
 @use "../mixins";
+@use "buttons";
 @use "receipt-mixins" as receipt;
 @use "newspack-motion" as motion;
 
@@ -29,7 +30,7 @@
 			text-align: center;
 
 			+ a.button {
-				@include receipt.outline-button;
+				@include buttons.outline-button;
 			}
 		}
 
@@ -277,7 +278,7 @@
 		text-align: end;
 
 		.button {
-			@include receipt.outline-button;
+			@include buttons.outline-button;
 			display: inline-block;
 			overflow-wrap: anywhere;
 			text-align: center;
