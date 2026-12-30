@@ -30,10 +30,9 @@ const editor = path.join( __dirname, 'src', 'js', 'editor' );
 const templatePicker = path.join( __dirname, 'src', 'js', 'template-picker' );
 
 const style = [ path.join( __dirname, 'src', 'scss' ) ];
-const magazine = path.join( __dirname, 'src', 'scss', 'block-patterns', 'magazine.scss' );
 
 const webpackConfig = getBaseWebpackConfig( {
-	entry: { editor, 'template-picker': templatePicker, ...blocks, style, magazine },
+	entry: { editor, 'template-picker': templatePicker, ...blocks, style },
 	output: {
 		path: path.join( __dirname, 'dist' ),
 	},

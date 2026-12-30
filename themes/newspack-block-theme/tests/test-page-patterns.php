@@ -20,13 +20,11 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	private $registered = [];
 
 	/**
-	 * Removes the blocks, patterns and styles the test left.
+	 * Removes the blocks and patterns the test left.
 	 */
 	public function tear_down() {
 		array_map( 'unregister_block_type', $this->registered );
 		$this->registered = [];
-		wp_dequeue_style( Patterns::MAGAZINE );
-		wp_deregister_style( Patterns::MAGAZINE );
 		foreach ( array_keys( Patterns::PAGE_PATTERN_BLOCKS ) as $name ) {
 			if ( WP_Block_Patterns_Registry::get_instance()->is_registered( $name ) ) {
 				unregister_block_pattern( $name );
@@ -129,6 +127,8 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 			$name = $block['blockName'];
 			$this->assertTrue( 0 === strpos( $name, 'core/' ) || strtok( $name, '/' ) === $plugin || in_array( $name, Block_Fallbacks::get_names(), true ), $name );
 
+			$this->assertArrayNotHasKey( 'css', $block['attrs']['style'] ?? [], $name );
+
 			foreach ( [ 'categories', 'tags', 'authors', 'specificPosts', 'lists' ] as $attribute ) {
 				$this->assertArrayNotHasKey( $attribute, $block['attrs'], $name );
 			}
@@ -139,17 +139,32 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The two lists of the news page never repeat a story.
+	 * The lists of the news page show eight stories between them and never repeat one.
 	 */
 	public function test_news_lists_leave_out_repeated_stories() {
 		$blocks = $this->flatten( parse_blocks( $this->get_content( dirname( __DIR__ ) . '/patterns/pages/magazine-news.php' ) ) );
-		$loops  = array_values( wp_list_filter( $blocks, [ 'blockName' => 'newspack-blocks/content-loop' ] ) );
+		$loops  = array_column( wp_list_filter( $blocks, [ 'blockName' => 'newspack-blocks/content-loop' ] ), 'attrs' );
 
-		$this->assertCount( 2, $loops );
-		$this->assertSame( 9, $loops[0]['attrs']['postsToShow'] + $loops[1]['attrs']['postsToShow'] );
+		$this->assertSame( 8, array_sum( array_column( $loops, 'postsToShow' ) ) );
 		foreach ( $loops as $loop ) {
-			$this->assertNotFalse( $loop['attrs']['deduplicate'] ?? true );
+			$this->assertNotFalse( $loop['deduplicate'] ?? true );
 		}
+	}
+
+	/**
+	 * The lists of the shop page start where another one ends, so no product shows twice or is left out.
+	 */
+	public function test_shop_lists_leave_out_repeated_products() {
+		$blocks  = $this->flatten( parse_blocks( $this->get_content( dirname( __DIR__ ) . '/patterns/pages/magazine-shop.php' ) ) );
+		$queries = array_column( array_column( wp_list_filter( $blocks, [ 'blockName' => 'woocommerce/product-collection' ] ), 'attrs' ), 'query' );
+
+		$places = [];
+		foreach ( $queries as $query ) {
+			$this->assertSame( [ 'desc', 'date' ], [ $query['order'], $query['orderBy'] ] );
+			$places = array_merge( $places, range( $query['offset'], $query['offset'] + $query['perPage'] - 1 ) );
+		}
+		sort( $places );
+		$this->assertSame( range( 0, 6 ), $places );
 	}
 
 	/**
@@ -181,16 +196,5 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 		unregister_block_type( array_pop( $this->registered ) );
 		Patterns::remove_unavailable_page_patterns();
 		$this->assertFalse( $patterns->is_registered( 'newspack-block-theme/page-magazine-shop' ) );
-	}
-
-	/**
-	 * The magazine styles load with a block that has their class, and with no other.
-	 */
-	public function test_magazine_styles_load_only_where_used() {
-		do_blocks( '<!-- wp:group {"className":"newspack-magazine-other"} --><div class="wp-block-group newspack-magazine-other"></div><!-- /wp:group -->' );
-		$this->assertFalse( wp_style_is( Patterns::MAGAZINE ) );
-
-		do_blocks( '<!-- wp:group {"className":"mine newspack-magazine"} --><div class="wp-block-group mine newspack-magazine"></div><!-- /wp:group -->' );
-		$this->assertTrue( wp_style_is( Patterns::MAGAZINE ) );
 	}
 }
