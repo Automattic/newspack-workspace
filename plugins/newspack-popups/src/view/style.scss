@@ -665,6 +665,7 @@ $theme-image: "img:not([style*='-radius'], #{$small-image} *)";
 			min-height: calc(var(--newspack-popup-close-size) + 2 * var(--newspack-popup-close-top));
 		}
 
+		--newspack-popup-close-elevation: 0 0 transparent;
 		--newspack-popup-close-top: 12px;
 		--newspack-popup-close-side: 12px;
 		--newspack-popup-close-size: var(--newspack-ui-touch-target, 44px);
@@ -677,6 +678,7 @@ $theme-image: "img:not([style*='-radius'], #{$small-image} *)";
 
 		.newspack-lightbox__close {
 			border-radius: var(--newspack-ui-radius-pill, 999px);
+			box-shadow: var(--newspack-popup-close-elevation);
 			height: var(--newspack-popup-close-size);
 			margin: var(--newspack-popup-close-top) var(--newspack-popup-close-side);
 			padding: 0;
@@ -690,8 +692,37 @@ $theme-image: "img:not([style*='-radius'], #{$small-image} *)";
 			}
 		}
 
+		&.newspack-popup--close-over-image {
+			--newspack-popup-close-elevation:
+				0 0 0 1px var(--newspack-ui-elevation-edge, transparent),
+				0 1px 2px color-mix(in oklab, var(--newspack-ui-elevation-ink, black) calc(var(--newspack-ui-elevation-strength, 1) * 6%), transparent),
+				0 2px 6px -2px color-mix(in oklab, var(--newspack-ui-elevation-ink, black) calc(var(--newspack-ui-elevation-strength, 1) * 6%), transparent);
+		}
+
+		&.newspack-lightbox-close-button-background .newspack-lightbox__close {
+			@include motion.hover {
+				&:hover {
+					box-shadow: var(--newspack-popup-close-elevation);
+				}
+			}
+
+			&:active {
+				box-shadow: var(--newspack-popup-close-elevation);
+			}
+		}
+
 		&:not(.newspack-lightbox-close-button-background) .newspack-lightbox__close {
 			background-color: var(--newspack-popup-background);
+
+			@include motion.hover {
+				&:hover {
+					box-shadow: inset 0 0 0 100vmax color-mix(in oklab, currentcolor 7%, transparent), var(--newspack-popup-close-elevation);
+				}
+			}
+
+			&:active {
+				box-shadow: inset 0 0 0 100vmax color-mix(in oklab, currentcolor 13%, transparent), var(--newspack-popup-close-elevation);
+			}
 		}
 
 		&.newspack-popup--close-on-corner:not(.newspack-lightbox-close-button-background, .newspack-popup--scrolled) .newspack-lightbox__close::before {

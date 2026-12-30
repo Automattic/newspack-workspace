@@ -93,4 +93,13 @@ describe( 'makeRoomForCloseButton', () => {
 	] )( 'changes nothing when %s', ( _, content, options ) => {
 		expect( makeRoom( content, options ) ).toEqual( { isAbove: false, text: [], image: null } );
 	} );
+
+	it.each( [
+		[ 'an image', IMAGE, {}, true ],
+		[ 'a featured image', HEADING, { before: '<div class="newspack-popup__featured-image"></div>' }, true ],
+		[ 'text', HEADING, {}, false ],
+	] )( 'raises the button over %s only when it is an image', ( _, content, options, expected ) => {
+		makeRoom( content, options );
+		expect( document.querySelector( '.newspack-lightbox' ).classList.contains( 'newspack-popup--close-over-image' ) ).toBe( expected );
+	} );
 } );

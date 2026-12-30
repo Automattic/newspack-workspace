@@ -71,15 +71,19 @@ const getImage = ( block: HTMLElement ): HTMLElement | null => {
 
 const makeRoom = ( prompt: HTMLElement, wrapper: HTMLElement, content: HTMLElement, button: HTMLElement ): void => {
 	const reset = () => {
-		prompt.classList.remove( 'newspack-popup--close-above', 'newspack-popup--close-on-corner' );
+		prompt.classList.remove( 'newspack-popup--close-above', 'newspack-popup--close-on-corner', 'newspack-popup--close-over-image' );
 		content.querySelectorAll( '.newspack-popup__beside-close, .newspack-popup__under-close' ).forEach( element => {
 			element.classList.remove( 'newspack-popup__beside-close', 'newspack-popup__under-close' );
 		} );
 	};
 	reset();
 
+	if ( ! isVisible( button ) ) {
+		return;
+	}
 	const featuredImage = wrapper.querySelector< HTMLElement >( '.newspack-popup__featured-image' );
-	if ( ! isVisible( button ) || ( featuredImage && isVisible( featuredImage ) ) ) {
+	if ( featuredImage && isVisible( featuredImage ) ) {
+		prompt.classList.add( 'newspack-popup--close-over-image' );
 		return;
 	}
 
@@ -110,6 +114,7 @@ const makeRoom = ( prompt: HTMLElement, wrapper: HTMLElement, content: HTMLEleme
 			return false;
 		}
 		image.classList.add( 'newspack-popup__under-close' );
+		prompt.classList.add( 'newspack-popup--close-over-image' );
 		// Where the round button crosses the top and side of an image, a sliver of the image's corner would show past it.
 		prompt.classList.toggle( 'newspack-popup--close-on-corner', getEnd( button ) <= getEnd( image ) && button.offsetTop <= getTop( image ) );
 		return true;
