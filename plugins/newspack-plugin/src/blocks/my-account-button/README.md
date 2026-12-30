@@ -1,6 +1,6 @@
 # My Account Button block
 
-Provides a reader account/sign-in button for sites using Newspack Reader Activation. The button label and link update based on the reader’s authentication state.
+Provides a reader account/sign-in button for sites using Newspack's My Account. The button label and link update based on the reader’s authentication state.
 
 ## Settings
 - Signed in label (`signedInLabel`): Text shown when the reader is authenticated.
@@ -15,9 +15,9 @@ When only the icon is visible, screenreaders will still be able to read the labe
 - Use the toolbar toggle (Signed in / Signed out) to edit each label.
 
 ## Front-end behavior
-- If Reader Activation is disabled, the block renders nothing.
+- If the site uses WooCommerce's own My Account, the block renders nothing. Newspack's My Account needs Reader Activation, except on the Newspack Block Theme, where it only needs WooCommerce.
 - If the user is signed in, the button links to the My Account page (WooCommerce).
-- If the user is signed out, the button uses `data-newspack-reader-account-link` to open the Reader Activation modal.
+- If the user is signed out, the button uses `data-newspack-reader-account-link` to open the Reader Activation modal. With Reader Activation disabled it links to the My Account page, where the reader signs in.
 
 ## Notes
 - Can be used alone or inside of `core/navigation` blocks.
