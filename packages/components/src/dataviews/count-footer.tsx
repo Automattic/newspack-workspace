@@ -19,21 +19,31 @@ import { formatCount } from '../breadcrumbs/format-count';
 
 export type CountLabel = ( count: number, formattedCount: string ) => string;
 
+/**
+ * Formats the count of a page that shows only part of the list, from the page's
+ * count formatted for the locale and `countLabel`'s phrase for the total.
+ */
+export type PartialCountLabel = ( formattedShown: string, totalText: string ) => string;
+
 type PaginationInfo = { totalItems: number; totalPages: number };
 
 /**
  * The footer count, named with the list's own noun: "6 members", or "10 of 616
  * newsletters" when the page shows only part of the list.
  *
- * @param countLabel Formats a count with the list's noun.
- * @param shown      Items on the current page.
- * @param total      Items in the whole list.
+ * @param countLabel        Formats a count with the list's noun.
+ * @param shown             Items on the current page.
+ * @param total             Items in the whole list.
+ * @param partialCountLabel Formats the count of a page that shows only part of the list, replacing "10 of …".
  * @return The footer message.
  */
-export function getCountMessage( countLabel: CountLabel, shown: number, total: number ): string {
+export function getCountMessage( countLabel: CountLabel, shown: number, total: number, partialCountLabel?: PartialCountLabel ): string {
 	const totalText = countLabel( total, formatCount( total ) );
 	if ( total <= shown ) {
 		return totalText;
+	}
+	if ( partialCountLabel ) {
+		return partialCountLabel( formatCount( shown ), totalText );
 	}
 	return sprintf(
 		/* translators: 1: number of items on this page, 2: total number of items with their name, e.g. "616 newsletters". */
@@ -50,6 +60,7 @@ export function getCountMessage( countLabel: CountLabel, shown: number, total: n
  */
 export default function CountFooter< Item >( {
 	countLabel,
+	partialCountLabel,
 	view,
 	data,
 	actions = [],
@@ -57,6 +68,7 @@ export default function CountFooter< Item >( {
 	isLoading = false,
 }: {
 	countLabel: CountLabel;
+	partialCountLabel?: PartialCountLabel;
 	view: View;
 	data: Item[];
 	actions?: Action< Item >[];
@@ -108,7 +120,9 @@ export default function CountFooter< Item >( {
 				className={ classnames( 'dataviews-footer__content', { 'is-refreshing': isDelayedRefreshing } ) }
 			>
 				{ hasBulkActions && (
-					<span className="dataviews-footer__item-count">{ getCountMessage( countLabel, shownData.length, totalItems ) }</span>
+					<span className="dataviews-footer__item-count">
+						{ getCountMessage( countLabel, shownData.length, totalItems, partialCountLabel ) }
+					</span>
 				) }
 				<BaseDataViews.Pagination />
 			</Stack>

@@ -21,7 +21,7 @@ import classnames from 'classnames';
  */
 import { columnShareWidth, evenColumns, fitColumnsToMeasure, fixedColumns, fixedLayout, titleColumnWidth, withoutColumnStyles } from './even-columns';
 import { useColumnWidths } from './measure-columns';
-import CountFooter, { type CountLabel } from './count-footer';
+import CountFooter, { type CountLabel, type PartialCountLabel } from './count-footer';
 import { TableCardContext } from '../table-card/context';
 import './style.scss';
 
@@ -55,6 +55,13 @@ type DataViewsProps< Item > = React.ComponentProps< typeof BaseDataViews< Item >
 	 * `( count, formatted ) => sprintf( _n( '%s member', '%s members', count, 'newspack-plugin' ), formatted )`.
 	 */
 	countLabel?: CountLabel;
+	/**
+	 * Replaces "10 of …" when the page shows only part of the list. Receives the
+	 * page's count formatted for the locale and `countLabel`'s phrase for the
+	 * total. A plugin outside the monorepo passes it in its own text domain:
+	 * `( shown, total ) => sprintf( __( '%1$s of %2$s', 'my-plugin' ), shown, total )`.
+	 */
+	partialCountLabel?: PartialCountLabel;
 	/**
 	 * Field ids whose table columns shrink to their content, such as a status
 	 * badge or a count, instead of taking an even share of the width. The column
@@ -111,6 +118,7 @@ function DataViews( {
 	view,
 	onChangeView,
 	countLabel,
+	partialCountLabel,
 	fitColumns,
 	...props
 }: DataViewsProps< unknown > ) {
@@ -168,6 +176,7 @@ function DataViews( {
 		countLabel && ! evenView.infiniteScrollEnabled ? (
 			<CountFooter
 				countLabel={ countLabel }
+				partialCountLabel={ partialCountLabel }
 				view={ evenView }
 				data={ props.data }
 				actions={ props.actions }

@@ -377,6 +377,30 @@ describe( 'DataViews', () => {
 			expect( footerCount( container ) ).toBe( '10 of 1,200 members' );
 		} );
 
+		it( 'counts the page with the caller’s label when one is set', () => {
+			const { container } = renderDataViews( {
+				actions: bulkActions,
+				countLabel: memberLabel,
+				partialCountLabel: ( shown, total ) => `${ shown } sur ${ total }`,
+				data: rows( 10 ),
+				paginationInfo: { totalItems: 1200, totalPages: 120 },
+			} );
+
+			expect( footerCount( container ) ).toBe( '10 sur 1,200 members' );
+		} );
+
+		it( 'keeps the whole list’s count when it fits on the page, whatever the page label', () => {
+			const { container } = renderDataViews( {
+				actions: bulkActions,
+				countLabel: memberLabel,
+				partialCountLabel: ( shown, total ) => `${ shown } sur ${ total }`,
+				data: rows( 6 ),
+				paginationInfo: { totalItems: 6, totalPages: 1 },
+			} );
+
+			expect( footerCount( container ) ).toBe( '6 members' );
+		} );
+
 		it( 'keeps core’s count when no label is set', () => {
 			const { container } = renderDataViews( { actions: bulkActions } );
 
