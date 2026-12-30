@@ -665,7 +665,6 @@ $theme-image: "img:not([style*='-radius'], #{$small-image} *)";
 			min-height: calc(var(--newspack-popup-close-size) + 2 * var(--newspack-popup-close-top));
 		}
 
-		--newspack-popup-close-elevation: 0 0 transparent;
 		--newspack-popup-close-top: 12px;
 		--newspack-popup-close-side: 12px;
 		--newspack-popup-close-size: var(--newspack-ui-touch-target, 44px);
@@ -677,6 +676,8 @@ $theme-image: "img:not([style*='-radius'], #{$small-image} *)";
 		}
 
 		.newspack-lightbox__close {
+			--newspack-popup-close-elevation: 0 0 transparent;
+
 			border-radius: var(--newspack-ui-radius-pill, 999px);
 			box-shadow: var(--newspack-popup-close-elevation);
 			height: var(--newspack-popup-close-size);
@@ -692,7 +693,7 @@ $theme-image: "img:not([style*='-radius'], #{$small-image} *)";
 			}
 		}
 
-		&.newspack-popup--close-over-image {
+		&.newspack-popup--close-over-image .newspack-lightbox__close {
 			--newspack-popup-close-elevation:
 				0 0 0 1px var(--newspack-ui-elevation-edge, transparent),
 				0 1px 2px color-mix(in oklab, var(--newspack-ui-elevation-ink, black) calc(var(--newspack-ui-elevation-strength, 1) * 6%), transparent),
