@@ -112,7 +112,8 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A box with nothing but the sign-up form and text about it goes with the form, and any other group stays.
+	 * A box with nothing but the sign-up form and text about it goes when the form prints nothing,
+	 * as a stand-in or without a list, and any other group stays.
 	 */
 	public function test_sign_up_box_goes_with_its_form() {
 		$box = '<!-- wp:group --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">By email</h2><!-- /wp:heading --><!-- wp:newspack-newsletters/subscribe /-->%s</div><!-- /wp:group -->';
@@ -121,8 +122,19 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 		$this->assertSame( '', do_blocks( sprintf( $box, '' ) ) );
 		$this->assertStringContainsString( 'By email', do_blocks( sprintf( $box, '<!-- wp:buttons --><div class="wp-block-buttons"></div><!-- /wp:buttons -->' ) ) );
 
+		$prints = '';
 		unregister_block_type( 'newspack-newsletters/subscribe' );
-		register_block_type( 'newspack-newsletters/subscribe', [ 'render_callback' => '__return_empty_string' ] );
+		register_block_type(
+			'newspack-newsletters/subscribe',
+			[
+				'render_callback' => function () use ( &$prints ) {
+					return $prints;
+				},
+			]
+		);
+		$this->assertSame( '', do_blocks( sprintf( $box, '' ) ) );
+
+		$prints = '<div class="wp-block-newspack-newsletters-subscribe"><form></form></div>';
 		$this->assertStringContainsString( 'By email', do_blocks( sprintf( $box, '' ) ) );
 	}
 

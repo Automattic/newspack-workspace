@@ -52,8 +52,8 @@ final class Block_Fallbacks {
 	}
 
 	/**
-	 * Hides a box made for the newsletter sign-up form when the form is a stand-in, which prints nothing.
-	 * Its heading would otherwise promise a form that isn't there.
+	 * Hides a box made for the newsletter sign-up form when the form prints nothing: it is a stand-in, or
+	 * no newsletter list is chosen. Its heading would otherwise promise a form that isn't there.
 	 *
 	 * @param string $content Block markup.
 	 * @param array  $block   Parsed block.
@@ -65,7 +65,7 @@ final class Block_Fallbacks {
 		if ( ! in_array( $form, $names, true ) || array_diff( $names, [ $form, 'core/heading', 'core/paragraph' ] ) ) {
 			return $content;
 		}
-		return self::is_stand_in( $form ) ? '' : $content;
+		return self::is_stand_in( $form ) || ! str_contains( $content, 'wp-block-newspack-newsletters-subscribe' ) ? '' : $content;
 	}
 
 	/**
