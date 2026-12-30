@@ -424,6 +424,9 @@ class My_Account_UI_V1 {
 	 * @param \WP_User|false $user   The account, if there is one.
 	 */
 	public static function confirm_unknown_lost_password_request( $errors, $user = false ): void {
+		if ( ! function_exists( 'wc_get_account_endpoint_url' ) ) {
+			return;
+		}
 		if ( ! self::is_signed_out_form_request( [ 'wc_reset_password', 'user_login' ] ) || ( $errors instanceof \WP_Error && $errors->has_errors() ) ) {
 			return;
 		}

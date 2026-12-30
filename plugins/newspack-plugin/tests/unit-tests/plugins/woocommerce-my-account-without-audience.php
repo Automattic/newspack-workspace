@@ -801,6 +801,7 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 	 * With WooCommerce inactive the handlers hooked as the plugin loads do nothing.
 	 */
 	public function test_without_woocommerce_handlers_do_nothing() {
+		require_once __DIR__ . '/../../mocks/filter-input-mock.php';
 		$this->use_theme( 'newspack-block-theme' );
 		$this->assertFalse( class_exists( 'WooCommerce' ) );
 		$this->assertFalse( WooCommerce_My_Account::is_newspack_account_active() );
@@ -816,7 +817,13 @@ class Newspack_Test_WooCommerce_My_Account_Without_Audience extends WP_UnitTestC
 		WooCommerce_My_Account::enqueue_scripts();
 		WooCommerce_My_Account::handle_verify_email_change();
 		WooCommerce_My_Account::handle_cancel_email_change();
-		$_GET = [];
+		$_GET  = [];
+		$_POST = [
+			'wc_reset_password' => 'true',
+			'user_login'        => 'nobody',
+		];
+		My_Account_UI_V1::confirm_unknown_lost_password_request( new WP_Error() );
+		$_POST = [];
 		$this->assertFalse( wp_script_is( 'newspack-my-account' ) );
 	}
 
