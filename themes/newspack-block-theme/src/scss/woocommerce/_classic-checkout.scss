@@ -4,7 +4,7 @@
 @use "receipt-mixins" as receipt;
 @use "newspack-motion" as motion;
 
-:root :is(#{pages.$classic}) .wp-block-post-content > .woocommerce {
+:root :is(#{pages.$classic}) .wp-block-post-content .woocommerce:not(:where(.wp-block-post-content .woocommerce .woocommerce, .wc-block-store-notices)) {
 	--wc-separator-color: var(--wp--preset--color--base-3);
 	container-type: inline-size;
 	font-variant-numeric: tabular-nums;
