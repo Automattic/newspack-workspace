@@ -9,7 +9,7 @@
 
 	<!-- wp:group {"align":"wide","className":"newspack-product","layout":{"type":"default"}} -->
 	<div class="wp-block-group alignwide newspack-product">
-		<!-- wp:woocommerce/product-gallery -->
+		<!-- wp:woocommerce/product-gallery {"layout":{"type":"flex","flexWrap":"nowrap","orientation":"vertical"}} -->
 		<div class="wp-block-woocommerce-product-gallery wc-block-product-gallery">
 			<!-- wp:woocommerce/product-gallery-thumbnails {"thumbnailSize":"12%"} /-->
 
@@ -43,9 +43,13 @@
 
 			<!-- wp:woocommerce/add-to-cart-with-options /-->
 
-			<!-- wp:pattern {"slug":"newspack-block-theme/hidden-product-details"} /-->
-
 			<!-- wp:pattern {"slug":"newspack-block-theme/hidden-product-meta"} /-->
+		</div>
+		<!-- /wp:group -->
+
+		<!-- wp:group {"className":"newspack-product__details","style":{"spacing":{"blockGap":"var:preset|spacing|40"}},"layout":{"type":"default"}} -->
+		<div class="wp-block-group newspack-product__details">
+			<!-- wp:pattern {"slug":"newspack-block-theme/hidden-product-details"} /-->
 		</div>
 		<!-- /wp:group -->
 	</div>

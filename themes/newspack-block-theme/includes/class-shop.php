@@ -220,9 +220,12 @@ final class Shop {
 			return $block_content;
 		}
 
-		$link = sprintf(
-			'<div class="newspack-product__cart-link" aria-live="polite" data-wp-context=\'{"displayViewCart":true}\'><a href="%1$s" hidden data-wp-bind--hidden="!state.displayViewCart">%2$s</a></div>',
+		// WooCommerce counts the products inside a group, not the group itself.
+		$state = str_contains( $block_content, 'product_type_grouped' ) ? 'context.hasPressedButton' : 'state.displayViewCart';
+		$link  = sprintf(
+			'<div class="newspack-product__cart-link" aria-live="polite" data-wp-context=\'{"displayViewCart":true}\'><a href="%1$s" hidden data-wp-bind--hidden="!%2$s">%3$s</a></div>',
 			\esc_url( \wc_get_cart_url() ),
+			\esc_attr( $state ),
 			\esc_html__( 'View cart', 'newspack-block-theme' )
 		);
 

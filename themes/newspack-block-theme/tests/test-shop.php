@@ -234,6 +234,10 @@ class Test_Shop extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="https://example.org/cart/" hidden', $output );
 		$this->assertStringEndsWith( '</div></div>', $output );
 
+		$grouped = Shop::add_cart_link( sprintf( $button, 'product_type_grouped single_add_to_cart_button' ) );
+		$this->assertStringContainsString( '!context.hasPressedButton', $grouped );
+		$this->assertStringNotContainsString( '!context.hasPressedButton', $output );
+
 		$listed = sprintf( $button, 'add_to_cart_button' );
 		$this->assertSame( $listed, Shop::add_cart_link( $listed ) );
 

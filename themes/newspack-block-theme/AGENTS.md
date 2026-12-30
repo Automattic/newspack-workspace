@@ -33,7 +33,7 @@ Post lists use the Content Loop (`newspack-blocks/content-loop`). Its stand-in s
 
 `archive-product`, `product-search-results` and `single-product` replace WooCommerce's templates. WooCommerce falls back to `archive-product` for product categories, tags, brands and attributes, so there are no `taxonomy-product_*` files. Text that needs translation is in the `patterns/hidden-*` files they load. `Shop` (`includes/class-shop.php`) decides what depends on the shop itself, and keeps the templates out of the Site Editor while WooCommerce is inactive. Filters, the count and sorting only render once the products fill more than one page, or when the reader has already used them.
 
-The styles are in `src/scss/woocommerce/`, built to `dist/woocommerce.css` and loaded on shop pages and wherever a Product Collection block renders. Product pictures keep their own shape: they fit inside a square and stand on a shared line above the text of their row, through `subgrid`. Never crop them.
+The styles are in `src/scss/woocommerce/`, built to `dist/woocommerce.css` and loaded on shop pages and wherever a Product Collection block renders. Product pictures are never cropped. The `frame` and `picture` mixins (`_frame.scss`) put them on a light surface in every scheme, dark mode and dark style variations included, and multiply them into it so a white studio background disappears. In lists the frame is a square. On a product it takes the height of the picture being shown, and the description runs below the gallery while the buying column stays in view.
 
 ## Gotchas
 

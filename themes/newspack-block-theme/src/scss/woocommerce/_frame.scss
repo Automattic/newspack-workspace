@@ -1,0 +1,15 @@
+@mixin frame {
+	background: var(--wp--preset--color--base-2);
+	background: light-dark(var(--wp--preset--color--base-2), color-mix(in oklab, var(--wp--preset--color--contrast) 88%, var(--wp--preset--color--base)));
+	color: var(--wp--preset--color--contrast);
+	color: light-dark(var(--wp--preset--color--contrast), var(--wp--preset--color--base));
+	color-scheme: var(--wp--custom--color-scheme, light);
+	isolation: isolate;
+}
+
+@mixin picture {
+	border-radius: 0;
+	display: block;
+	margin: 0;
+	mix-blend-mode: multiply;
+}
