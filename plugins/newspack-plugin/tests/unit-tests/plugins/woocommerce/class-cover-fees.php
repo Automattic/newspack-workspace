@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests clearing the "cover fees" selection where the reader can't change it.
+ * Tests the "cover fees" selection on WooCommerce's pages and in the checkout form.
  *
  * @package Newspack\Tests
  */
@@ -8,9 +8,9 @@
 use Newspack\WooCommerce_Cover_Fees;
 
 /**
- * The checkbox to cover the transaction fee exists only in the checkout form. A selection
- * made there, in the modal for example, must not add a fee to the Checkout or Cart block,
- * where the reader has no way to remove it.
+ * A selection to cover the transaction fee must not add a fee to a page where the reader
+ * doesn't see it ticked. The Cart block has no checkbox, and the Checkout block shows
+ * its own.
  *
  * WooCommerce isn't loaded in this suite, so each test stubs WC() and the page checks.
  * The stubs run in a separate process because a global WC() would flip the
@@ -143,6 +143,33 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 				}
 
 				/**
+				 * Whether the cart needs a payment.
+				 *
+				 * @return bool
+				 */
+				public function needs_payment() {
+					return true;
+				}
+
+				/**
+				 * Subtotal.
+				 *
+				 * @return float
+				 */
+				public function get_subtotal() {
+					return 15.0;
+				}
+
+				/**
+				 * Subtotal tax.
+				 *
+				 * @return float
+				 */
+				public function get_subtotal_tax() {
+					return 0.0;
+				}
+
+				/**
 				 * Count a recalculation.
 				 */
 				public function calculate_totals() {
@@ -168,7 +195,7 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 				'post_content' => $content,
 			]
 		);
-		WooCommerce_Cover_Fees::clear_unavailable_selection();
+		WooCommerce_Cover_Fees::prepare_block_page();
 	}
 
 	/**
@@ -187,11 +214,11 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 	 * The check runs before the page renders.
 	 */
 	public function test_hook_is_registered() {
-		$this->assertSame( 5, has_action( 'template_redirect', [ WooCommerce_Cover_Fees::class, 'clear_unavailable_selection' ] ) );
+		$this->assertSame( 5, has_action( 'template_redirect', [ WooCommerce_Cover_Fees::class, 'prepare_block_page' ] ) );
 	}
 
 	/**
-	 * The Checkout and Cart blocks drop the fee.
+	 * The Checkout and Cart blocks drop a fee without a ticked checkbox.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -305,5 +332,25 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 	 */
 	public function test_order_without_the_form_keeps_the_selection() {
 		$this->assertSame( 1, $this->submit_checkout( 1, [ 'caller_page' => 'checkout' ] ) );
+	}
+
+	/**
+	 * The Checkout block starts from what the reader last chose in the form, also when the
+	 * payment method selected there has no fee.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_form_choice_is_remembered_apart_from_the_fee() {
+		$this->submit_checkout(
+			0,
+			[
+				'payment_method'                          => 'cod',
+				WooCommerce_Cover_Fees::CUSTOM_FIELD_NAME => '1',
+			]
+		);
+		$this->assertSame( 1, WC()->session->get( WooCommerce_Cover_Fees::CHOICE_SESSION_KEY ) );
+		$this->submit_checkout( 1, [ 'payment_method' => 'stripe' ] );
+		$this->assertSame( 0, WC()->session->get( WooCommerce_Cover_Fees::CHOICE_SESSION_KEY ) );
 	}
 }

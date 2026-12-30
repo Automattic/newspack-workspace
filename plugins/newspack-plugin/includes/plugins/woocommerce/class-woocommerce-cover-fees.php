@@ -16,17 +16,45 @@ class WooCommerce_Cover_Fees {
 	const CUSTOM_FIELD_NAME = 'newspack-wc-pay-fees';
 
 	/**
+	 * Checkout block field ID of the checkbox.
+	 */
+	const CHECKOUT_FIELD = 'newspack/cover-fees';
+
+	/**
+	 * Session key of the reader's last choice, ticked or not. It is kept apart from
+	 * whether the fee applies, which also depends on the cart and the payment method.
+	 */
+	const CHOICE_SESSION_KEY = 'newspack-cover-fees-choice';
+
+	/**
+	 * Store API cart extension that tells the Checkout block whether to offer the checkbox.
+	 */
+	const CART_EXTENSION = 'newspack-cover-fees';
+
+	/**
 	 * Initialize hooks.
 	 */
 	public static function init() {
 		\add_filter( 'woocommerce_checkout_fields', [ __CLASS__, 'add_checkout_fields' ] );
 		\add_action( 'woocommerce_checkout_update_order_review', [ __CLASS__, 'persist_fee_selection' ] );
 		\add_action( 'woocommerce_checkout_process', [ __CLASS__, 'persist_submitted_fee_selection' ] );
-		\add_action( 'template_redirect', [ __CLASS__, 'clear_unavailable_selection' ], 5 );
+		\add_action( 'template_redirect', [ __CLASS__, 'prepare_block_page' ], 5 );
 		\add_action( 'woocommerce_cart_calculate_fees', [ __CLASS__, 'add_transaction_fee' ] );
 		\add_action( 'woocommerce_checkout_order_processed', [ __CLASS__, 'add_order_note' ], 1, 3 );
 		\add_action( 'newspack_blocks_after_payment_fields', [ __CLASS__, 'render_transaction_fee_input' ] );
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'print_checkout_helper_script' ] );
+
+		\add_action( 'rest_api_init', [ __CLASS__, 'register_api_checkout_field' ], 1 );
+		if ( did_action( 'woocommerce_blocks_loaded' ) ) {
+			self::register_cart_extension();
+		} else {
+			\add_action( 'woocommerce_blocks_loaded', [ __CLASS__, 'register_cart_extension' ] );
+		}
+		\add_filter( 'woocommerce_get_default_value_for_' . self::CHECKOUT_FIELD, [ __CLASS__, 'get_checkbox_value' ], 10, 3 );
+		\add_action( 'woocommerce_store_api_checkout_update_draft', [ __CLASS__, 'persist_block_selection' ] );
+		\add_action( 'woocommerce_store_api_checkout_update_customer_from_request', [ __CLASS__, 'persist_submitted_block_selection' ], 10, 2 );
+		\add_action( 'woocommerce_store_api_checkout_update_order_from_request', [ __CLASS__, 'update_block_order' ], 10, 2 );
+		\add_action( 'woocommerce_cart_emptied', [ __CLASS__, 'forget_choice' ] );
 	}
 
 	/**
@@ -58,11 +86,7 @@ class WooCommerce_Cover_Fees {
 	public static function persist_fee_selection( $posted_data ) {
 		$data = [];
 		parse_str( $posted_data, $data );
-		if ( self::should_apply_fee( $data ) ) {
-			\WC()->session->set( self::CUSTOM_FIELD_NAME, 1 );
-		} else {
-			\WC()->session->set( self::CUSTOM_FIELD_NAME, 0 );
-		}
+		self::store_form_selection( $data );
 	}
 
 	/**
@@ -78,30 +102,329 @@ class WooCommerce_Cover_Fees {
 		if ( ! isset( $_POST['payment_method'] ) ) {
 			return;
 		}
-		\WC()->session->set( self::CUSTOM_FIELD_NAME, self::should_apply_fee( $_POST ) ? 1 : 0 );
+		self::store_form_selection( $_POST );
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 	}
 
 	/**
-	 * Clear the transaction fee selection when the reader opens the Checkout or Cart block.
+	 * Store the selection made in the checkout form.
 	 *
-	 * The checkbox exists only in the checkout form. A selection made there, in the modal
-	 * checkout for example, would otherwise add a fee the reader can't remove.
+	 * @param array $data Posted data.
 	 */
-	public static function clear_unavailable_selection(): void {
-		if ( ! function_exists( 'WC' ) || ! \WC()->session || ! \WC()->session->get( self::CUSTOM_FIELD_NAME ) ) {
+	private static function store_form_selection( $data ): void {
+		if ( self::should_allow_covering_fees() ) {
+			\WC()->session->set( self::CHOICE_SESSION_KEY, '1' === ( $data[ self::CUSTOM_FIELD_NAME ] ?? '' ) ? 1 : 0 );
+		}
+		\WC()->session->set( self::CUSTOM_FIELD_NAME, self::should_apply_fee( $data ) ? 1 : 0 );
+	}
+
+	/**
+	 * Match the fee to what the Checkout or Cart block is about to show.
+	 *
+	 * The Checkout block shows the checkbox with the reader's choice, or the publisher's
+	 * default, so its first total must include the fee when the box is ticked. The Cart
+	 * block has no checkbox, so it must not include a fee the reader can't remove.
+	 */
+	public static function prepare_block_page(): void {
+		if ( ! function_exists( 'WC' ) || ! \WC()->session || ! \WC()->cart ) {
 			return;
 		}
 		if ( method_exists( '\Newspack_Blocks\Modal_Checkout', 'is_modal_checkout' ) && \Newspack_Blocks\Modal_Checkout::is_modal_checkout() ) {
 			return;
 		}
-		$is_block_checkout = \is_checkout() && ! \is_wc_endpoint_url() && \has_block( 'woocommerce/checkout' );
-		$is_block_cart     = \is_cart() && \has_block( 'woocommerce/cart' );
-		if ( ! $is_block_checkout && ! $is_block_cart ) {
+		if ( \is_cart() && \has_block( 'woocommerce/cart' ) ) {
+			self::set_block_fee( false );
 			return;
 		}
-		\WC()->session->set( self::CUSTOM_FIELD_NAME, 0 );
+		if ( ! \is_checkout() || \is_wc_endpoint_url() || ! \has_block( 'woocommerce/checkout' ) ) {
+			return;
+		}
+		self::register_checkout_field( self::get_plain_label() );
+		self::set_block_fee( self::should_apply_block_fee( self::get_chosen_payment_method() ) );
+		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_checkout_block_script' ] );
+	}
+
+	/**
+	 * Enqueue the script that updates the total as soon as the checkbox changes in the
+	 * Checkout block.
+	 */
+	public static function enqueue_checkout_block_script(): void {
+		if ( ! self::is_feature_enabled() ) {
+			return;
+		}
+		\wp_enqueue_script(
+			'newspack-cover-fees-checkout-block',
+			Newspack::plugin_url() . '/dist/other-scripts/cover-fees-checkout-block.js',
+			[ 'wc-blocks-data-store', 'wp-data' ],
+			Newspack::asset_version( 'other-scripts/cover-fees-checkout-block' ),
+			true
+		);
+	}
+
+	/**
+	 * Register the checkbox for Store API requests, before their routes. Its real label
+	 * needs the cart, which isn't loaded yet, and only the page shows it.
+	 */
+	public static function register_api_checkout_field(): void {
+		if ( \wp_is_serving_rest_request() ) {
+			self::register_checkout_field( self::CHECKOUT_FIELD );
+		}
+	}
+
+	/**
+	 * Register the checkbox as a field of the Checkout block.
+	 *
+	 * @param string $label Label, without markup.
+	 */
+	private static function register_checkout_field( string $label ): void {
+		static $is_registered = false;
+		if ( $is_registered || ! function_exists( 'woocommerce_register_additional_checkout_field' ) || ! self::is_feature_enabled() ) {
+			return;
+		}
+		$is_registered = true;
+		\woocommerce_register_additional_checkout_field(
+			[
+				'id'                         => self::CHECKOUT_FIELD,
+				'label'                      => $label,
+				'optionalLabel'              => $label,
+				'location'                   => 'order',
+				'type'                       => 'checkbox',
+				'hidden'                     => [
+					'anyOf' => [
+						self::get_rule( [ 'cart', 'extensions', self::CART_EXTENSION, 'available' ], [ 'const' => false ] ),
+						self::get_rule( [ 'checkout', 'payment_method' ], [ 'not' => [ 'enum' => self::get_supported_payment_gateways() ] ] ),
+					],
+				],
+				'show_in_order_confirmation' => false,
+			]
+		);
+	}
+
+	/**
+	 * Get the JSON schema that applies a rule to a nested property. It also matches when
+	 * the property is missing.
+	 *
+	 * @param string[] $path Path to the property.
+	 * @param array    $rule Rule.
+	 *
+	 * @return array
+	 */
+	private static function get_rule( array $path, array $rule ): array {
+		foreach ( array_reverse( $path ) as $property ) {
+			$rule = [
+				'type'       => 'object',
+				'properties' => [ $property => $rule ],
+			];
+		}
+		return $rule;
+	}
+
+	/**
+	 * Add to the Store API cart whether its fee can be covered.
+	 */
+	public static function register_cart_extension(): void {
+		if ( ! function_exists( 'woocommerce_store_api_register_endpoint_data' ) ) {
+			return;
+		}
+		\woocommerce_store_api_register_endpoint_data(
+			[
+				'endpoint'        => 'cart', // CartSchema::IDENTIFIER.
+				'namespace'       => self::CART_EXTENSION,
+				'schema_callback' => function () {
+					return [
+						'available' => [
+							'description' => 'Whether the reader can cover the transaction fee of this cart.',
+							'type'        => 'boolean',
+							'context'     => [ 'view', 'edit' ],
+							'readonly'    => true,
+						],
+					];
+				},
+				'data_callback'   => function () {
+					return [ 'available' => self::is_available_for_block_cart() ];
+				},
+			]
+		);
+	}
+
+	/**
+	 * Get whether the Checkout block shows the checkbox ticked.
+	 *
+	 * @param mixed  $value  Default value.
+	 * @param string $group  Field group.
+	 * @param mixed  $holder Customer or order the value is read for.
+	 *
+	 * @return mixed
+	 */
+	public static function get_checkbox_value( $value, $group, $holder ) {
+		return $holder instanceof \WC_Customer && \WC()->session ? self::is_choice_ticked() : $value;
+	}
+
+	/**
+	 * Whether the checkbox is ticked: the reader's last choice for this cart, or the
+	 * publisher's default.
+	 *
+	 * @return bool
+	 */
+	private static function is_choice_ticked(): bool {
+		return boolval( \WC()->session->get( self::CHOICE_SESSION_KEY ) ?? get_option( 'newspack_donations_allow_covering_fees_default', false ) );
+	}
+
+	/**
+	 * Forget the reader's choice with the cart it was made for.
+	 */
+	public static function forget_choice(): void {
+		if ( \WC()->session ) {
+			\WC()->session->set( self::CHOICE_SESSION_KEY, null );
+		}
+	}
+
+	/**
+	 * Update the fee when the reader changes the checkbox or the payment method in the
+	 * Checkout block, which sends only what changed. WooCommerce returns the cart
+	 * right after.
+	 *
+	 * @param \WP_REST_Request $request Checkout request.
+	 */
+	public static function persist_block_selection( $request ): void {
+		self::store_block_choice( $request );
+		self::set_block_fee( self::should_apply_block_fee( self::get_chosen_payment_method() ) );
+
+		// WooCommerce would tick the box again on the reader's next visit.
+		\WC()->customer->delete_meta_data( '_wc_other/' . self::CHECKOUT_FIELD );
+		\WC()->customer->save();
+	}
+
+	/**
+	 * Make the order follow the checkbox submitted with it, whatever another tab stored.
+	 * WooCommerce calculates the totals right after, and refuses the order if they exceed
+	 * the total the form shows.
+	 *
+	 * Express buttons send no total to compare, and their payment method is not the one
+	 * selected in the form. The fee stays as it was when the button showed the total,
+	 * except that an unticked box never adds one.
+	 *
+	 * @param \WC_Customer     $customer Customer.
+	 * @param \WP_REST_Request $request  Checkout request.
+	 */
+	public static function persist_submitted_block_selection( $customer, $request ): void {
+		if ( ! self::is_new_order_request( $request ) ) {
+			return;
+		}
+		$is_form = null !== $request['expected_total'];
+		$fields  = (array) $request['additional_fields'];
+		if ( ! $is_form && ! isset( $fields[ self::CHECKOUT_FIELD ] ) ) {
+			return;
+		}
+		self::store_block_choice( $request, true );
+		if ( $is_form || ! self::is_choice_ticked() ) {
+			\WC()->session->set( self::CUSTOM_FIELD_NAME, self::should_apply_block_fee( (string) $request['payment_method'] ) ? 1 : 0 );
+		}
+	}
+
+	/**
+	 * Note on a new order that it covers the fee. The checkbox itself stays off the
+	 * order, where the fee and the note already tell. Changes made in the form after a
+	 * failed payment also arrive here.
+	 *
+	 * @param \WC_Order        $order   Order.
+	 * @param \WP_REST_Request $request Checkout request.
+	 */
+	public static function update_block_order( $order, $request ): void {
+		$order->delete_meta_data( '_wc_other/' . self::CHECKOUT_FIELD );
+		if ( 'POST' !== $request->get_method() ) {
+			self::persist_block_selection( $request );
+		} elseif ( self::is_new_order_request( $request ) && self::is_allowed_for_cart() ) {
+			self::add_order_note( $order->get_id(), [], $order );
+		}
+	}
+
+	/**
+	 * Whether a request places the order of the current cart, rather than pays for an
+	 * existing one.
+	 *
+	 * @param \WP_REST_Request $request Checkout request.
+	 *
+	 * @return bool
+	 */
+	private static function is_new_order_request( $request ): bool {
+		return 1 === preg_match( '#/checkout/?$#i', $request->get_route() );
+	}
+
+	/**
+	 * Store the choice sent by the Checkout block.
+	 *
+	 * @param \WP_REST_Request $request      Checkout request.
+	 * @param bool             $is_submitted Whether the request sends every field, so that a missing one is not ticked.
+	 */
+	private static function store_block_choice( $request, bool $is_submitted = false ): void {
+		$fields = (array) $request['additional_fields'];
+		if ( $is_submitted || isset( $fields[ self::CHECKOUT_FIELD ] ) ) {
+			\WC()->session->set( self::CHOICE_SESSION_KEY, empty( $fields[ self::CHECKOUT_FIELD ] ) ? 0 : 1 );
+		}
+	}
+
+	/**
+	 * Whether the fee applies in the Checkout block.
+	 *
+	 * @param string $payment_method Payment method.
+	 *
+	 * @return bool
+	 */
+	private static function should_apply_block_fee( string $payment_method ): bool {
+		return self::is_choice_ticked()
+			&& self::is_available_for_block_cart()
+			&& in_array( $payment_method, self::get_supported_payment_gateways(), true );
+	}
+
+	/**
+	 * Add or remove the fee.
+	 *
+	 * @param bool $is_applied Whether the fee applies.
+	 */
+	private static function set_block_fee( bool $is_applied ): void {
+		if ( boolval( \WC()->session->get( self::CUSTOM_FIELD_NAME ) ) === $is_applied ) {
+			return;
+		}
+		\WC()->session->set( self::CUSTOM_FIELD_NAME, $is_applied ? 1 : 0 );
 		\WC()->cart->calculate_totals();
+	}
+
+	/**
+	 * Get the payment method selected in the Checkout block, or the one it starts with.
+	 *
+	 * @return string
+	 */
+	private static function get_chosen_payment_method(): string {
+		$payment_utils = '\Automattic\WooCommerce\StoreApi\Utilities\PaymentUtils';
+		return method_exists( $payment_utils, 'get_checkout_payment_method' )
+			? $payment_utils::get_checkout_payment_method()
+			: (string) \WC()->session->get( 'chosen_payment_method' );
+	}
+
+	/**
+	 * Get the payment gateways whose fee can be covered.
+	 *
+	 * @return string[]
+	 */
+	private static function get_supported_payment_gateways(): array {
+		return Configuration_Managers::configuration_manager_class_for_plugin_slug( 'woocommerce' )->get_supported_payment_gateways();
+	}
+
+	/**
+	 * Whether the Checkout block can offer to cover the fee of the current cart.
+	 *
+	 * Without a payment there is no payment method to have a fee. WooCommerce
+	 * Subscriptions gives a renewal the fees of its order and drops any other, so the
+	 * checkbox would do nothing there.
+	 *
+	 * @return bool
+	 */
+	private static function is_available_for_block_cart(): bool {
+		return \WC()->cart
+			&& self::is_allowed_for_cart()
+			&& \WC()->cart->needs_payment()
+			&& ! ( function_exists( 'wcs_cart_contains_renewal' ) && \wcs_cart_contains_renewal() );
 	}
 
 	/**
@@ -113,7 +436,7 @@ class WooCommerce_Cover_Fees {
 		if ( is_admin() && ! defined( 'DOING_AJAX' ) ) {
 			return;
 		}
-		if ( ! \WC()->session->get( self::CUSTOM_FIELD_NAME ) ) {
+		if ( ! \WC()->session->get( self::CUSTOM_FIELD_NAME ) || ! self::is_allowed_for_cart() ) {
 			return;
 		}
 		$cart->add_fee(
@@ -149,12 +472,30 @@ class WooCommerce_Cover_Fees {
 		if ( ! function_exists( 'is_checkout' ) || ! is_checkout() ) {
 			return false;
 		}
+		return self::is_allowed_for_cart();
+	}
+
+	/**
+	 * Whether the publisher lets readers cover fees.
+	 *
+	 * @return bool
+	 */
+	private static function is_feature_enabled(): bool {
+		return true === boolval( get_option( 'newspack_donations_allow_covering_fees', true ) );
+	}
+
+	/**
+	 * Whether the fee of the current cart can be covered.
+	 *
+	 * @return bool
+	 */
+	private static function is_allowed_for_cart(): bool {
 		if ( 0 < count( WC()->cart->get_coupon_discount_totals() ) ) {
 			// If the checkout has coupons applied, bail. This can be develped in the future,
 			// but at this point handling coupons + covering fees is an edge case.
 			return false;
 		}
-		if ( true !== boolval( get_option( 'newspack_donations_allow_covering_fees', true ) ) ) {
+		if ( ! self::is_feature_enabled() ) {
 			return false;
 		}
 		if ( ! Donations::is_donation_cart() && true == boolval( get_option( 'newspack_donations_allow_covering_fees_donations_only', true ) ) ) {
@@ -207,26 +548,41 @@ class WooCommerce_Cover_Fees {
 					<?php endif; ?>
 				/>
 				<label for=<?php echo esc_attr( self::CUSTOM_FIELD_NAME . '_' . $payment_gateway ); ?> style="display:inline;">
-					<?php
-					$custom_message = get_option( 'newspack_donations_allow_covering_fees_label', '' );
-					if ( ! empty( $custom_message ) ) {
-						echo esc_html( $custom_message );
-					} else {
-						printf(
-							// Translators: %s is the possessive form of the site name.
-							esc_html__(
-								'I’d like to cover the %1$s transaction fee to ensure my full donation goes towards %2$s mission.',
-								'newspack-plugin'
-							),
-							wp_kses_post( self::get_cart_fee_display_value() ),
-							esc_html( self::get_possessive( get_option( 'blogname' ) ) )
-						);
-					}
-					?>
+					<?php echo wp_kses_post( self::get_label() ); ?>
 				</label>
 			</p>
 		</fieldset>
 		<?php
+	}
+
+	/**
+	 * Get the checkbox label, as HTML.
+	 *
+	 * @return string
+	 */
+	private static function get_label(): string {
+		$custom_message = trim( (string) get_option( 'newspack_donations_allow_covering_fees_label', '' ) );
+		if ( ! empty( $custom_message ) ) {
+			return esc_html( $custom_message );
+		}
+		return sprintf(
+			// Translators: %s is the possessive form of the site name.
+			esc_html__(
+				'I’d like to cover the %1$s transaction fee to ensure my full donation goes towards %2$s mission.',
+				'newspack-plugin'
+			),
+			wp_kses_post( self::get_cart_fee_display_value() ),
+			esc_html( self::get_possessive( get_option( 'blogname' ) ) )
+		);
+	}
+
+	/**
+	 * Get the checkbox label as plain text, because the Checkout block escapes it.
+	 *
+	 * @return string
+	 */
+	private static function get_plain_label(): string {
+		return html_entity_decode( wp_strip_all_tags( self::get_label() ), ENT_QUOTES, 'UTF-8' );
 	}
 
 	/**
