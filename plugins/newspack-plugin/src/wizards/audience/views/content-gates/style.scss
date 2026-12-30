@@ -123,7 +123,7 @@
 	font-size: wp-vars.$helptext-font-size;
 	margin: 0;
 
-	* + & {
-		margin-top: wp-vars.$grid-unit-10;
+	* + &:not(:empty) {
+		margin-top: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
 	}
 }

@@ -1,7 +1,7 @@
 /**
  * External dependencies
  */
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 /**
@@ -113,10 +113,14 @@ describe( 'Which lists a premium newsletter gate restricts', () => {
 		await renderStoredGate( ONE_LIST );
 
 		expect( listsHelp() ).not.toBeInTheDocument();
+		// On the page before it has anything to say, so that a screen reader announces the text.
+		const status = within( screen.getByRole( 'group', { name: 'Lists' } ) ).getByRole( 'status' );
+		expect( status ).toBeEmptyDOMElement();
 
 		await clearPicks();
 		expect( saveAction().disabled ).toBe( true );
 		expect( listsHelp() ).toBeInTheDocument();
+		expect( status ).toHaveTextContent( 'Choose at least one list.' );
 
 		await pickList( 'List B' );
 		expect( saveAction().disabled ).toBe( false );
@@ -124,15 +128,17 @@ describe( 'Which lists a premium newsletter gate restricts', () => {
 		expect( await savedRules() ).toEqual( [ { slug: 'newsletters', value: [ '12' ] } ] );
 	} );
 
-	it( 'says why no list can be chosen while the email provider’s lists can’t be loaded', async () => {
+	it.each( [
+		[ 'all lists', ALL_LISTS ],
+		[ 'a named list', ONE_LIST ],
+	] )( 'says why there is no list to choose on a gate storing %s when the email provider offers none', async ( stored, contentRules ) => {
 		const offered = window.newspackAudienceContentGates.available_content_rules;
 		const { newsletters } = offered;
 		delete offered.newsletters;
 		try {
-			await renderStoredGate( ALL_LISTS );
+			await renderStoredGate( contentRules );
 			fireEvent.click( screen.getByRole( 'heading', { name: 'Choose specific lists' } ) );
-			expect( saveAction().disabled ).toBe( true );
-			expect( screen.getByText( /Lists can’t be loaded right now/ ) ).toBeInTheDocument();
+			expect( screen.getByText( /Lists aren’t available from the email provider/ ) ).toBeInTheDocument();
 			expect( screen.queryByText( 'Choose at least one list.' ) ).not.toBeInTheDocument();
 		} finally {
 			offered.newsletters = newsletters;

@@ -1964,10 +1964,10 @@ class Premium_Newsletters {
 	 * there are no active lists to read, for example because no email provider is
 	 * connected.
 	 *
-	 * The seed fixes its lists when it starts. One started with none would finish at
-	 * once, and when the provider's lists came back, readers who had left them would be
-	 * signed up again. One active list is enough to start it, so a list activated after
-	 * that isn't seeded, as for a list gated later.
+	 * The seed fixes its lists when it starts. One started now would miss the lists of a
+	 * gate that restricts all of them, and once the provider's lists came back, readers
+	 * who had left them would be signed up again. One active list is enough to start it,
+	 * so a list activated after that isn't seeded, as for a list gated later.
 	 *
 	 * @return bool
 	 */

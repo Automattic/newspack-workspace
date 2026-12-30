@@ -133,12 +133,12 @@ export default function ContentRules( {
 	const firstIncludeOnly = rows.findIndex( row => row.includeOnly );
 	rows.splice( firstIncludeOnly === -1 ? rows.length : firstIncludeOnly, 0, ...storedRows );
 
-	// The site offers no lists rule while the email provider's lists can't be loaded.
-	if ( isMissingLists && ! rows.length ) {
+	// No lists rule is offered when the email provider's lists aren't available.
+	if ( isNewsletter && ! rows.length ) {
 		return (
 			<CardBody size="small">
 				<p className="newspack-content-gates__lists-help">
-					{ __( 'Lists can’t be loaded right now, so there are none to choose from.', 'newspack-plugin' ) }
+					{ __( 'Lists aren’t available from the email provider. Any already chosen are kept.', 'newspack-plugin' ) }
 				</p>
 			</CardBody>
 		);

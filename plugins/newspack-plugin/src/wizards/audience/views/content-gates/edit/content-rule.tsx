@@ -41,13 +41,12 @@ export default function ContentRule( {
 		<CardBody size="small">
 			{ isNewsletter ? (
 				// A named group, because core's FormTokenField takes no description before WordPress 7.1.
-				<div role="group" aria-label={ config.name } aria-describedby={ isMissingLists ? listsHelpId : undefined }>
+				<div role="group" aria-label={ config.name } aria-describedby={ listsHelpId }>
 					{ control }
-					{ isMissingLists && (
-						<p id={ listsHelpId } className="newspack-content-gates__lists-help">
-							{ __( 'Choose at least one list.', 'newspack-plugin' ) }
-						</p>
-					) }
+					{ /* Always rendered so it is an established live region by the time the text appears. */ }
+					<div id={ listsHelpId } role="status" className="newspack-content-gates__lists-help">
+						{ isMissingLists && __( 'Choose at least one list.', 'newspack-plugin' ) }
+					</div>
 				</div>
 			) : (
 				<ToggleControl label={ config.name } help={ config.description } checked={ enabled } onChange={ () => onToggle( slug ) } />

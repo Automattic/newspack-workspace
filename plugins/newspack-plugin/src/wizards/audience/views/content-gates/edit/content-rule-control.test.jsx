@@ -39,7 +39,7 @@ describe( 'ContentRuleControl static summary', () => {
 		expect( container.textContent ).toBe( 'Lists include: All lists' );
 	} );
 
-	it( 'says so while the email provider’s lists can’t be loaded, when the site offers no lists rule', () => {
+	it( 'says All lists when the email provider offers no lists', () => {
 		const { available_content_rules: offered } = window.newspackAudienceContentGates;
 		window.newspackAudienceContentGates.available_content_rules = [];
 		try {

@@ -1306,14 +1306,15 @@ class Premium_Newsletters_Verify {
 	/**
 	 * What to print for a gate that gives this run no newsletter list to check.
 	 *
-	 * Not a coverage gap. Such a gate is a paid gate over some other kind of
-	 * content, which get_gates() returns alongside the newsletter ones, so it
-	 * contributes no premium list for a reader to be wrongly subscribed to and
-	 * there is nothing here for the run's claim to be missing. Said out loud rather
-	 * than skipped in silence, so the operator can see it was considered.
+	 * Such a gate is a paid gate over some other kind of content, which get_gates()
+	 * returns alongside the newsletter ones, or it restricts every list and has none
+	 * the runtime would add a reader to or take one off
+	 * ({@see \Newspack\Premium_Newsletters::get_rule_list_ids()}).
 	 *
-	 * Or it restricts every list, and has none the runtime would add a reader to or
-	 * take one off: {@see \Newspack\Premium_Newsletters::get_rule_list_ids()}.
+	 * Not a coverage gap. Either way it contributes no premium list for a reader to be
+	 * wrongly subscribed to, so there is nothing here for the run's claim to be missing.
+	 * Said out loud rather than skipped in silence, so the operator can see it was
+	 * considered.
 	 *
 	 * Shared by the two places that reach this conclusion — a verifiable gate and a
 	 * gate paywalled by rules this command cannot enumerate — so the two cannot
