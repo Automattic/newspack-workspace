@@ -415,7 +415,7 @@ class Subscriptions_Confirmation {
 		} elseif ( '' !== trim( $attrs['termsText'] ?? '' ) ) {
 			$attrs['termsText'] = trim( $attrs['termsText'] ) . ' ' . $link;
 		} else {
-			$attrs['termsText'] = self::get_default_terms_text( $link, ! empty( $attrs['termsCheckbox'] ) );
+			$attrs['termsText'] = self::get_default_terms_text( $link, $url, ! empty( $attrs['termsCheckbox'] ) );
 		}
 
 		$parsed_block['attrs'] = $attrs;
@@ -424,29 +424,30 @@ class Subscriptions_Confirmation {
 
 	/**
 	 * Get WooCommerce's default terms text with our link added. WooCommerce only shows
-	 * its own text while none is set, so the links it would show are repeated here.
+	 * its own text while none is set, so the links it would show are repeated here. A
+	 * shop's terms page is left out when our link already goes to it.
 	 *
 	 * @param string $link        Our link.
+	 * @param string $url         Where our link goes.
 	 * @param bool   $is_checkbox Whether the text is the label of WooCommerce's own checkbox.
 	 *
 	 * @return string
 	 */
-	private static function get_default_terms_text( string $link, bool $is_checkbox ): string {
+	private static function get_default_terms_text( string $link, string $url, bool $is_checkbox ): string {
 		$links         = [];
 		$terms_page_id = function_exists( 'wc_terms_and_conditions_page_id' ) ? \wc_terms_and_conditions_page_id() : 0;
-		if ( $terms_page_id && 'publish' === get_post_status( $terms_page_id ) ) {
-			$links[] = sprintf( '<a href="%s" target="_blank">%s</a>', esc_url( get_permalink( $terms_page_id ) ), esc_html( get_the_title( $terms_page_id ) ) );
+		$terms_url     = $terms_page_id && 'publish' === get_post_status( $terms_page_id ) ? get_permalink( $terms_page_id ) : '';
+		if ( $terms_url && untrailingslashit( $terms_url ) !== untrailingslashit( $url ) ) {
+			$links[] = sprintf( '<a href="%s" target="_blank">%s</a>', esc_url( $terms_url ), esc_html( get_the_title( $terms_page_id ) ) );
 		}
-		$links[]   = get_the_privacy_policy_link();
-		$links     = array_filter( $links );
-		$has_links = ! empty( $links );
-		$agreed    = wp_sprintf( '%l', $has_links ? $links : [ $link ] );
-		$text      = $is_checkbox
+		$links[] = $link;
+		$links[] = get_the_privacy_policy_link();
+		$agreed  = wp_sprintf( '%l', array_filter( $links ) );
+		return $is_checkbox
 			/* translators: %s: links to the site's terms and privacy pages. */
 			? sprintf( __( 'You must accept our %s to continue with your purchase.', 'newspack-plugin' ), $agreed )
 			/* translators: %s: links to the site's terms and privacy pages. */
 			: sprintf( __( 'By proceeding with your purchase you agree to our %s.', 'newspack-plugin' ), $agreed );
-		return $has_links ? $text . ' ' . $link : $text;
 	}
 
 	/**

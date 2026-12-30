@@ -10,6 +10,17 @@ use Newspack\Subscriptions_Confirmation;
 
 require_once __DIR__ . '/../../../mocks/wc-mocks.php';
 
+if ( ! function_exists( 'wc_terms_and_conditions_page_id' ) ) {
+	/**
+	 * The shop's terms page.
+	 *
+	 * @return int
+	 */
+	function wc_terms_and_conditions_page_id() {
+		return max( 0, (int) wc_get_page_id( 'terms' ) );
+	}
+}
+
 /**
  * Pins which checkouts must collect consent, and what the Checkout block shows.
  *
@@ -517,7 +528,31 @@ class Newspack_Test_Subscriptions_Confirmation extends WP_UnitTestCase {
 			)
 		);
 		$privacy = get_the_privacy_policy_link();
-		$this->assertSame( "You must accept our $privacy to continue with your purchase. $link", $this->filter_block( $checkbox )['attrs']['termsText'] );
+		$this->assertSame( "You must accept our $link and $privacy to continue with your purchase.", $this->filter_block( $checkbox )['attrs']['termsText'] );
+	}
+
+	/**
+	 * A shop's own terms page is linked too, but only once when it is also our terms page.
+	 */
+	public function test_terms_link_is_not_repeated() {
+		$terms_page_id = self::factory()->post->create(
+			[
+				'post_type'  => 'page',
+				'post_title' => 'Shop terms',
+			]
+		);
+		$terms_url     = get_permalink( $terms_page_id );
+		$url_option    = Reader_Activation::OPTIONS_PREFIX . 'woocommerce_terms_confirmation_url';
+		update_option( 'woocommerce_terms_page_id', $terms_page_id );
+		update_option( 'wp_page_for_privacy_policy', 0 );
+
+		$ours = '<a href="https://example.com/terms/?a=1&#038;b=2" target="_blank">Terms &amp; Conditions</a>';
+		$shop = sprintf( '<a href="%s" target="_blank">Shop terms</a>', esc_url( $terms_url ) );
+		$this->assertSame( "By proceeding with your purchase you agree to our $shop and $ours.", $this->filter_block( [ 'showTerms' => true ] )['attrs']['termsText'] );
+
+		update_option( $url_option, $terms_url );
+		$ours = sprintf( '<a href="%s" target="_blank">Terms &amp; Conditions</a>', esc_url( $terms_url ) );
+		$this->assertSame( "By proceeding with your purchase you agree to our $ours.", $this->filter_block( [ 'showTerms' => true ] )['attrs']['termsText'] );
 	}
 
 	/**
