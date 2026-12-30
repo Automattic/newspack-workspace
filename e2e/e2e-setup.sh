@@ -204,14 +204,15 @@ for plugin in newspack-ads newspack-newsletters newspack-manager e2e-plugin; do
   }
 done
 
-# Index the posts site-setup.sh created before e2e-plugin turned on Yoast's
-# indexing, so a local env matches staging, where Yoast indexes as posts are saved.
-if wp --skip-themes plugin is-active wordpress-seo; then
-  wp --skip-themes yoast index --skip-confirmation || echo "WARNING: 'wp yoast index' failed"
-fi
-
 # Run Newspack's own setup routine (creates default pages/config the wizard would).
 wp --skip-themes newspack setup || echo "WARNING: 'wp newspack setup' failed"
+
+# Index the posts created before Yoast was active, so a local env matches staging,
+# where Yoast indexes every post as it is saved. Newspack's setup activates Yoast,
+# so this has to follow it.
+if wp --skip-themes plugin is-active wordpress-seo; then
+  wp --skip-themes yoast index || echo "WARNING: 'wp yoast index' failed"
+fi
 
 # Disable the block-editor welcome guide for the admin so it doesn't cover the UI.
 wp --skip-plugins --skip-themes user meta delete "$ADMIN_USER" wp_persisted_preferences || true
