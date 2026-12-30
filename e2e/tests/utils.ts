@@ -110,3 +110,9 @@ export const clickMyAccountMenuItem = async (page, label) => {
 // locator unique.
 export const getSnackbar = (page, text) =>
   page.locator(".newspack-ui__snackbar").getByText(text);
+
+// Locate an inline notice by its message text. On the account page, a signed-in
+// reader's info, warning and error notices print inline in the page rather than
+// as snackbars, so getSnackbar() never finds them.
+export const getNotice = (page, text) =>
+  page.locator(".newspack-ui__notice").getByText(text);

@@ -8,6 +8,7 @@ import {
   clickMyAccountMenuItem,
   goToMyAccount,
   getSnackbar,
+  getNotice,
 } from "./utils";
 
 const emailAddress = randomEmailAddress();
@@ -85,7 +86,7 @@ test("Register on the site", {
     .getByRole("link", { name: "Create a password" })
     .click();
   await expect(
-    getSnackbar(
+    getNotice(
       page,
       "Please check your email inbox for instructions on how to set a new password."
     )
@@ -117,9 +118,9 @@ test("Register on the site", {
   );
   await page.getByLabel("Enter your password").fill(password);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("strong")).toContainText(
-    "Success! You’re signed in."
-  );
+  await expect(
+    page.getByRole("heading", { name: "Success! You’re signed in." })
+  ).toBeVisible();
   await page.getByRole("link", { name: "Continue" }).click();
   await goToMyAccount(page);
 
@@ -134,7 +135,7 @@ test("Register on the site", {
   await openEmail(page, "Confirm email change", newEmailAddress);
   await clickLinkURL(page, "Confirm email change");
   await expect(
-    getSnackbar(page, "Your email address has been successfully updated.")
+    getNotice(page, "Your email address has been successfully updated.")
   ).toBeVisible();
   await expect(page.locator("#newspack_account_email")).toHaveValue(
     newEmailAddress
