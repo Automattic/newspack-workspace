@@ -13,27 +13,31 @@
  */
 
 ?>
-<!-- wp:newspack-blocks/author-profile {"metadata":{"name":"<?php esc_attr_e( 'Reporter: the author of this page', 'newspack-block-theme' ); ?>"},"isContextual":true,"layoutVersion":2} -->
-<!-- wp:columns {"style":{"spacing":{"blockGap":{"top":"var:preset|spacing|30","left":"var:preset|spacing|50"}}}} -->
+<!-- wp:columns {"metadata":{"name":"<?php esc_attr_e( 'Reporter', 'newspack-block-theme' ); ?>"},"style":{"spacing":{"blockGap":{"top":"var:preset|spacing|30","left":"var:preset|spacing|50"}}}} -->
 <div class="wp-block-columns"><!-- wp:column {"width":"25%","style":{"spacing":{"blockGap":"var:preset|spacing|20"}}} -->
-<div class="wp-block-column" style="flex-basis:25%"><!-- wp:newspack/avatar {"size":160} /--></div>
+<div class="wp-block-column" style="flex-basis:25%"><!-- wp:newspack-blocks/author-profile {"metadata":{"name":"<?php esc_attr_e( 'Portrait: the author of this page', 'newspack-block-theme' ); ?>"},"isContextual":true,"layoutVersion":2} -->
+<!-- wp:newspack/avatar {"size":160} /-->
+<!-- /wp:newspack-blocks/author-profile --></div>
 <!-- /wp:column -->
 
 <!-- wp:column {"width":"75%","style":{"spacing":{"blockGap":"var:preset|spacing|20"}}} -->
-<div class="wp-block-column" style="flex-basis:75%"><!-- wp:paragraph {"fontSize":"x-large"} -->
+<div class="wp-block-column" style="flex-basis:75%"><!-- wp:paragraph {"metadata":{"name":"<?php esc_attr_e( 'What you cover', 'newspack-block-theme' ); ?>"},"fontSize":"x-large"} -->
 <p class="has-x-large-font-size"><?php esc_html_e( 'I cover [housing] in [your area]: [who builds it, who can afford it and who decides].', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
-<!-- wp:heading {"metadata":{"name":"<?php esc_attr_e( 'Reporter name', 'newspack-block-theme' ); ?>","bindings":{"content":{"source":"newspack-blocks/author","args":{"key":"name"}}}},"fontSize":"medium"} -->
+<!-- wp:newspack-blocks/author-profile {"metadata":{"name":"<?php esc_attr_e( 'Name and biography: the author of this page', 'newspack-block-theme' ); ?>"},"isContextual":true,"layoutVersion":2} -->
+<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
+<div class="wp-block-group"><!-- wp:heading {"metadata":{"name":"<?php esc_attr_e( 'Reporter name', 'newspack-block-theme' ); ?>","bindings":{"content":{"source":"newspack-blocks/author","args":{"key":"name"}}}},"fontSize":"medium"} -->
 <h2 class="wp-block-heading has-medium-font-size"></h2>
 <!-- /wp:heading -->
 
 <!-- wp:paragraph {"metadata":{"name":"<?php esc_attr_e( 'Biography', 'newspack-block-theme' ); ?>","bindings":{"content":{"source":"newspack-blocks/author","args":{"key":"bio"}}}},"textColor":"contrast-2","fontSize":"small"} -->
 <p class="has-contrast-2-color has-text-color has-small-font-size"></p>
 <!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+<!-- /wp:newspack-blocks/author-profile --></div>
 <!-- /wp:column --></div>
 <!-- /wp:columns -->
-<!-- /wp:newspack-blocks/author-profile -->
 
 <!-- wp:newspack-blocks/content-loop {"metadata":{"name":"<?php esc_attr_e( 'Newest story: choose a category', 'newspack-block-theme' ); ?>"},"postsToShow":1,"align":"wide","style":{"spacing":{"margin":{"top":"var:preset|spacing|80"}}}} -->
 <!-- wp:newspack-blocks/content-loop-item {"style":{"spacing":{"blockGap":"var:preset|spacing|50"}},"layout":{"type":"default"}} -->
@@ -89,7 +93,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:buttons {"metadata":{"name":"<?php esc_attr_e( 'Button: hidden until you type a label', 'newspack-block-theme' ); ?>"}} -->
-<div class="wp-block-buttons"><!-- wp:button {"placeholder":"<?php esc_attr_e( 'Type a label, such as Send me a tip, then add your link', 'newspack-block-theme' ); ?>"} -->
+<div class="wp-block-buttons"><!-- wp:button {"placeholder":<?php echo wp_json_encode( __( 'Type a label, such as Send me a tip, then add your link', 'newspack-block-theme' ) ); ?>} -->
 <div class="wp-block-button"><a class="wp-block-button__link wp-element-button"></a></div>
 <!-- /wp:button --></div>
 <!-- /wp:buttons -->

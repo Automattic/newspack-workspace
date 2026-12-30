@@ -19,7 +19,7 @@ $newspack_block_theme_donate_url = \Newspack_Block_Theme\Patterns::get_donation_
 <p class="has-large-font-size"><?php esc_html_e( 'What happened after we reported on it, newest first.', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
-<!-- wp:paragraph {"placeholder":"<?php esc_attr_e( 'These are your latest stories. Before you publish, choose the category for your results in both lists.', 'newspack-block-theme' ); ?>","metadata":{"name":"<?php esc_attr_e( 'How to start', 'newspack-block-theme' ); ?>"}} -->
+<!-- wp:paragraph {"placeholder":<?php echo wp_json_encode( __( 'These are your latest stories. Before you publish, choose the category for your results in both lists.', 'newspack-block-theme' ) ); ?>,"metadata":{"name":"<?php esc_attr_e( 'How to start', 'newspack-block-theme' ); ?>"}} -->
 <p></p>
 <!-- /wp:paragraph -->
 
@@ -63,9 +63,17 @@ $newspack_block_theme_donate_url = \Newspack_Block_Theme\Patterns::get_donation_
 <!-- /wp:paragraph -->
 
 <!-- wp:buttons -->
-<div class="wp-block-buttons"><!-- wp:button -->
-<div class="wp-block-button"><a class="wp-block-button__link wp-element-button"<?php echo $newspack_block_theme_donate_url ? ' href="' . esc_url( $newspack_block_theme_donate_url ) . '"' : ''; ?>><?php esc_html_e( 'Donate', 'newspack-block-theme' ); ?></a></div>
-<!-- /wp:button --></div>
+<div class="wp-block-buttons">
+<?php if ( $newspack_block_theme_donate_url ) : ?>
+<!-- wp:button -->
+<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="<?php echo esc_url( $newspack_block_theme_donate_url ); ?>"><?php esc_html_e( 'Donate', 'newspack-block-theme' ); ?></a></div>
+<!-- /wp:button -->
+<?php else : ?>
+<!-- wp:button {"placeholder":<?php echo wp_json_encode( __( 'Type a label, such as Donate, then add your link', 'newspack-block-theme' ) ); ?>} -->
+<div class="wp-block-button"><a class="wp-block-button__link wp-element-button"></a></div>
+<!-- /wp:button -->
+<?php endif; ?>
+</div>
 <!-- /wp:buttons --></div>
 <!-- /wp:group -->
 
