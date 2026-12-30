@@ -28,6 +28,7 @@ final class Checkout {
 		\add_filter( 'woocommerce_order_shipping_to_display_shipped_via', [ __CLASS__, 'break_before_shipping_method' ] );
 		\add_filter( 'woocommerce_store_api_cart_item_images', [ __CLASS__, 'uncrop_cart_pictures' ] );
 		\add_filter( 'woocommerce_cart_item_thumbnail', [ __CLASS__, 'uncrop_shortcode_cart_picture' ], 1, 2 );
+		\add_filter( 'hooked_block_types', [ __CLASS__, 'move_account_form' ], 20, 4 );
 	}
 
 	/**
@@ -87,6 +88,31 @@ final class Checkout {
 	 */
 	public static function break_before_shipping_method( $method ) {
 		return \is_checkout_pay_page() && ! WooCommerce::is_modal_checkout() ? (string) preg_replace( '/^(?:&nbsp;|\s)+/', ' ', $method ) : $method;
+	}
+
+	/**
+	 * Put WooCommerce's form to create an account after the order. WooCommerce adds it next
+	 * to the summary, which in the theme's template is a narrow column.
+	 *
+	 * @param string[]                          $block_types Blocks to add.
+	 * @param string                            $position    Where they go, relative to the anchor.
+	 * @param string                            $anchor      Anchor block.
+	 * @param \WP_Block_Template|\WP_Post|array $context     Template, or whatever else the anchor is in.
+	 * @return string[]
+	 */
+	public static function move_account_form( $block_types, $position, $anchor, $context ) {
+		$form = 'woocommerce/order-confirmation-create-account';
+		if ( 'after' !== $position || ! $context instanceof \WP_Block_Template || ! str_contains( $context->content, 'newspack-order__details' ) || ! str_contains( $context->content, '<!-- wp:woocommerce/order-confirmation-totals-wrapper' ) ) {
+			return $block_types;
+		}
+
+		if ( 'woocommerce/order-confirmation-summary' === $anchor ) {
+			return array_values( array_diff( $block_types, [ $form ] ) );
+		}
+		if ( 'woocommerce/order-confirmation-totals-wrapper' === $anchor && 'yes' === \get_option( 'woocommerce_enable_delayed_account_creation' ) && ! str_contains( $context->content, "<!-- wp:$form" ) ) {
+			$block_types[] = $form;
+		}
+		return $block_types;
 	}
 
 	/**

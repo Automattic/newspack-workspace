@@ -105,6 +105,31 @@ class Test_Checkout extends WP_UnitTestCase {
 	}
 
 	/**
+	 * WooCommerce's form to create an account leaves the narrow column of the summary and
+	 * follows the order. A template without that column keeps it where WooCommerce puts it.
+	 */
+	public function test_account_form_follows_the_order() {
+		$form              = 'woocommerce/order-confirmation-create-account';
+		$summary           = 'woocommerce/order-confirmation-summary';
+		$totals            = 'woocommerce/order-confirmation-totals-wrapper';
+		$template          = new WP_Block_Template();
+		$template->content = $this->get_template( 'order-confirmation' );
+
+		$this->assertSame( [ 'x/y' ], Checkout::move_account_form( [ 'x/y', $form ], 'after', $summary, $template ) );
+		$this->assertSame( [], Checkout::move_account_form( [], 'after', $totals, $template ) );
+
+		update_option( 'woocommerce_enable_delayed_account_creation', 'yes' );
+		$this->assertSame( [ $form ], Checkout::move_account_form( [], 'after', $totals, $template ) );
+		$this->assertSame( [], Checkout::move_account_form( [], 'before', $totals, $template ) );
+
+		$template->content .= "<!-- wp:$form /-->";
+		$this->assertSame( [], Checkout::move_account_form( [], 'after', $totals, $template ) );
+
+		$template->content = '<!-- wp:woocommerce/order-confirmation-summary /-->';
+		$this->assertSame( [ $form ], Checkout::move_account_form( [ $form ], 'after', $summary, $template ) );
+	}
+
+	/**
 	 * The order summary's title takes the font of the site's headings, when they have one.
 	 */
 	public function test_heading_font_reaches_the_order_summary() {
