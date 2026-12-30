@@ -38,6 +38,7 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 		'newspack-blocks/content-loop-item'        => 'newspack-content-blocks/src/blocks/content-loop-item/block.json',
 		'newspack-blocks/content-loop-sponsor'     => 'newspack-content-blocks/src/blocks/content-loop-sponsor/block.json',
 		'newspack-blocks/content-loop-tag-labels'  => 'newspack-content-blocks/src/blocks/content-loop-tag-labels/block.json',
+		'newspack-blocks/donate'                   => 'newspack-plugin/src/blocks/donate/block.json',
 		'newspack-newsletters/subscribe'           => 'newspack-newsletters/src/blocks/subscribe/block.json',
 	];
 
@@ -220,6 +221,27 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'The comments', $output );
 		$this->assertStringNotContainsString( 'Open comments', $output );
+	}
+
+	/**
+	 * The donation form becomes a button to the donation page, and nothing while that page isn't published.
+	 */
+	public function test_donate_links_to_published_donation_page() {
+		$page_id = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+			]
+		);
+
+		$this->assertSame( '', do_blocks( '<!-- wp:newspack-blocks/donate /-->' ) );
+		update_option( 'newspack_donation_page_id', $page_id );
+		$this->assertSame( '', do_blocks( '<!-- wp:newspack-blocks/donate /-->' ) );
+
+		wp_publish_post( $page_id );
+		$output = do_blocks( '<!-- wp:newspack-blocks/donate /-->' );
+		$this->assertStringContainsString( 'wp-block-button__link', $output );
+		$this->assertStringContainsString( 'href="' . esc_url( get_permalink( $page_id ) ) . '"', $output );
 	}
 
 	/**

@@ -17,11 +17,12 @@ final class Patterns {
 	 * Blocks from plugins that each full-page pattern is built around, keyed by pattern name.
 	 */
 	const PAGE_PATTERN_BLOCKS = [
-		'newspack-block-theme/page-beat'          => 'newspack-blocks/content-loop',
-		'newspack-block-theme/page-front-page'    => 'newspack-blocks/content-loop',
-		'newspack-block-theme/page-long-reads'    => 'newspack-blocks/content-loop',
-		'newspack-block-theme/page-magazine-news' => 'newspack-blocks/content-loop',
-		'newspack-block-theme/page-magazine-shop' => 'woocommerce/product-collection',
+		'newspack-block-theme/page-beat'            => 'newspack-blocks/content-loop',
+		'newspack-block-theme/page-front-page'      => 'newspack-blocks/content-loop',
+		'newspack-block-theme/page-long-reads'      => 'newspack-blocks/content-loop',
+		'newspack-block-theme/page-magazine-news'   => 'newspack-blocks/content-loop',
+		'newspack-block-theme/page-magazine-shop'   => 'woocommerce/product-collection',
+		'newspack-block-theme/page-year-in-stories' => 'newspack-blocks/content-loop',
 	];
 
 	/**
@@ -158,6 +159,16 @@ final class Patterns {
 				'description' => __( 'Full pages to start from, filled with your own stories or products.', 'newspack-block-theme' ),
 			)
 		);
+	}
+
+	/**
+	 * The address of the donation page chosen in newspack-plugin.
+	 *
+	 * @return string URL. Empty when there is no published donation page.
+	 */
+	public static function get_donation_page_url(): string {
+		$page_id = (int) \get_option( 'newspack_donation_page_id' );
+		return $page_id && 'publish' === \get_post_status( $page_id ) ? (string) \get_permalink( $page_id ) : '';
 	}
 
 	/**

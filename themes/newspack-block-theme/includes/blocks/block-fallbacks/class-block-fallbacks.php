@@ -162,6 +162,11 @@ final class Block_Fallbacks {
 				'edit'        => 'placeholder',
 				'placeholder' => __( 'Newsletter sign-up form', 'newspack-block-theme' ),
 			],
+			'newspack-blocks/donate'                   => [
+				'render'      => [ __CLASS__, 'render_donate' ],
+				'edit'        => 'placeholder',
+				'placeholder' => __( 'Donation form', 'newspack-block-theme' ),
+			],
 			'newspack/comments-panel'                  => [
 				'render' => null,
 				'edit'   => 'inner',
@@ -393,6 +398,26 @@ final class Block_Fallbacks {
 		}
 
 		return self::$heading_font;
+	}
+
+	/**
+	 * Render callback for the donation form: a button to the site's donation page, or nothing when it has none.
+	 *
+	 * @return string Rendered block.
+	 */
+	public static function render_donate() {
+		$url = Patterns::get_donation_page_url();
+		if ( '' === $url ) {
+			return '';
+		}
+
+		return \do_blocks(
+			sprintf(
+				'<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="%1$s">%2$s</a></div><!-- /wp:button --></div><!-- /wp:buttons -->',
+				\esc_url( $url ),
+				\esc_html__( 'Donate', 'newspack-block-theme' )
+			)
+		);
 	}
 
 	/**

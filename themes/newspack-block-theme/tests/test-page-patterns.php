@@ -182,6 +182,27 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The lists of the year page open on the field to pick stories by hand, list the latest stories
+	 * until some are picked, and never repeat one.
+	 */
+	public function test_year_lists_are_ready_to_pick_from() {
+		$blocks = $this->flatten( parse_blocks( $this->get_content( dirname( __DIR__ ) . '/patterns/pages/year-in-stories.php' ) ) );
+		$names  = array_column( $blocks, 'blockName' );
+		$loops  = array_values( wp_list_filter( $blocks, [ 'blockName' => 'newspack-blocks/content-loop' ] ) );
+
+		$this->assertSame( [ 1, 4, 2, 2, 1 ], array_column( array_column( $loops, 'attrs' ), 'postsToShow' ) );
+		foreach ( $loops as $loop ) {
+			$this->assertTrue( $loop['attrs']['specificMode'] );
+			$this->assertNotFalse( $loop['attrs']['deduplicate'] ?? true );
+		}
+
+		$loop_positions = array_keys( $names, 'newspack-blocks/content-loop', true );
+		$donate         = array_search( 'newspack-blocks/donate', $names, true );
+		$this->assertGreaterThan( $loop_positions[2], $donate );
+		$this->assertLessThan( $loop_positions[3], $donate );
+	}
+
+	/**
 	 * A page pattern stays with its plugin's block, and goes when the block is missing or a stand-in.
 	 */
 	public function test_removes_page_patterns_without_their_plugin() {
