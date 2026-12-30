@@ -352,11 +352,15 @@ class Test_Shop extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An empty shop, a search and a filtered list each keep their own message.
+	 * An empty shop, an empty category, a search and a filtered list each keep their own
+	 * message.
 	 */
 	public function test_empty_messages_differ() {
 		$this->go_to( '/' );
 		$this->assertSame( [ 'shop' ], $this->get_shown_messages() );
+
+		$GLOBALS['newspack_block_theme_shop_page'] = 'category';
+		$this->assertSame( [ 'archive' ], $this->get_shown_messages() );
 
 		$this->go_to( '/?s=mug' );
 		$this->assertSame( [ 'search' ], $this->get_shown_messages() );
@@ -377,7 +381,7 @@ class Test_Shop extends WP_UnitTestCase {
 	 */
 	private function get_shown_messages() {
 		preg_match_all( '/"className":"(newspack-shop__empty is-([a-z]+))"/', $this->get_pattern( 'hidden-shop-products' ), $messages );
-		$this->assertCount( 3, $messages[1] );
+		$this->assertCount( 4, $messages[1] );
 		return array_values( array_filter( $messages[2], fn( $state ) => 'x' === Shop::pick_empty_message( 'x', [ 'attrs' => [ 'className' => "newspack-shop__empty is-$state" ] ] ) ) );
 	}
 

@@ -426,9 +426,11 @@ final class Shop {
 			return $block_content;
 		}
 
-		$reason = \is_search() ? 'search' : 'shop';
+		$reason = \is_shop() ? 'shop' : 'archive';
 		if ( self::is_filtered() ) {
 			$reason = 'filtered';
+		} elseif ( \is_search() ) {
+			$reason = 'search';
 		}
 		foreach ( array_keys( self::get_empty_messages() ) as $state ) {
 			if ( $state !== $reason && self::has_class( $block, "is-$state" ) ) {
@@ -457,6 +459,12 @@ final class Shop {
 				'name'  => \__( 'No Filter Results', 'newspack-block-theme' ),
 				'title' => \__( 'No products found', 'newspack-block-theme' ),
 				'text'  => \__( 'Try removing a filter.', 'newspack-block-theme' ),
+				'link'  => $shop,
+			],
+			'archive'  => [
+				'name'  => \__( 'Empty Category', 'newspack-block-theme' ),
+				'title' => \__( 'No products found', 'newspack-block-theme' ),
+				'text'  => \__( 'There is nothing in this part of the shop yet.', 'newspack-block-theme' ),
 				'link'  => $shop,
 			],
 			'shop'     => [
