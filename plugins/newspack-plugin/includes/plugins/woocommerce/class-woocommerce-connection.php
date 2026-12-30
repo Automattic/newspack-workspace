@@ -661,7 +661,7 @@ class WooCommerce_Connection {
 	 * @return bool
 	 */
 	private static function has_invoice(): bool {
-		return Reader_Activation::is_enabled() && My_Account_Invoices::is_available();
+		return WooCommerce_My_Account::is_newspack_account_active() && My_Account_Invoices::is_available();
 	}
 
 	/**

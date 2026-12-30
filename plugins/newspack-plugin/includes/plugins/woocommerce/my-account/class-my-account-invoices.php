@@ -109,7 +109,7 @@ class My_Account_Invoices {
 	 * @codeCoverageIgnore
 	 */
 	public static function register_hooks(): void {
-		if ( ! Reader_Activation::is_enabled() || ! self::is_available() ) {
+		if ( ! WooCommerce_My_Account::is_newspack_account_active() || ! self::is_available() ) {
 			return;
 		}
 		\add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_query_vars' ] );

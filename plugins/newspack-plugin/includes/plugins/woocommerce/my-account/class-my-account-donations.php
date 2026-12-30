@@ -62,7 +62,7 @@ class My_Account_Donations {
 	 * Initialize hooks.
 	 */
 	public static function init() {
-		if ( ! Reader_Activation::is_enabled() ) {
+		if ( ! WooCommerce_My_Account::is_newspack_account_active() ) {
 			return;
 		}
 		\add_action( 'init', [ __CLASS__, 'register_hooks' ], 0 );
