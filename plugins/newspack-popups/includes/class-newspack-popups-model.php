@@ -1452,6 +1452,8 @@ final class Newspack_Popups_Model {
 			if ( null !== $state_colors ) {
 				$close_button_styles .= '--newspack-lightbox-close-bg-hover: ' . $state_colors['hover'] . '; --newspack-lightbox-close-bg-pressed: ' . $state_colors['pressed'] . ';';
 			}
+		} elseif ( self::is_block_theme() ) {
+			$close_button_styles .= '--newspack-popup-background: ' . ( self::uses_site_background( $popup ) ? 'var(--wp--preset--color--base, #fff)' : $popup['options']['background_color'] ) . ';';
 		}
 
 		$animation_id = 'a_' . $element_id;
@@ -1493,9 +1495,15 @@ final class Newspack_Popups_Model {
 						<?php echo do_shortcode( $body ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 					</div>
 					<button class="newspack-lightbox__close" style="<?php echo esc_attr( $close_button_styles ); ?>" aria-label="<?php esc_html_e( 'Close Pop-up', 'newspack-popups' ); // phpcs:ignore WordPressVIPMinimum.Security.ProperEscapingFunction.htmlAttrNotByEscHTML ?>">
-						<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false">
-							<path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z"/>
-						</svg>
+						<?php if ( self::is_block_theme() ) : ?>
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" style="fill:none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false">
+								<path d="M5 19L19 5M19 19L5 5" />
+							</svg>
+						<?php else : ?>
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false">
+								<path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z"/>
+							</svg>
+						<?php endif; ?>
 					</button>
 				</div>
 			</div>
