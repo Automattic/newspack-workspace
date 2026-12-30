@@ -230,6 +230,27 @@ class Newspack_Sponsors_Test_Body_Links extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A link added to the body is a paid link only when it goes to the same place
+	 * as one an editor typed. Case matters in a path or query, but not in a domain.
+	 */
+	public function test_letter_case_when_comparing_links() {
+		$added  = '<a href="https://sponsor.example.test/Offer?code=Paid">Same</a> <a href="https://sponsor.example.test/offer?code=paid">Different</a>';
+		$insert = fn( $content ) => $content . $added;
+		add_filter( 'the_content', $insert, 1 );
+		$html = $this->view( $this->create_sponsored_post( '<a href="https://Sponsor.example.test/Offer?code=Paid">Offer</a>' ) );
+		remove_filter( 'the_content', $insert, 1 );
+
+		$this->assertSame(
+			[
+				'https://Sponsor.example.test/Offer?code=Paid' => [ 'nofollow', 'sponsored' ],
+				'https://sponsor.example.test/Offer?code=Paid' => [ 'nofollow', 'sponsored' ],
+				'https://sponsor.example.test/offer?code=paid' => [],
+			],
+			$this->rels( $html )
+		);
+	}
+
+	/**
 	 * Plugins that add to the body still see it as it was saved. Newspack
 	 * Campaigns shows no prompts in a body that differs from the saved post.
 	 */

@@ -122,12 +122,14 @@ final class Body_Links {
 	/**
 	 * A URL in the form used to compare links. A content gate sanitizes the free
 	 * part of a post, which turns `Https://` into `https://` and trims spaces.
+	 * Case is ignored only up to the end of the domain, because paths and queries
+	 * that differ in case can lead to different pages.
 	 *
 	 * @param string $url URL.
 	 * @return string
 	 */
 	private static function normalize_url( string $url ): string {
-		return strtolower( trim( $url ) );
+		return preg_replace_callback( '~^([a-z][a-z0-9+.-]*:)?//[^/?#]*~i', fn( $matches ) => strtolower( $matches[0] ), trim( $url ) );
 	}
 
 	/**
