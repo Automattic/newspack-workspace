@@ -20,7 +20,7 @@ $before-content: ":is(.wp-block-group, .editor-visual-editor__post-title-wrapper
 
 #{$before-content}:has(+ * .newspack-magazine) > h1.wp-block-post-title {
 	font-size: var(--wp--preset--font-size--xxxx-large);
-	max-width: var(--wp--style--global--wide-size) !important;
+	max-width: none !important;
 }
 
 .newspack-magazine.newspack-magazine {
@@ -31,13 +31,14 @@ $before-content: ":is(.wp-block-group, .editor-visual-editor__post-title-wrapper
 	gap: calc(1.5 * var(--air)) var(--gap);
 	grid-auto-flow: dense;
 	grid-template-columns: [out] 0 [a] 1fr [b] 1fr [c] 1fr [d] repeat(3, 1fr) [z] 0 [off];
-	overflow: clip;
+	overflow-x: clip;
 	overflow-wrap: break-word;
 	padding-block-end: var(--air);
 	padding-inline: 0 !important;
 
 	> *,
 	> .block-editor-block-list__layout:not(.wp-block) > * {
+		align-self: start;
 		grid-column: a / z;
 		margin: 0;
 	}
@@ -72,7 +73,7 @@ $before-content: ":is(.wp-block-group, .editor-visual-editor__post-title-wrapper
 	}
 
 	#{$picture} img {
-		max-block-size: max(44rem, 50vw);
+		max-block-size: max(60rem, 50vw);
 		object-fit: contain !important;
 		object-position: 0;
 
@@ -81,16 +82,11 @@ $before-content: ":is(.wp-block-group, .editor-visual-editor__post-title-wrapper
 		}
 	}
 
-	.wc-block-product img {
-		max-block-size: max(60rem, 50vw);
-	}
-
 	.wp-block-post-excerpt {
 		max-width: 28rem;
 	}
 
 	.newspack-magazine__letter {
-		align-self: start;
 		grid-column: out / off;
 	}
 
@@ -113,6 +109,10 @@ $before-content: ":is(.wp-block-group, .editor-visual-editor__post-title-wrapper
 }
 
 @media #{$wide} {
+	#{$before-content}:has(+ * .newspack-magazine) > h1.wp-block-post-title {
+		max-width: var(--wp--style--global--wide-size) !important;
+	}
+
 	.newspack-magazine.newspack-magazine {
 		--gap: clamp(var(--wp--preset--spacing--30), (100vw - var(--wp--style--global--wide-size)) / 2, var(--wp--preset--spacing--50));
 		--column: calc((min(var(--wp--style--global--wide-size), 100% - 2 * var(--wp--preset--spacing--30)) - 11 * var(--gap)) / 12);
@@ -156,16 +156,11 @@ $before-content: ":is(.wp-block-group, .editor-visual-editor__post-title-wrapper
 	}
 
 	#{$shop}#{$shop} {
-		--lift: calc(var(--wp--preset--font-size--xxxx-large) * var(--wp--custom--line-height--xxx-large) + var(--wp--preset--spacing--50));
-
 		:is(.newspack-magazine__opening, .newspack-magazine__closing, .wp-block-woocommerce-product-collection-no-results) {
 			grid-column: b / d;
 		}
 
 		#{$item} {
-			position: relative;
-			z-index: 1;
-
 			@include place("6n + 1", "d / off", "d / off", "d / z", xx-large, 2);
 			@include place("6n + 2", "b / d", "b / c", "b / d");
 			@include place("6n + 3", "b / span 7", "b / d", "c / span 4", x-large);
@@ -188,17 +183,11 @@ $before-content: ":is(.wp-block-group, .editor-visual-editor__post-title-wrapper
 		}
 	}
 
-	#{$before-content} + * #{$shop}#{$shop} {
-		margin-block-start: calc(-1 * var(--lift));
-
-		.newspack-magazine__opening {
-			padding-block-start: var(--lift);
-		}
+	#{$before-content} + * #{$shop} #{$item}#{$item}:nth-child(1 of #{$shown}) {
+		margin-block-start: calc(-1 * var(--wp--preset--font-size--xxxx-large) * var(--wp--custom--line-height--xxx-large) - var(--wp--preset--spacing--50));
 	}
 
 	#{$before-content}:has(+ * #{$shop}) > h1.wp-block-post-title {
 		padding-inline-end: calc(0.42 * min(100%, var(--wp--style--global--wide-size)));
-		position: relative;
-		z-index: 1;
 	}
 }
