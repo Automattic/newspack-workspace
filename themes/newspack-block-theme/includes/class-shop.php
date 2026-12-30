@@ -89,13 +89,16 @@ final class Shop {
 	}
 
 	/**
-	 * Load the shop stylesheet wherever a list of products shows.
+	 * Load the shop stylesheet wherever a list of products shows, except on the account
+	 * page, which goes without WooCommerce's stylesheets too.
 	 *
 	 * @param string $block_content Block markup.
 	 * @return string
 	 */
 	public static function enqueue_collection_styles( $block_content ) {
-		self::enqueue_stylesheet();
+		if ( ! \is_account_page() ) {
+			self::enqueue_stylesheet();
+		}
 		return $block_content;
 	}
 

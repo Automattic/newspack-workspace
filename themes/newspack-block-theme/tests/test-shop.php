@@ -17,15 +17,17 @@ class Test_Shop extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		require_once __DIR__ . '/mocks/wc-shop.php';
-		$GLOBALS['newspack_block_theme_shop_page'] = 'shop';
+		$GLOBALS['newspack_block_theme_shop_page']      = 'shop';
+		$GLOBALS['newspack_block_theme_wc_conditionals'] = [ 'is_woocommerce' ];
 	}
 
 	/**
 	 * Resets the request and the mocks.
 	 */
 	public function tear_down() {
-		unset( $GLOBALS['newspack_block_theme_shop_page'], $GLOBALS['newspack_block_theme_wc_pages'] );
+		unset( $GLOBALS['newspack_block_theme_shop_page'], $GLOBALS['newspack_block_theme_wc_conditionals'], $GLOBALS['newspack_block_theme_wc_pages'] );
 		$_GET = [];
+		wp_dequeue_style( Shop::STYLE_HANDLE );
 		parent::tear_down();
 	}
 
@@ -68,6 +70,38 @@ class Test_Shop extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The shop stylesheet goes where WooCommerce's own stylesheets go.
+	 *
+	 * @dataProvider styled_pages
+	 *
+	 * @param string $conditional WooCommerce conditional that is true.
+	 * @param bool   $on_page     Whether the page itself loads the stylesheet.
+	 * @param bool   $on_list     Whether a list of products loads it.
+	 */
+	public function test_styles_follow_woocommerce( $conditional, $on_page, $on_list ) {
+		$GLOBALS['newspack_block_theme_wc_conditionals'] = [ $conditional ];
+
+		Shop::enqueue_styles();
+		$this->assertSame( $on_page, wp_style_is( Shop::STYLE_HANDLE ) );
+
+		$this->assertSame( 'list', Shop::enqueue_collection_styles( 'list' ) );
+		$this->assertSame( $on_list, wp_style_is( Shop::STYLE_HANDLE ) );
+	}
+
+	/**
+	 * Data provider for test_styles_follow_woocommerce.
+	 *
+	 * @return array[]
+	 */
+	public function styled_pages() {
+		return [
+			'shop'           => [ 'is_woocommerce', true, true ],
+			'any other page' => [ '', false, true ],
+			'account'        => [ 'is_account_page', false, false ],
+		];
+	}
+
+	/**
 	 * Filters and sorting only show once the products fill more than one page.
 	 */
 	public function test_tools_follow_the_number_of_pages() {
@@ -104,7 +138,8 @@ class Test_Shop extends WP_UnitTestCase {
 	 * Filters a publisher adds to an ordinary page are left alone.
 	 */
 	public function test_tools_stay_outside_the_shop() {
-		$GLOBALS['newspack_block_theme_shop_page'] = '';
+		$GLOBALS['newspack_block_theme_shop_page']      = '';
+		$GLOBALS['newspack_block_theme_wc_conditionals'] = [];
 		$this->set_pages( 1 );
 		$this->assertSame( 'filters', Shop::hide_unneeded_tools( 'filters' ) );
 	}

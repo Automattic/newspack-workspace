@@ -7,9 +7,7 @@
 
 // phpcs:disable Squiz.Commenting.FunctionComment.Missing
 
-function is_woocommerce() {
-	return ! empty( $GLOBALS['newspack_block_theme_shop_page'] );
-}
+require_once __DIR__ . '/wc-conditionals.php';
 
 function is_shop() {
 	return 'shop' === ( $GLOBALS['newspack_block_theme_shop_page'] ?? '' );
