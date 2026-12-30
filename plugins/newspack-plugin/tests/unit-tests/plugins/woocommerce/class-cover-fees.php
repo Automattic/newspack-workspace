@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests clearing the "cover fees" selection where the reader can't change it.
+ * Tests the "cover fees" selection on WooCommerce's pages and in the checkout form.
  *
  * @package Newspack\Tests
  */
@@ -8,9 +8,9 @@
 use Newspack\WooCommerce_Cover_Fees;
 
 /**
- * The checkbox to cover the transaction fee exists only in the checkout form. A selection
- * made there, in the modal for example, must not add a fee to the Checkout or Cart block,
- * where the reader has no way to remove it.
+ * A selection to cover the transaction fee must not add a fee to a page where the reader
+ * doesn't see it ticked. The Cart block has no checkbox, and the Checkout block shows
+ * its own.
  *
  * WooCommerce isn't loaded in this suite, so each test stubs WC() and the page checks.
  * The stubs run in a separate process because a global WC() would flip the
@@ -120,6 +120,13 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 				public $calculations = 0;
 
 				/**
+				 * Carts of the renewals, as WooCommerce Subscriptions adds them.
+				 *
+				 * @var array
+				 */
+				public $recurring_carts = [];
+
+				/**
 				 * Cart contents.
 				 *
 				 * @var array
@@ -140,6 +147,24 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 				 */
 				public function get_coupon_discount_totals() {
 					return $this->discounts;
+				}
+
+				/**
+				 * Subtotal.
+				 *
+				 * @return float
+				 */
+				public function get_subtotal() {
+					return 15.0;
+				}
+
+				/**
+				 * Subtotal tax.
+				 *
+				 * @return float
+				 */
+				public function get_subtotal_tax() {
+					return 0.0;
 				}
 
 				/**
@@ -168,7 +193,7 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 				'post_content' => $content,
 			]
 		);
-		WooCommerce_Cover_Fees::clear_unavailable_selection();
+		WooCommerce_Cover_Fees::prepare_block_page();
 	}
 
 	/**
@@ -187,21 +212,19 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 	 * The check runs before the page renders.
 	 */
 	public function test_hook_is_registered() {
-		$this->assertSame( 5, has_action( 'template_redirect', [ WooCommerce_Cover_Fees::class, 'clear_unavailable_selection' ] ) );
+		$this->assertSame( 5, has_action( 'template_redirect', [ WooCommerce_Cover_Fees::class, 'prepare_block_page' ] ) );
 	}
 
 	/**
-	 * The Checkout and Cart blocks drop the fee.
+	 * The Cart block drops the fee.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_block_pages_clear_the_selection() {
-		foreach ( [ 'checkout', 'cart' ] as $page ) {
-			$this->stub_woocommerce( 1 );
-			$this->open_page( $page, "<!-- wp:woocommerce/$page /-->" );
-			$this->assert_fee_state( 0, 1, $page );
-		}
+	public function test_cart_block_clears_the_selection() {
+		$this->stub_woocommerce( 1 );
+		$this->open_page( 'cart', '<!-- wp:woocommerce/cart /-->' );
+		$this->assert_fee_state( 0, 1 );
 	}
 
 	/**
@@ -213,7 +236,7 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 	public function test_nothing_happens_without_a_selection() {
 		foreach ( [ 0, null ] as $selection ) {
 			$this->stub_woocommerce( $selection );
-			$this->open_page( 'checkout', '<!-- wp:woocommerce/checkout /-->' );
+			$this->open_page( 'cart', '<!-- wp:woocommerce/cart /-->' );
 			$this->assert_fee_state( $selection, 0 );
 		}
 	}
@@ -305,5 +328,120 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 	 */
 	public function test_order_without_the_form_keeps_the_selection() {
 		$this->assertSame( 1, $this->submit_checkout( 1, [ 'caller_page' => 'checkout' ] ) );
+	}
+
+	/**
+	 * The Checkout block starts from what the reader last chose in the form, also when the
+	 * payment method selected there has no fee.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_form_choice_is_remembered_apart_from_the_fee() {
+		$this->submit_checkout(
+			0,
+			[
+				'payment_method'                          => 'cod',
+				WooCommerce_Cover_Fees::CUSTOM_FIELD_NAME => '1',
+			]
+		);
+		$this->assertSame( 1, WC()->session->get( WooCommerce_Cover_Fees::CHOICE_SESSION_KEY ) );
+		$this->submit_checkout( 1, [ 'payment_method' => 'stripe' ] );
+		$this->assertSame( 0, WC()->session->get( WooCommerce_Cover_Fees::CHOICE_SESSION_KEY ) );
+	}
+
+	/**
+	 * A renewal's fee is based on what the renewal costs, not on what is due today.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_fee_is_based_on_the_cart_being_calculated() {
+		update_option( 'newspack_donations_allow_covering_fees_donations_only', 0 );
+		$this->stub_woocommerce( 1 );
+		$recurring = new class() {
+			/**
+			 * Fees added to the cart.
+			 *
+			 * @var array
+			 */
+			public $fees = [];
+
+			/**
+			 * Subtotal.
+			 *
+			 * @var float
+			 */
+			public $subtotal = 10.0;
+
+			/**
+			 * Subtotal.
+			 *
+			 * @return float
+			 */
+			public function get_subtotal() {
+				return $this->subtotal;
+			}
+
+			/**
+			 * Subtotal tax.
+			 *
+			 * @return float
+			 */
+			public function get_subtotal_tax() {
+				return 0.0;
+			}
+
+			/**
+			 * Add a fee.
+			 *
+			 * @param string $name   Name.
+			 * @param float  $amount Amount.
+			 */
+			public function add_fee( $name, $amount ) {
+				$this->fees[ $name ] = round( $amount, 2 );
+			}
+		};
+		do_action( 'woocommerce_cart_calculate_fees', $recurring );
+		$this->assertSame( [ 'Transaction fee (6.1%)' => 0.61 ], $recurring->fees );
+	}
+
+	/**
+	 * Render the checkbox for a $15 cart.
+	 *
+	 * @param float[] $recurring_subtotals Subtotals of the renewals.
+	 * @return string Text of the label.
+	 */
+	private function get_form_label( array $recurring_subtotals ) {
+		$this->stub_woocommerce( 0 );
+		$GLOBALS['newspack_test_wc_page'] = 'checkout';
+		update_option( 'newspack_donations_allow_covering_fees_donations_only', 0 );
+		foreach ( $recurring_subtotals as $subtotal ) {
+			$recurring = $this->getMockBuilder( stdClass::class )->addMethods( [ 'get_subtotal', 'get_subtotal_tax' ] )->getMock();
+			$recurring->method( 'get_subtotal' )->willReturn( $subtotal );
+			$recurring->method( 'get_subtotal_tax' )->willReturn( 0.0 );
+			WC()->cart->recurring_carts[] = $recurring;
+		}
+		ob_start();
+		do_action( 'newspack_blocks_after_payment_fields', 'stripe' );
+		return trim( wp_strip_all_tags( ob_get_clean() ) );
+	}
+
+	/**
+	 * The label names an amount only when today's fee and the renewals' are the same.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_form_label_names_only_an_amount_that_recurs() {
+		$this->assertStringContainsString( '0.76', $this->get_form_label( [] ), 'One-time' );
+		$this->assertStringContainsString( '0.76', $this->get_form_label( [ 15.0 ] ), 'Same renewal' );
+
+		$label = $this->get_form_label( [ 10.0 ] );
+		$this->assertStringStartsWith( 'I’d like to cover the transaction fee so my full donation goes to ', $label );
+		$this->assertSame( $label, $this->get_form_label( [ 15.0, 10.0 ] ), 'One of two renewals differs' );
+
+		update_option( 'newspack_donations_allow_covering_fees_label', 'Cover our fees' );
+		$this->assertSame( 'Cover our fees', $this->get_form_label( [ 10.0 ] ) );
 	}
 }
