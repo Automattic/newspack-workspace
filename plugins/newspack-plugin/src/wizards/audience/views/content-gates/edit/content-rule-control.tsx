@@ -44,6 +44,23 @@ export default function ContentRuleControl( { slug, value, exclusion, onChange, 
 			<PublishedAgeRuleControl className="newspack-content-gates__content-rule-control" value={ value } onChange={ onChange } />
 		);
 	}
+	// How "Restrict all lists" is stored on a premium newsletter gate. The site offers no lists
+	// rule while the email provider's lists can't be loaded, and the gate still covers them all.
+	if ( isStatic && slug === 'newsletters' && Array.isArray( value ) && value.length === 0 ) {
+		return (
+			<p>
+				<strong>
+					{ sprintf(
+						// translators: 1: rule name, 2: includes or excludes
+						__( '%1$s %2$s:', 'newspack-plugin' ),
+						rule?.name ?? __( 'Lists', 'newspack-plugin' ),
+						__( 'include', 'newspack-plugin' )
+					) }
+				</strong>{ ' ' }
+				{ __( 'All lists', 'newspack-plugin' ) }
+			</p>
+		);
+	}
 	if ( ! rule || ! Array.isArray( value ) ) {
 		return null;
 	}
@@ -51,22 +68,6 @@ export default function ContentRuleControl( { slug, value, exclusion, onChange, 
 	const hasNoLookup = ! rule.endpoint && ! ( rule.options && rule.options.length > 0 ) && ! [ 'category', 'post_tag' ].includes( slug );
 	const showStoredIds = hasNoLookup && ! window.newspackAudienceContentGates?.available_content_rules?.[ slug ];
 	if ( isStatic ) {
-		// How "Restrict all lists" is stored on a premium newsletter gate.
-		if ( slug === 'newsletters' && value.length === 0 ) {
-			return (
-				<p>
-					<strong>
-						{ sprintf(
-							// translators: 1: rule name, 2: includes or excludes
-							__( '%1$s %2$s:', 'newspack-plugin' ),
-							rule.name,
-							__( 'include', 'newspack-plugin' )
-						) }
-					</strong>{ ' ' }
-					{ __( 'All lists', 'newspack-plugin' ) }
-				</p>
-			);
-		}
 		if ( hasNoLookup ) {
 			return (
 				<p>

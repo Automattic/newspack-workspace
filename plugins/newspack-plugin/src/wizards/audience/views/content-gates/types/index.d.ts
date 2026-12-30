@@ -103,6 +103,7 @@ type GateContentRuleProps = {
 	onChange: (value: GateContentRuleValue) => void;
 	onChangeExclusion?: (value: boolean) => void;
 	isNewsletter?: boolean;
+	isMissingLists?: boolean;
 	children?: React.ReactNode;
 };
 

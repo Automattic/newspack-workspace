@@ -38,6 +38,17 @@ describe( 'ContentRuleControl static summary', () => {
 		const { container } = render( <ContentRuleControl slug="newsletters" value={ [] } onChange={ () => {} } isStatic /> );
 		expect( container.textContent ).toBe( 'Lists include: All lists' );
 	} );
+
+	it( 'says so while the email provider’s lists can’t be loaded, when the site offers no lists rule', () => {
+		const { available_content_rules: offered } = window.newspackAudienceContentGates;
+		window.newspackAudienceContentGates.available_content_rules = [];
+		try {
+			const { container } = render( <ContentRuleControl slug="newsletters" value={ [] } onChange={ () => {} } isStatic /> );
+			expect( container.textContent ).toBe( 'Lists include: All lists' );
+		} finally {
+			window.newspackAudienceContentGates.available_content_rules = offered;
+		}
+	} );
 } );
 
 describe( 'ContentRuleControl editor', () => {

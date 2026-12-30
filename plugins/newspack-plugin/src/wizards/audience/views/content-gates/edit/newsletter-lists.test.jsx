@@ -101,6 +101,8 @@ const pickList = async name => {
 	fireEvent.click( option );
 	await act( async () => {} );
 };
+// How the group of list settings is described to a screen reader, which is also what it shows.
+const listsHelp = () => screen.queryByRole( 'group', { name: 'Lists', description: 'Choose at least one list.' } );
 const clearPicks = async () => {
 	screen.getAllByRole( 'button', { name: 'Remove item' } ).forEach( button => fireEvent.click( button ) );
 	await act( async () => {} );
@@ -110,12 +112,31 @@ describe( 'Which lists a premium newsletter gate restricts', () => {
 	it( 'can’t save Choose specific lists with no list picked, which would restrict every list', async () => {
 		await renderStoredGate( ONE_LIST );
 
+		expect( listsHelp() ).not.toBeInTheDocument();
+
 		await clearPicks();
 		expect( saveAction().disabled ).toBe( true );
+		expect( listsHelp() ).toBeInTheDocument();
 
 		await pickList( 'List B' );
 		expect( saveAction().disabled ).toBe( false );
+		expect( listsHelp() ).not.toBeInTheDocument();
 		expect( await savedRules() ).toEqual( [ { slug: 'newsletters', value: [ '12' ] } ] );
+	} );
+
+	it( 'says why no list can be chosen while the email provider’s lists can’t be loaded', async () => {
+		const offered = window.newspackAudienceContentGates.available_content_rules;
+		const { newsletters } = offered;
+		delete offered.newsletters;
+		try {
+			await renderStoredGate( ALL_LISTS );
+			fireEvent.click( screen.getByRole( 'heading', { name: 'Choose specific lists' } ) );
+			expect( saveAction().disabled ).toBe( true );
+			expect( screen.getByText( /Lists can’t be loaded right now/ ) ).toBeInTheDocument();
+			expect( screen.queryByText( 'Choose at least one list.' ) ).not.toBeInTheDocument();
+		} finally {
+			offered.newsletters = newsletters;
+		}
 	} );
 
 	it( 'can’t save a new gate on Choose specific lists until a list is picked', async () => {

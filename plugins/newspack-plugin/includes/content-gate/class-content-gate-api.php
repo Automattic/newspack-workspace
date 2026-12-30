@@ -1157,10 +1157,10 @@ class Content_Gate_API {
 	 * and a later save must not lose them. The premium newsletter rule (`newsletters`) is
 	 * kept too, recognized by its slug so a save never asks the ESP for its lists. Any
 	 * other slug fails, naming it, so the operator can remove it. A premium newsletter
-	 * rule whose list IDs are all blank or zero fails. For the post types
-	 * rule, a post type that isn't registered right now is kept too, while a registered
-	 * one that isn't offered fails. Any other rule with options fails on a value that
-	 * isn't offered.
+	 * rule with no usable list IDs fails unless its value is an empty array, which
+	 * restricts every list. For the post types rule, a post type that isn't registered
+	 * right now is kept too, while a registered one that isn't offered fails. Any other
+	 * rule with options fails on a value that isn't offered.
 	 *
 	 * @param array $content_rule The content rule.
 	 *
@@ -1204,7 +1204,7 @@ class Content_Gate_API {
 		$rule  = $rules[ $slug ];
 		$input = $content_rule['value'] ?? [];
 		$value = array_values( array_filter( array_map( 'sanitize_text_field', $input ) ) );
-		if ( 'newsletters' === $slug && $input && ! $value ) {
+		if ( 'newsletters' === $slug && ! $value && [] !== ( $content_rule['value'] ?? null ) ) {
 			// Saved empty, the rule would restrict every list. See Content_Rules::is_all_lists_rule().
 			return new \WP_Error( 'invalid_content_rule_value', __( 'Invalid content rule value.', 'newspack-plugin' ), [ 'status' => 400 ] );
 		}

@@ -1,7 +1,7 @@
 /**
  * WordPress dependencies.
  */
-import { CardDivider } from '@wordpress/components';
+import { CardBody, CardDivider } from '@wordpress/components';
 import { Fragment, useCallback, useMemo } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
@@ -33,11 +33,20 @@ interface ContentRulesProps {
 	savedRules?: GateContentRule[];
 	onChange: ( rules: GateContentRule[] ) => void;
 	isNewsletter?: boolean;
+	// Whether a premium newsletter gate still needs a list before it can be saved.
+	isMissingLists?: boolean;
 	// Shown inside the Post types row, even while the rule is off.
 	postTypesExtra?: React.ReactNode;
 }
 
-export default function ContentRules( { rules, savedRules = [], onChange, isNewsletter = false, postTypesExtra }: ContentRulesProps ) {
+export default function ContentRules( {
+	rules,
+	savedRules = [],
+	onChange,
+	isNewsletter = false,
+	isMissingLists = false,
+	postTypesExtra,
+}: ContentRulesProps ) {
 	// Rules this editor doesn't offer, such as a taxonomy rule from the Woo Memberships migration.
 	// They get a row only on the gate that has them, and keep it while switched off, so turning
 	// one off and on again before saving brings back what it held.
@@ -91,6 +100,7 @@ export default function ContentRules( { rules, savedRules = [], onChange, isNews
 			onChangeExclusion={ handleChangeExclusion( slug ) }
 			onToggle={ handleToggle }
 			isNewsletter={ isNewsletter }
+			isMissingLists={ isMissingLists }
 		>
 			{ slug === 'post_types' ? postTypesExtra : null }
 		</ContentRule>
@@ -122,6 +132,17 @@ export default function ContentRules( { rules, savedRules = [], onChange, isNews
 	// After the taxonomy rules, ahead of the include-only ones such as Specific posts.
 	const firstIncludeOnly = rows.findIndex( row => row.includeOnly );
 	rows.splice( firstIncludeOnly === -1 ? rows.length : firstIncludeOnly, 0, ...storedRows );
+
+	// The site offers no lists rule while the email provider's lists can't be loaded.
+	if ( isMissingLists && ! rows.length ) {
+		return (
+			<CardBody size="small">
+				<p className="newspack-content-gates__lists-help">
+					{ __( 'Lists can’t be loaded right now, so there are none to choose from.', 'newspack-plugin' ) }
+				</p>
+			</CardBody>
+		);
+	}
 
 	return (
 		<>

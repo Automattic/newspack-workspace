@@ -117,3 +117,13 @@
 .newspack-content-gates__rule-extra {
 	margin-top: var(--wpds-dimension-gap-xl, #{wp-vars.$grid-unit-30});
 }
+
+.newspack-content-gates__lists-help {
+	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+	font-size: wp-vars.$helptext-font-size;
+	margin: 0;
+
+	* + & {
+		margin-top: wp-vars.$grid-unit-10;
+	}
+}

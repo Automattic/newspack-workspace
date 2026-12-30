@@ -788,6 +788,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 								savedRules={ gate.content_rules }
 								onChange={ handleContentRulesChange }
 								isNewsletter={ isNewsletter }
+								isMissingLists={ isMissingLists }
 								postTypesExtra={
 									showArchivePages && (
 										<ArchivePagesField

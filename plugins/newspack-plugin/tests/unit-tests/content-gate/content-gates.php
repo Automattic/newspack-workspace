@@ -1614,18 +1614,20 @@ class Test_Content_Gates extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * List IDs that sanitize away must not save as an empty rule, which restricts every
-	 * list. An empty rule in the request is a choice, and saves.
+	 * A lists rule with no usable list IDs must not save as an empty rule, which
+	 * restricts every list. An empty rule in the request is a choice, and saves.
 	 */
-	public function test_sanitize_content_rule_rejects_list_ids_that_sanitize_away() {
-		foreach ( [ [ '' ], [ 0 ], [ [ '7' ] ] ] as $value ) {
-			$sanitized = Content_Gate_API::sanitize_content_rule(
-				[
-					'slug'  => 'newsletters',
-					'value' => $value,
-				]
-			);
-			$this->assertWPError( $sanitized, wp_json_encode( $value ) );
+	public function test_sanitize_content_rule_rejects_a_lists_rule_with_no_usable_ids() {
+		$rules = [
+			[],
+			[ 'value' => null ],
+			[ 'value' => [ '' ] ],
+			[ 'value' => [ 0 ] ],
+			[ 'value' => [ [ '7' ] ] ],
+		];
+		foreach ( $rules as $rule ) {
+			$sanitized = Content_Gate_API::sanitize_content_rule( [ 'slug' => 'newsletters' ] + $rule );
+			$this->assertWPError( $sanitized, wp_json_encode( $rule ) );
 			$this->assertSame( 'invalid_content_rule_value', $sanitized->get_error_code() );
 		}
 

@@ -37,7 +37,7 @@ class Premium_Newsletters {
 	/**
 	 * Cache of restricted lists.
 	 *
-	 * @var string[]
+	 * @var int[]
 	 */
 	private static $restricted_lists = [];
 
@@ -1097,9 +1097,13 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Get all lists restricted by content gates.
+	 * Get the lists that content gates sign readers up to and take them off.
 	 *
-	 * @return string[] The restricted list IDs.
+	 * Not every list that needs access: see {@see self::get_rule_list_ids()} for the ones
+	 * left out. To find out whether a list needs access, use
+	 * {@see Content_Restriction_Control::post_has_restrictions()}.
+	 *
+	 * @return int[] List post IDs.
 	 */
 	public static function get_restricted_lists() {
 		if ( ! empty( self::$restricted_lists ) ) {
@@ -1159,7 +1163,8 @@ class Premium_Newsletters {
 			return [];
 		}
 		// Not get_configured_for_current_provider(): its filter drops the lists the
-		// current user has no access to, and cron has no user.
+		// current user has no access to, and cron has no user. Newspack Newsletters
+		// before 3.43.0 has no way to skip that filter.
 		$lists = \Newspack\Newsletters\Subscription_Lists::get_filtered(
 			function ( $list ) {
 				return $list->is_active() && $list->is_configured_for_current_provider();
@@ -1959,8 +1964,10 @@ class Premium_Newsletters {
 	 * there are no active lists to read, for example because no email provider is
 	 * connected.
 	 *
-	 * The seed fixes its lists when it starts. One started now would miss the lists
-	 * that turn up later, and readers who had left them would be signed up again.
+	 * The seed fixes its lists when it starts. One started with none would finish at
+	 * once, and when the provider's lists came back, readers who had left them would be
+	 * signed up again. One active list is enough to start it, so a list activated after
+	 * that isn't seeded, as for a list gated later.
 	 *
 	 * @return bool
 	 */

@@ -1192,6 +1192,44 @@ class Test_Premium_Newsletters_Verify extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * An all-lists gate with no list to check still restricts every list. Saying it
+	 * restricts none would tell the operator the opposite of how it behaves.
+	 */
+	public function test_describe_gate_without_lists_tells_an_all_lists_gate_apart() {
+		$describe = function ( array $content_rule ) {
+			return $this->invoke_private_static(
+				'describe_gate_without_lists',
+				[
+					[
+						'id'            => 12,
+						'title'         => 'Example gate',
+						'content_rules' => [ $content_rule ],
+					],
+				]
+			);
+		};
+
+		$this->assertStringContainsString(
+			'restricts every newsletter list',
+			$describe(
+				[
+					'slug'  => 'newsletters',
+					'value' => [],
+				]
+			)
+		);
+		$this->assertStringContainsString(
+			'restricts no newsletter list',
+			$describe(
+				[
+					'slug'  => 'category',
+					'value' => [ 5 ],
+				]
+			)
+		);
+	}
+
+	/**
 	 * WP-CLI strips a bare `--gate` before the command runs, so the command sees no
 	 * gate at all and the run would widen to every gate on the site — and under
 	 * --live, remove readers from ESP lists across the whole site rather than the one

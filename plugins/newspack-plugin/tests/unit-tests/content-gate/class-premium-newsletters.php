@@ -4843,7 +4843,7 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	// =========================================================================
-	// Group M — gates that restrict every list
+	// Group N — gates that restrict every list
 	// =========================================================================
 
 	/**
@@ -4879,7 +4879,7 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Take a check's snapshot of the lists it moved the reader between, by post ID.
+	 * Run an access check and return the lists it added the reader to and took them off.
 	 *
 	 * @param int $user_id Reader.
 	 *
@@ -4972,9 +4972,16 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	public function test_all_lists_gate_with_no_access_rule_signs_nobody_up() {
 		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
 		update_option( 'newspack_newsletters_service_provider', 'mailchimp' );
-		$this->create_provider_list();
+		$list_id = $this->create_provider_list();
 		$gate_id = $this->create_all_lists_gate();
+		$this->assertSame(
+			[ 'newspack-' . $list_id ],
+			$this->check_access_and_get_changes( $this->create_reader( true ) )['added'],
+			'The gate signs readers up while it has an access rule.'
+		);
+
 		Content_Gate::update_custom_access_settings( $gate_id, [ 'active' => false ] );
+		$this->reset_gate_lookups();
 
 		$this->assertSame( [], $this->check_access_and_get_changes( $this->create_reader() )['added'] );
 	}
