@@ -2195,4 +2195,3 @@ class My_Account_UI_V1 {
 		return $columns;
 	}
 }
-My_Account_UI_V1::init();

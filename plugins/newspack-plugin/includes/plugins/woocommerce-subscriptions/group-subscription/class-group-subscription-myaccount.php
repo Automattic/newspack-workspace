@@ -128,12 +128,13 @@ class Group_Subscription_MyAccount {
 	}
 
 	/**
-	 * Whether the group page renders, rather than redirecting to the dashboard.
+	 * Whether the group page renders, rather than redirecting to the dashboard. Its
+	 * templates are part of the Newspack UI v1.
 	 *
 	 * @return bool
 	 */
 	public static function is_group_page_available(): bool {
-		return ! Memberships::is_active() && class_exists( __NAMESPACE__ . '\\My_Account_UI_V1' );
+		return ! Memberships::is_active() && self::is_v1_my_account_active();
 	}
 
 	/**
@@ -888,8 +889,7 @@ class Group_Subscription_MyAccount {
 	 * @return bool
 	 */
 	private static function is_v1_my_account_active(): bool {
-		return Reader_Activation::is_enabled()
-			&& version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' );
+		return WooCommerce_My_Account::is_ui_v1_active();
 	}
 
 	/**

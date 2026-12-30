@@ -700,4 +700,3 @@ class My_Account_UI_V1_Passwords {
 		);
 	}
 }
-My_Account_UI_V1_Passwords::init();

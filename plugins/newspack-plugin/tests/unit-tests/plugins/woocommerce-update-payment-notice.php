@@ -1202,4 +1202,29 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
 		$this->assertSame( [], $this->queued_notices_at( 'edit-account', '' ), 'Show Alerts off silences the queued notice too.' );
 	}
+
+	/**
+	 * With Audience Management off, WooCommerce's own My Account has no alert or inline
+	 * notice, so the queued notice shows on each page that has it, the dashboard included.
+	 */
+	public function test_notice_is_queued_on_woocommerce_pages_without_audience_management() {
+		require_once __DIR__ . '/../../mocks/wcsg-recipient-addresses-mock.php';
+		$GLOBALS['newspack_test_wc_endpoint'] = null;
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		$customer_id  = $this->make_current_customer();
+		$product      = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$subscription = $this->make_failed_renewal_subscription( $customer_id, $product->get_id() );
+
+		foreach ( [ [ 'page', '' ], [ 'edit-account', '' ], [ 'orders', '' ], [ 'subscriptions', '' ], [ 'view-subscription', (string) $subscription->get_id() ] ] as [ $endpoint, $value ] ) {
+			$notices = $this->queued_notices_at( $endpoint, $value );
+			$this->assertCount( 1, $notices, $endpoint );
+			$this->assertStringContainsString( 'Newsroom Pro', wp_json_encode( $notices ), $endpoint );
+		}
+		$this->assertSame( [], My_Account_Alerts::get_alerts(), 'No Newspack alert prints on WooCommerce\'s pages.' );
+	}
 }

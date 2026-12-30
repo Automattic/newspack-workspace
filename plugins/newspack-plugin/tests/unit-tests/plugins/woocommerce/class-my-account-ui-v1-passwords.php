@@ -37,6 +37,14 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	private $notices_before_move = [];
 
 	/**
+	 * Hook the class, which WooCommerce_My_Account does when Newspack's My Account is on.
+	 */
+	public function set_up() {
+		parent::set_up();
+		My_Account_UI_V1_Passwords::init();
+	}
+
+	/**
 	 * Tear down the test: clear the simulated form submission and current user.
 	 */
 	public function tear_down() {

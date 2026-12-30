@@ -49,7 +49,7 @@ final class My_Account_Payment_Return {
 	 * @return bool
 	 */
 	public static function is_enabled(): bool {
-		return Reader_Activation::is_enabled() && version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' );
+		return WooCommerce_My_Account::is_ui_v1_active();
 	}
 
 	/**
