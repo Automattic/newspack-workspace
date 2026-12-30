@@ -1,0 +1,350 @@
+@use "../mixins";
+@use "../sass-utils";
+@use "newspack-motion" as motion;
+
+:root .newspack-product {
+	column-gap: var(--wp--preset--spacing--80);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	row-gap: var(--wp--preset--spacing--40);
+
+	> * {
+		margin-block: 0;
+		min-width: 0;
+	}
+
+	@include sass-utils.media(medium) {
+		align-items: start;
+		grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+
+		> .wc-block-product-gallery {
+			position: sticky;
+			top: calc(var(--wp-admin--admin-bar--height, 0px) + var(--wp--preset--spacing--50));
+		}
+	}
+}
+
+:root .newspack-product + .wp-block-woocommerce-product-collection {
+	margin-block-start: var(--wp--preset--spacing--80);
+}
+
+:root .newspack-product .wc-block-product-gallery {
+	align-items: flex-start;
+	gap: var(--wp--preset--spacing--30);
+
+	&:has(.wc-block-product-gallery-dialog[open]) {
+		z-index: sass-utils.$zindex-screen-reader-text;
+	}
+
+	.wc-block-product-gallery-dialog {
+		border: 0;
+		max-height: none;
+		max-width: none;
+	}
+
+	.wc-block-product-gallery-dialog__close-button:focus-visible {
+		@include mixins.focus-line(var(--wp--preset--color--contrast));
+		border-radius: var(--wp--custom--border--radius-small);
+	}
+
+	.wc-block-product-gallery-dialog__content img {
+		max-height: 100%;
+		max-width: 100%;
+		width: auto;
+	}
+
+	.wc-block-product-gallery-large-image {
+		container-type: inline-size;
+	}
+
+	.wc-block-product-gallery-large-image__container {
+		align-items: center;
+		gap: var(--wp--preset--spacing--30);
+		padding: 0;
+
+		@include sass-utils.media(medium) {
+			align-items: flex-start;
+		}
+
+		&:focus-visible {
+			@include mixins.focus-line-inset(var(--wp--preset--color--contrast));
+		}
+	}
+
+	.wc-block-product-gallery-large-image__wrapper {
+		aspect-ratio: auto;
+		justify-content: flex-start;
+	}
+
+	.wc-block-components-product-image.wc-block-components-product-image {
+		height: auto;
+
+		img {
+			border-radius: 0;
+			height: auto;
+			margin: 0;
+			max-height: 125cqi;
+			max-width: 100%;
+			width: auto;
+
+			@include sass-utils.media(medium) {
+				max-height: min(150cqi, max(28rem, calc(100svh - 2 * var(--wp--preset--spacing--50))));
+			}
+		}
+	}
+
+	.newspack-product-nameplate {
+		aspect-ratio: 3 / 2;
+		padding: var(--wp--preset--spacing--40);
+	}
+
+	.wc-block-product-gallery-thumbnails__thumbnail__image {
+		background: color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--fill-subtle), transparent);
+		border-radius: 0;
+		object-fit: contain;
+
+		&:focus-visible {
+			@include mixins.focus-line(var(--wp--preset--color--contrast));
+		}
+	}
+
+	.wc-block-product-gallery-thumbnails__thumbnail__image--is-active {
+		filter: none;
+		opacity: 1;
+		outline: 2px solid var(--wp--preset--color--contrast);
+		outline-offset: -2px;
+	}
+}
+
+:root .newspack-product__summary {
+	.wc-block-components-product-rating {
+		font-size: var(--wp--preset--font-size--x-small);
+		line-height: var(--wp--custom--line-height--x-small);
+
+		a {
+			color: var(--wp--preset--color--contrast-3);
+		}
+	}
+
+	> .posted_in {
+		display: block;
+		margin-block-start: var(--wp--custom--spacing--10);
+	}
+
+	.wp-block-woocommerce-product-meta,
+	> .posted_in {
+		color: var(--wp--preset--color--contrast-3);
+		font-size: var(--wp--preset--font-size--x-small);
+		line-height: var(--wp--custom--line-height--x-small);
+
+		* {
+			font-size: inherit;
+			font-weight: 400;
+			line-height: inherit;
+			text-transform: none;
+		}
+
+		a {
+			color: inherit;
+		}
+	}
+
+	.wp-block-post-excerpt__excerpt {
+		margin: 0;
+	}
+}
+
+:root .newspack-product .wc-block-add-to-cart-with-options {
+	> * {
+		margin-block: 0 var(--wp--preset--spacing--40);
+	}
+
+	> :last-child {
+		margin-block-end: 0;
+	}
+
+	.wc-block-components-product-stock-indicator {
+		font-size: var(--wp--preset--font-size--small);
+		font-weight: 600;
+		line-height: var(--wp--custom--line-height--small);
+	}
+
+	> .wp-block-group:not(:has(> *)) {
+		display: none;
+	}
+
+	> .wp-block-group:has(> .wc-block-components-product-button) {
+		align-items: flex-start;
+		flex-wrap: wrap;
+		gap: var(--wp--preset--spacing--30);
+	}
+
+	.wc-block-components-product-button {
+		align-items: stretch;
+		flex: 1 1 8rem;
+		margin: 0;
+	}
+
+	.newspack-product__cart-link {
+		font-size: var(--wp--preset--font-size--small);
+		font-weight: 600;
+		line-height: var(--wp--custom--line-height--small);
+		text-align: center;
+
+		&:not(:has(> :not([hidden]))) {
+			margin-block-start: calc(-1 * var(--wp--custom--spacing--25));
+		}
+	}
+
+	.wc-block-components-product-button__button {
+		margin: 0;
+		min-height: var(--wp--custom--spacing--75);
+		width: 100%;
+	}
+
+	.wc-block-components-quantity-selector {
+		border: mixins.$field-border;
+		border-radius: mixins.$field-radius;
+		height: auto;
+		margin: 0;
+		min-height: var(--wp--custom--spacing--75);
+		width: 8rem;
+	}
+
+	.wc-block-add-to-cart-with-options__quantity-selector:has(> .wc-block-components-quantity-selector) {
+		border: 0;
+		min-width: 0;
+	}
+
+	.wc-block-components-quantity-selector .wc-block-components-quantity-selector {
+		border: 0;
+		min-height: 0;
+		width: 100%;
+	}
+
+	.wc-block-components-quantity-selector__input {
+		background: transparent;
+		border: 0;
+		font-size: var(--wp--preset--font-size--small);
+		min-height: 0;
+		min-width: 0;
+		padding: 0;
+	}
+
+	.wc-block-components-quantity-selector__button {
+		color: var(--wp--preset--color--contrast);
+		font-size: var(--wp--preset--font-size--medium);
+		min-width: var(--wp--custom--spacing--65);
+		opacity: 1;
+	}
+
+	.wc-block-components-quantity-selector > :is(input, button):focus-visible {
+		@include mixins.focus-line-inset(var(--wp--preset--color--contrast));
+		border-radius: calc(#{mixins.$field-radius} - 1px);
+	}
+}
+
+:root .wp-block-woocommerce-add-to-cart-with-options-variation-selector {
+	display: grid;
+	gap: var(--wp--preset--spacing--40);
+
+	.wp-block-group {
+		margin-block: 0 !important;
+	}
+}
+
+:root .wp-block-woocommerce-add-to-cart-with-options-variation-selector-attribute-name {
+	font-family: mixins.$label-font-family;
+	font-size: var(--wp--preset--font-size--small);
+	font-weight: 600;
+	line-height: var(--wp--custom--line-height--small);
+}
+
+:root .newspack-product .wc-block-product-filter-chips__item {
+	background: mixins.$field-background;
+	border: mixins.$field-border;
+	border-radius: mixins.$field-radius;
+	color: mixins.$field-color;
+	font-family: mixins.$field-font-family;
+	font-size: var(--wp--preset--font-size--small);
+	line-height: var(--wp--custom--line-height--small);
+	min-width: var(--wp--custom--spacing--75);
+	padding: calc(var(--wp--preset--spacing--20) - 1px) var(--wp--custom--spacing--25);
+	transition:
+		background-color motion.$duration-color motion.$ease-color,
+		border-color motion.$duration-color motion.$ease-color,
+		color motion.$duration-color motion.$ease-color;
+
+	@include motion.hover {
+		&:not(:disabled, [aria-checked="true"]):hover {
+			border-color: var(--wp--preset--color--contrast);
+		}
+	}
+
+	&[aria-checked="true"] {
+		background: var(--wp--preset--color--contrast);
+		border-color: var(--wp--preset--color--contrast);
+		color: var(--wp--preset--color--base);
+	}
+
+	&:focus-visible {
+		@include mixins.focus-line(var(--wp--preset--color--contrast));
+	}
+}
+
+:root .wp-block-woocommerce-product-details .wp-block-accordion-heading__toggle-icon {
+	font-size: var(--wp--preset--font-size--large);
+	font-weight: 400;
+	line-height: 1;
+	margin-inline-end: -0.125em;
+	width: auto;
+}
+
+:root .wp-block-woocommerce-product-details .wp-block-accordion-panel {
+	font-size: var(--wp--preset--font-size--small);
+	line-height: var(--wp--custom--line-height--medium);
+}
+
+:root .wp-block-woocommerce-product-details .wp-block-woocommerce-product-description {
+	> :first-child {
+		margin-block-start: 0;
+	}
+
+	> * + * {
+		margin-block: var(--wp--preset--spacing--30) 0;
+	}
+}
+
+:root .wp-block-woocommerce-product-specifications table {
+	border: 0;
+	border-collapse: collapse;
+	font-size: inherit;
+	margin: 0;
+	width: 100%;
+
+	:is(th, td) {
+		background: none;
+		border: 0;
+		border-bottom: 1px solid var(--wp--preset--color--base-3);
+		font-style: normal;
+		padding: var(--wp--preset--spacing--20) 0;
+		text-align: start;
+		vertical-align: top;
+	}
+
+	th {
+		color: var(--wp--preset--color--contrast-3);
+		font-weight: 400;
+		padding-inline-end: var(--wp--preset--spacing--30);
+		width: 40%;
+	}
+
+	tr:last-child :is(th, td) {
+		border-bottom: 0;
+	}
+
+	p {
+		margin: 0;
+		padding: 0;
+	}
+}

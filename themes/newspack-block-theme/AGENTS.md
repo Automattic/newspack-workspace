@@ -29,6 +29,12 @@ The exception is stand-ins. `includes/blocks/block-fallbacks/` registers a block
 
 Post lists use the Content Loop (`newspack-blocks/content-loop`). Its stand-in still lists the posts: `Content_Loop_Fallback` shows the block's first version where a plugin provides it, or else core's Post Template around the saved item blocks. It renders nothing in feeds, when there are no posts to list, when the loop has no item block, or on page 2 and later when `hideOnPaged` is set. In a template that lists the page's main query, give the loop `contextualMode` and the `newspack-archive-loop` class. `Archive_Loop` (`includes/class-archive-loop.php`) then lists the main query's posts and gives the pagination and no-results blocks their query, so they need no Query Loop around them. `Archive_Prompts` (`includes/class-archive-prompts.php`) adds the archive prompts of Newspack Campaigns to every contextual loop on an archive, with or without the class, counting stories across the loops stacked in the template. The loop follows the Reading setting in the theme's own copy of a template. A template saved in the Site Editor keeps the number of posts it was saved with, and pages by that number. In the templates that show images, the loop, the title and the pagination are wide, so their edges line up. Each post splits its row into 8 columns of text and 4 of image on the 12-column grid, and a post without an image keeps its text at the content width. The item's Borders style puts a line between posts, and the stand-in passes that style on.
 
+## Shop
+
+`archive-product`, `product-search-results` and `single-product` replace WooCommerce's templates. WooCommerce falls back to `archive-product` for product categories, tags, brands and attributes, so there are no `taxonomy-product_*` files. Text that needs translation is in the `patterns/hidden-*` files they load. `Shop` (`includes/class-shop.php`) decides what depends on the shop itself, and keeps the templates out of the Site Editor while WooCommerce is inactive. Filters, the count and sorting only render once the products fill more than one page, or when the reader has already used them.
+
+The styles are in `src/scss/woocommerce/`, built to `dist/woocommerce.css` and loaded on shop pages and wherever a Product Collection block renders. Product pictures keep their own shape: they fit inside a square and stand on a shared line above the text of their row, through `subgrid`. Never crop them.
+
 ## Gotchas
 
 - **`npm run lint` skips PHP.** Lint PHP from the workspace root (see the root guide).

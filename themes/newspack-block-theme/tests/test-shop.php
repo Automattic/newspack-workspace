@@ -1,0 +1,218 @@
+<?php
+/**
+ * Shop and product template tests.
+ *
+ * @package Newspack_Block_Theme
+ */
+
+use Newspack_Block_Theme\Shop;
+
+/**
+ * Tests what the shop and product templates leave out, replace and add.
+ */
+class Test_Shop extends WP_UnitTestCase {
+	/**
+	 * Loads the WooCommerce mocks.
+	 */
+	public function set_up() {
+		parent::set_up();
+		require_once __DIR__ . '/mocks/wc-shop.php';
+		$GLOBALS['newspack_block_theme_shop_page'] = 'shop';
+	}
+
+	/**
+	 * Resets the request and the mocks.
+	 */
+	public function tear_down() {
+		unset( $GLOBALS['newspack_block_theme_shop_page'], $GLOBALS['newspack_block_theme_wc_pages'] );
+		$_GET = [];
+		parent::tear_down();
+	}
+
+	/**
+	 * Sets how many pages the current list of products has.
+	 *
+	 * @param int $pages Number of pages.
+	 */
+	private function set_pages( $pages ) {
+		$GLOBALS['wp_query']->max_num_pages = $pages;
+	}
+
+	/**
+	 * Every pattern the shop templates load is one the theme registers.
+	 */
+	public function test_templates_load_registered_patterns() {
+		$registry = \WP_Block_Patterns_Registry::get_instance();
+		foreach ( Shop::TEMPLATES as $template ) {
+			$markup = file_get_contents( dirname( __DIR__ ) . '/templates/' . $template . '.html' ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+			preg_match_all( '/<!-- wp:pattern {"slug":"([^"]+)"/', $markup, $slugs );
+			$this->assertNotEmpty( $slugs[1], $template );
+			foreach ( $slugs[1] as $slug ) {
+				$this->assertTrue( $registry->is_registered( $slug ), $slug );
+			}
+		}
+	}
+
+	/**
+	 * Without WooCommerce the theme's shop templates aren't listed, and an edited one is.
+	 */
+	public function test_shop_templates_hidden_without_woocommerce() {
+		$slugs = wp_list_pluck( get_block_templates(), 'slug' );
+		$this->assertContains( 'archive', $slugs );
+		$this->assertSame( [], array_intersect( Shop::TEMPLATES, $slugs ) );
+
+		$edited         = new WP_Block_Template();
+		$edited->slug   = 'single-product';
+		$edited->source = 'custom';
+		$this->assertSame( [ $edited ], Shop::hide_shop_templates( [ $edited ], [], 'wp_template' ) );
+	}
+
+	/**
+	 * Filters and sorting only show once the products fill more than one page.
+	 */
+	public function test_tools_follow_the_number_of_pages() {
+		$this->set_pages( 1 );
+		$this->assertSame( '', Shop::hide_unneeded_tools( 'filters' ) );
+
+		$this->set_pages( 2 );
+		$this->assertSame( 'filters', Shop::hide_unneeded_tools( 'filters' ) );
+	}
+
+	/**
+	 * A reader who filtered or sorted down to one page can still undo it.
+	 *
+	 * @dataProvider narrowing_params
+	 *
+	 * @param string $param Request parameter.
+	 */
+	public function test_tools_stay_once_used( $param ) {
+		$this->set_pages( 1 );
+		$_GET = [ $param => '1' ];
+		$this->assertSame( 'filters', Shop::hide_unneeded_tools( 'filters' ) );
+	}
+
+	/**
+	 * Data provider for test_tools_stay_once_used.
+	 *
+	 * @return array[]
+	 */
+	public function narrowing_params() {
+		return [ [ 'categories' ], [ 'min_price' ], [ 'filter_stock_status' ], [ 'orderby' ] ];
+	}
+
+	/**
+	 * Filters a publisher adds to an ordinary page are left alone.
+	 */
+	public function test_tools_stay_outside_the_shop() {
+		$GLOBALS['newspack_block_theme_shop_page'] = '';
+		$this->set_pages( 1 );
+		$this->assertSame( 'filters', Shop::hide_unneeded_tools( 'filters' ) );
+	}
+
+	/**
+	 * Only the toolbar group goes, not other groups.
+	 */
+	public function test_only_the_toolbar_is_hidden() {
+		$this->set_pages( 1 );
+		$this->assertSame( '', Shop::hide_unneeded_toolbar( 'bar', [ 'attrs' => [ 'className' => 'x newspack-shop__toolbar' ] ] ) );
+		$this->assertSame( 'bar', Shop::hide_unneeded_toolbar( 'bar', [ 'attrs' => [ 'className' => 'newspack-shop__toolbar-note' ] ] ) );
+		$this->assertSame( 'bar', Shop::hide_unneeded_toolbar( 'bar', [ 'attrs' => [] ] ) );
+	}
+
+	/**
+	 * A filter with one option goes unless it is picked.
+	 */
+	public function test_single_option_filter() {
+		$blank  = '<template data-wp-each--item="context.items"><input type="checkbox"></template>';
+		$option = '<input type="checkbox" value="a" data-wp-bind--checked="context.item.selected">';
+		$this->assertSame( '', Shop::hide_single_option_filter( $option . $blank ) );
+		$this->assertSame( $option . $option . $blank, Shop::hide_single_option_filter( $option . $option . $blank ) );
+		$picked = '<input type="checkbox" checked value="a">' . $blank;
+		$this->assertSame( $picked, Shop::hide_single_option_filter( $picked ) );
+	}
+
+	/**
+	 * WooCommerce's placeholder becomes the publication's name, and the link around it is
+	 * skipped by screen readers and the keyboard.
+	 */
+	public function test_placeholder_becomes_the_publication_name() {
+		update_option( 'blogname', 'Smith & Sons' );
+		$image  = '<img src="https://example.org/wp-content/plugins/woocommerce/assets/images/placeholder.webp" class="woocommerce-placeholder wp-post-image" data-image-id="0"/>';
+		$output = Shop::replace_placeholder( '<div><a href="/p/">' . $image . '</a></div>' );
+
+		$this->assertStringNotContainsString( '<img', $output );
+		$this->assertStringContainsString( 'Smith &amp; Sons', $output );
+		$this->assertStringContainsString( 'tabindex="-1"', $output );
+	}
+
+	/**
+	 * Real pictures and a placeholder the publisher chose are kept.
+	 */
+	public function test_other_pictures_are_kept() {
+		$picture = '<a href="/p/"><img src="https://example.org/uploads/mug.jpg" class="wp-post-image" data-image-id="12"/></a>';
+		$this->assertSame( $picture, Shop::replace_placeholder( $picture ) );
+
+		$own = '<a href="/p/"><img src="https://example.org/uploads/our-logo.png" class="woocommerce-placeholder" data-image-id="0"/></a>';
+		$this->assertSame( $own, Shop::replace_placeholder( $own ) );
+	}
+
+	/**
+	 * Breadcrumbs go from the shop's first level and lose the product's name on a product.
+	 */
+	public function test_breadcrumbs_do_not_repeat_the_title() {
+		$crumbs = '<nav><a href="/">Home</a> / <a href="/books/">Books</a> / A book</nav>';
+		$this->assertSame( '', Shop::trim_breadcrumbs( $crumbs ) );
+
+		$GLOBALS['newspack_block_theme_shop_page'] = 'product';
+		$this->assertSame( '<nav><a href="/">Home</a> / <a href="/books/">Books</a></nav>', Shop::trim_breadcrumbs( $crumbs ) );
+
+		$GLOBALS['newspack_block_theme_shop_page'] = 'category';
+		$this->assertSame( $crumbs, Shop::trim_breadcrumbs( $crumbs ) );
+	}
+
+	/**
+	 * The shop comes second in the breadcrumbs, once.
+	 */
+	public function test_shop_is_in_the_breadcrumbs_once() {
+		$shop = self::factory()->post->create(
+			[
+				'post_type'  => 'page',
+				'post_title' => 'Store',
+			]
+		);
+		$GLOBALS['newspack_block_theme_wc_pages'] = [ 'shop' => $shop ];
+
+		$crumbs = Shop::add_shop_breadcrumb( [ [ 'Home', '/' ], [ 'Books', '/books/' ] ] );
+		$this->assertSame( [ 'Home', 'Store', 'Books' ], array_column( $crumbs, 0 ) );
+		$this->assertSame( $crumbs, Shop::add_shop_breadcrumb( $crumbs ) );
+	}
+
+	/**
+	 * A product's button gets a link to the cart, and buttons in lists don't.
+	 */
+	public function test_cart_link_on_products_only() {
+		$GLOBALS['newspack_block_theme_wc_pages'] = [ 'cart' => 5 ];
+
+		$button = '<div data-wp-interactive="woocommerce/product-button"><button class="%s">Add to cart</button></div>';
+		$single = sprintf( $button, 'single_add_to_cart_button' );
+		$output = Shop::add_cart_link( $single );
+		$this->assertStringContainsString( 'href="https://example.org/cart/" hidden', $output );
+		$this->assertStringEndsWith( '</div></div>', $output );
+
+		$listed = sprintf( $button, 'add_to_cart_button' );
+		$this->assertSame( $listed, Shop::add_cart_link( $listed ) );
+
+		$GLOBALS['newspack_block_theme_wc_pages'] = [];
+		$this->assertSame( $single, Shop::add_cart_link( $single ) );
+	}
+
+	/**
+	 * An empty shop, a search and a filtered list each say what is going on.
+	 */
+	public function test_empty_messages_differ() {
+		$empty = Shop::get_empty_message();
+		$_GET  = [ 'categories' => 'books' ];
+		$this->assertSame( '', $empty['link'] );
+		$this->assertNotSame( $empty['title'], Shop::get_empty_message()['title'] );
+	}
+}

@@ -1,0 +1,324 @@
+<?php
+/**
+ * Newspack Block Theme shop and product pages.
+ *
+ * @package Newspack_Block_Theme
+ */
+
+namespace Newspack_Block_Theme;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * The parts of the shop and product templates that depend on what the shop sells.
+ */
+final class Shop {
+	/**
+	 * Handle of the shop stylesheet.
+	 */
+	const STYLE_HANDLE = 'newspack-block-theme-woocommerce';
+
+	/**
+	 * Templates that only make sense with WooCommerce.
+	 */
+	const TEMPLATES = [ 'archive-product', 'product-search-results', 'single-product' ];
+
+	/**
+	 * Initializer.
+	 */
+	public static function init() {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			\add_filter( 'get_block_templates', [ __CLASS__, 'hide_shop_templates' ], 10, 3 );
+			return;
+		}
+
+		// The product template has its own list of these.
+		\remove_action( 'woocommerce_after_single_product_summary', 'woocommerce_upsell_display', 15 );
+
+		\add_action( 'after_setup_theme', [ __CLASS__, 'add_editor_styles' ] );
+		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_styles' ], 20 );
+		\add_filter( 'render_block_woocommerce/product-collection', [ __CLASS__, 'enqueue_collection_styles' ] );
+		\add_filter( 'render_block_woocommerce/product-filters', [ __CLASS__, 'hide_unneeded_tools' ] );
+		\add_filter( 'render_block_core/group', [ __CLASS__, 'hide_unneeded_toolbar' ], 10, 2 );
+		\add_filter( 'render_block_woocommerce/product-filter-taxonomy', [ __CLASS__, 'hide_single_option_filter' ] );
+		\add_filter( 'render_block_woocommerce/product-filter-status', [ __CLASS__, 'hide_single_option_filter' ] );
+		\add_filter( 'render_block_woocommerce/product-image', [ __CLASS__, 'replace_placeholder' ] );
+		\add_filter( 'render_block_woocommerce/product-button', [ __CLASS__, 'add_cart_link' ] );
+		\add_filter( 'render_block_woocommerce/breadcrumbs', [ __CLASS__, 'trim_breadcrumbs' ] );
+		\add_filter( 'render_block_core/post-terms', [ __CLASS__, 'hide_repeated_category' ], 10, 2 );
+		\add_filter( 'woocommerce_get_breadcrumb', [ __CLASS__, 'add_shop_breadcrumb' ] );
+		\add_filter( 'woocommerce_related_products', [ __CLASS__, 'prefer_upsells' ], 20, 2 );
+	}
+
+	/**
+	 * Leaves the shop templates out of the Site Editor and the template hierarchy while
+	 * WooCommerce is inactive. One that was edited stays, so the edit isn't lost from view.
+	 *
+	 * @param \WP_Block_Template[] $templates     Templates.
+	 * @param array                $query         Query arguments.
+	 * @param string               $template_type wp_template or wp_template_part.
+	 * @return \WP_Block_Template[]
+	 */
+	public static function hide_shop_templates( $templates, $query, $template_type ) {
+		if ( 'wp_template' !== $template_type || ! is_array( $templates ) ) {
+			return $templates;
+		}
+
+		return array_values(
+			array_filter(
+				$templates,
+				fn( $template ) => 'theme' !== $template->source || ! in_array( $template->slug, self::TEMPLATES, true )
+			)
+		);
+	}
+
+	/**
+	 * Load the shop stylesheet in the editor canvas.
+	 */
+	public static function add_editor_styles() {
+		\add_editor_style( 'dist/woocommerce.css' );
+	}
+
+	/**
+	 * Load the shop stylesheet on shop, product category and product pages.
+	 */
+	public static function enqueue_styles() {
+		if ( \is_woocommerce() ) {
+			self::enqueue_stylesheet();
+		}
+	}
+
+	/**
+	 * Load the shop stylesheet wherever a list of products shows.
+	 *
+	 * @param string $block_content Block markup.
+	 * @return string
+	 */
+	public static function enqueue_collection_styles( $block_content ) {
+		self::enqueue_stylesheet();
+		return $block_content;
+	}
+
+	/**
+	 * Enqueue the shop stylesheet.
+	 */
+	private static function enqueue_stylesheet() {
+		\wp_enqueue_style(
+			self::STYLE_HANDLE,
+			\get_parent_theme_file_uri( 'dist/woocommerce.css' ),
+			[ 'newspack_block_theme-style' ],
+			\wp_get_theme( \get_template() )->get( 'Version' )
+		);
+	}
+
+	/**
+	 * Whether the reader has narrowed the list of products.
+	 *
+	 * @return bool
+	 */
+	public static function is_filtered() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only looks at which parameters the address has.
+		return (bool) preg_grep( '/^(min_price|max_price|rating_filter|categories|tags|brands|filter_.+)$/', array_keys( $_GET ) );
+	}
+
+	/**
+	 * Whether the current list needs filters and sorting. Products that fit on one page can
+	 * be taken in at a glance, so the tools only come in once there are more.
+	 *
+	 * @return bool
+	 */
+	public static function needs_tools() {
+		global $wp_query;
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only looks at which parameters the address has.
+		return self::is_filtered() || isset( $_GET['orderby'] ) || $wp_query->max_num_pages > 1;
+	}
+
+	/**
+	 * Leave the filters out of a list that fits on one page.
+	 *
+	 * @param string $block_content Block markup.
+	 * @return string
+	 */
+	public static function hide_unneeded_tools( $block_content ) {
+		return ! \is_woocommerce() || self::needs_tools() ? $block_content : '';
+	}
+
+	/**
+	 * Leave the product count and the sorting out of a list that fits on one page.
+	 *
+	 * @param string $block_content Block markup.
+	 * @param array  $block         Parsed block.
+	 * @return string
+	 */
+	public static function hide_unneeded_toolbar( $block_content, $block ) {
+		$classes = preg_split( '/\s+/', (string) ( $block['attrs']['className'] ?? '' ) );
+		return in_array( 'newspack-shop__toolbar', $classes, true ) ? self::hide_unneeded_tools( $block_content ) : $block_content;
+	}
+
+	/**
+	 * Leave out a filter with a single option, unless the reader picked it.
+	 *
+	 * @param string $block_content Block markup.
+	 * @return string
+	 */
+	public static function hide_single_option_filter( $block_content ) {
+		// WooCommerce's script gets a blank copy of the option in a template element.
+		$options = (string) preg_replace( '#<template\b.*?</template>#s', '', $block_content );
+		if ( substr_count( $options, 'type="checkbox"' ) !== 1 || preg_match( '/<input\b[^>]*\schecked\b/', $options ) ) {
+			return $block_content;
+		}
+		return '';
+	}
+
+	/**
+	 * Show the publication's name on a product without a picture, such as a gift
+	 * subscription, instead of WooCommerce's placeholder. A placeholder the publisher chose
+	 * is kept.
+	 *
+	 * @param string $block_content Block markup.
+	 * @return string
+	 */
+	public static function replace_placeholder( $block_content ) {
+		if ( ! str_contains( $block_content, 'data-image-id="0"' ) || ! preg_match( '/<img\b[^>]*woocommerce-placeholder[^>]*>/', $block_content, $image ) ) {
+			return $block_content;
+		}
+		if ( ! preg_match( '#\bsrc="[^"]*/(?:woocommerce-placeholder|assets/images/placeholder)[^/"]*"#', $image[0] ) ) {
+			return $block_content;
+		}
+
+		$block_content = str_replace(
+			$image[0],
+			sprintf( '<span class="newspack-product-nameplate" aria-hidden="true"><span>%s</span></span>', \esc_html( \get_bloginfo( 'name' ) ) ),
+			$block_content
+		);
+
+		// Without a picture the link has nothing to say. The product's name links to the same page.
+		$link = new \WP_HTML_Tag_Processor( $block_content );
+		if ( $link->next_tag( 'a' ) ) {
+			$link->set_attribute( 'aria-hidden', 'true' );
+			$link->set_attribute( 'tabindex', '-1' );
+		}
+		return $link->get_updated_html();
+	}
+
+	/**
+	 * Lead readers from a product to the cart once the product is in it. WooCommerce only
+	 * changes the button to "1 in cart" there, and a header without a cart has no way on.
+	 *
+	 * The link uses the state WooCommerce has for the same link in lists of products.
+	 *
+	 * @param string $block_content Block markup.
+	 * @return string
+	 */
+	public static function add_cart_link( $block_content ) {
+		$end = strrpos( $block_content, '</div>' );
+		if ( false === $end || ! str_contains( $block_content, 'single_add_to_cart_button' ) || ! str_contains( $block_content, 'data-wp-interactive="woocommerce/product-button"' ) || \wc_get_page_id( 'cart' ) < 1 ) {
+			return $block_content;
+		}
+
+		$link = sprintf(
+			'<div class="newspack-product__cart-link" aria-live="polite" data-wp-context=\'{"displayViewCart":true}\'><a href="%1$s" hidden data-wp-bind--hidden="!state.displayViewCart">%2$s</a></div>',
+			\esc_url( \wc_get_cart_url() ),
+			\esc_html__( 'View cart', 'newspack-block-theme' )
+		);
+
+		return substr_replace( $block_content, $link, $end, 0 );
+	}
+
+	/**
+	 * Leave out breadcrumbs that repeat the title below them: all of them on the first
+	 * level of the shop, and the last step on a product.
+	 *
+	 * @param string $block_content Block markup.
+	 * @return string
+	 */
+	public static function trim_breadcrumbs( $block_content ) {
+		if ( \is_shop() && ! \is_search() ) {
+			return '';
+		}
+
+		$last_link = strrpos( $block_content, '</a>' );
+		$end       = strrpos( $block_content, '</nav>' );
+		if ( ! \is_product() || false === $last_link || false === $end || $end < $last_link ) {
+			return $block_content;
+		}
+
+		return substr( $block_content, 0, $last_link + strlen( '</a>' ) ) . substr( $block_content, $end );
+	}
+
+	/**
+	 * Leave the category off the products of that category's own page.
+	 *
+	 * @param string $block_content Block markup.
+	 * @param array  $block         Parsed block.
+	 * @return string
+	 */
+	public static function hide_repeated_category( $block_content, $block ) {
+		if ( 'product_cat' !== ( $block['attrs']['term'] ?? '' ) || ! \is_product_category() ) {
+			return $block_content;
+		}
+
+		$terms = \get_the_terms( \get_the_ID(), 'product_cat' );
+		return is_array( $terms ) && [ \get_queried_object_id() ] === \wp_list_pluck( $terms, 'term_id' ) ? '' : $block_content;
+	}
+
+	/**
+	 * Lead readers back to the shop from categories, products and searches. WooCommerce only
+	 * adds the shop when the product addresses start with it.
+	 *
+	 * @param array[] $crumbs Name and address of each step.
+	 * @return array[]
+	 */
+	public static function add_shop_breadcrumb( $crumbs ) {
+		$shop_id = \wc_get_page_id( 'shop' );
+		if ( ! $crumbs || $shop_id < 1 || ! \is_woocommerce() || (int) \get_option( 'page_on_front' ) === $shop_id ) {
+			return $crumbs;
+		}
+
+		$url = \get_permalink( $shop_id );
+		if ( ! $url || in_array( $url, array_column( $crumbs, 1 ), true ) ) {
+			return $crumbs;
+		}
+
+		array_splice( $crumbs, 1, 0, [ [ \get_the_title( $shop_id ), $url ] ] );
+		return $crumbs;
+	}
+
+	/**
+	 * Show the products the publisher linked to this one, when there are any, instead of
+	 * the ones WooCommerce finds.
+	 *
+	 * @param int[] $related    Related product IDs.
+	 * @param int   $product_id Product ID.
+	 * @return int[]
+	 */
+	public static function prefer_upsells( $related, $product_id ) {
+		$product = \wc_get_product( $product_id );
+		$upsells = $product ? $product->get_upsell_ids() : [];
+		return $upsells ? $upsells : $related;
+	}
+
+	/**
+	 * What an empty list of products says.
+	 *
+	 * @return string[] Title, text, and the address of the shop when there is more to see there.
+	 */
+	public static function get_empty_message() {
+		if ( function_exists( 'is_shop' ) && ( \is_search() || self::is_filtered() ) ) {
+			return [
+				'title' => \__( 'No products found', 'newspack-block-theme' ),
+				'text'  => self::is_filtered() ? \__( 'Try removing a filter.', 'newspack-block-theme' ) : \__( 'Try a different word, or a more general one.', 'newspack-block-theme' ),
+				'link'  => (string) \get_permalink( \wc_get_page_id( 'shop' ) ),
+			];
+		}
+
+		return [
+			'title' => \__( 'Nothing for sale yet', 'newspack-block-theme' ),
+			'text'  => \__( 'Please check back soon.', 'newspack-block-theme' ),
+			'link'  => '',
+		];
+	}
+}
+
+Shop::init();
