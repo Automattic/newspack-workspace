@@ -26,6 +26,7 @@
 
 @mixin column-label {
 	color: var(--wp--preset--color--contrast);
+	font-family: inherit;
 	font-size: var(--wp--preset--font-size--small);
 	font-weight: 600;
 	letter-spacing: normal;
@@ -44,6 +45,7 @@
 
 @mixin product-name {
 	color: var(--wp--preset--color--contrast);
+	font-family: inherit;
 	font-size: var(--wp--preset--font-size--small);
 	font-weight: 600;
 	line-height: var(--wp--custom--line-height--x-large);

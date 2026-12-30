@@ -34,6 +34,7 @@ $text: var(--newspack-ui-color-error-text, var(--wp--custom--color--error-text))
 
 	.wc-block-components-validation-error {
 		color: $text;
+		padding-block-start: 0;
 	}
 
 	.wc-block-components-checkbox__input[type="checkbox"] {
@@ -51,6 +52,14 @@ $text: var(--newspack-ui-color-error-text, var(--wp--custom--color--error-text))
 
 	> svg {
 		fill: var(--newspack-ui-color-#{$icon}, var(--wp--custom--color--#{$tone}));
+	}
+}
+
+:root :is(#{$pages}) .wc-block-components-notices {
+	margin-block: 0;
+
+	&:has(.wc-block-components-notice-banner) {
+		margin-block-end: var(--wp--preset--spacing--40);
 	}
 }
 

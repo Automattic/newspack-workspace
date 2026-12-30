@@ -215,6 +215,12 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 
 :root :is(#{$classic}) .woocommerce-terms-and-conditions-wrapper {
 	@include receipt.detail;
+	display: grid;
+	gap: var(--wp--preset--spacing--30);
+
+	.form-row.form-row {
+		margin: 0;
+	}
 
 	p {
 		margin: 0;
@@ -227,9 +233,29 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 }
 
 :root .woocommerce-order-pay [id="order_review"] {
+	:is(.product-quantity, .product-total, .product-subtotal) {
+		white-space: nowrap;
+		width: 1%;
+	}
+
+	tfoot td small {
+		display: block;
+		margin-inline-start: -10rem;
+		white-space: normal;
+	}
+
 	@container (width < 18rem) {
 		> table.shop_table.shop_table {
 			@include receipt.stacked-rows;
+
+			:is(th, td) {
+				white-space: normal;
+				width: auto;
+			}
+
+			small {
+				margin: 0;
+			}
 		}
 	}
 
@@ -282,11 +308,13 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 		display: none;
 	}
 
-	.woocommerce-form-login__rememberme {
-		align-items: center;
-		display: flex;
-		gap: var(--wp--custom--spacing--25);
+	.form-row .woocommerce-form-login__rememberme.woocommerce-form-login__rememberme {
 		margin-block-end: var(--wp--preset--spacing--30);
+	}
+
+	.lost_password {
+		font-size: var(--wp--preset--font-size--small);
+		line-height: var(--wp--custom--line-height--small);
 	}
 
 	.woocommerce-form-login__submit {
@@ -349,18 +377,15 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 :root :is(#{$classic}) .woocommerce form .form-row,
 :root :is(#{$classic}) .woocommerce [id="ship-to-different-address"] {
 	:is(.woocommerce-form__label-for-checkbox, .checkbox) {
-		align-items: flex-start;
-		display: flex;
+		@include mixins.choice-layout;
 		font-size: var(--wp--preset--font-size--small);
 		font-weight: 400;
-		gap: var(--wp--custom--spacing--25);
 		line-height: var(--wp--custom--line-height--small);
 		margin: 0;
 	}
 
 	input[type="checkbox"] {
 		display: inline-grid;
-		margin: calc((1lh - var(--wp--custom--spacing--35)) / 2) 0 0;
 	}
 
 	.select2-container .select2-selection--single .select2-selection__rendered {
@@ -448,5 +473,21 @@ $classic: ".woocommerce-cart, .woocommerce-checkout";
 
 	.shipping-calculator-button::after {
 		content: none;
+	}
+
+	@container (width < 48rem) {
+		table.shop_table.shop_table_responsive.shop_table_responsive td:is(:first-child, :not(:first-child)) {
+			padding-inline: 0;
+
+			&::before {
+				padding-inline-end: var(--wp--preset--spacing--30);
+			}
+		}
+
+		.shop_table_responsive td.product-quantity {
+			align-items: baseline;
+			display: flex;
+			justify-content: space-between;
+		}
 	}
 }

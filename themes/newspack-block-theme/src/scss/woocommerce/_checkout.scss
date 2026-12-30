@@ -87,6 +87,10 @@ $typed-input: 'input:is([type="text"], [type="email"], [type="tel"], [type="numb
 	@container (width < 30rem) {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
+
+		> .wc-block-checkout__guest-checkout-notice.wc-block-checkout__guest-checkout-notice {
+			margin-block-start: calc(var(--wp--preset--spacing--20) - var(--wp--preset--spacing--30));
+		}
 	}
 }
 
@@ -458,6 +462,7 @@ $typed-input: 'input:is([type="text"], [type="email"], [type="tel"], [type="numb
 
 	.wc-block-components-checkout-order-summary__title .wc-block-components-checkout-order-summary__title-text {
 		@include receipt.section-title;
+		font-family: var(--newspack-block-theme-heading-font-family, inherit);
 		margin: 0 0 var(--wp--preset--spacing--30);
 	}
 
@@ -473,7 +478,7 @@ $typed-input: 'input:is([type="text"], [type="email"], [type="tel"], [type="numb
 		border: 0;
 		border-radius: 0;
 
-		:is(.wc-block-components-totals-item, .wc-block-components-totals-coupon) {
+		:is(.wc-block-components-totals-item, .wc-block-components-totals-coupon, .wc-block-components-panel) {
 			padding-inline: 0;
 		}
 
@@ -496,6 +501,7 @@ $typed-input: 'input:is([type="text"], [type="email"], [type="tel"], [type="numb
 		}
 
 		.wc-block-components-checkout-order-summary__title .wc-block-components-checkout-order-summary__title-text {
+			font-family: inherit;
 			font-size: var(--wp--preset--font-size--small);
 			margin: 0;
 		}
@@ -504,6 +510,16 @@ $typed-input: 'input:is([type="text"], [type="email"], [type="tel"], [type="numb
 
 :root .wc-block-checkout__sidebar.is-sticky {
 	inset-block-start: calc(var(--wp-admin--admin-bar--height, 0px) + var(--wp--preset--spacing--50));
+}
+
+:root .wc-block-checkout__sidebar:not(.is-sticky):has(.wc-block-components-order-summary-item:nth-child(4)) {
+	@container (width >= 57.5rem) {
+		@media (max-height: 900px) {
+			align-self: flex-end;
+			inset-block: auto var(--wp--preset--spacing--50);
+			position: sticky;
+		}
+	}
 }
 
 :root .wc-block-components-order-summary {

@@ -147,6 +147,21 @@ class Test_Checkout extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The shipping method can go under its price where an order is paid for, and nowhere
+	 * else, modal checkout included.
+	 */
+	public function test_shipping_method_breaks_only_on_the_pay_page() {
+		$method = '&nbsp;<small class="shipped_via">via Standard delivery</small>';
+		$this->assertSame( $method, Checkout::break_before_shipping_method( $method ) );
+
+		$GLOBALS['newspack_block_theme_wc_conditionals'] = [ 'is_checkout_pay_page' ];
+		$this->assertSame( ' <small class="shipped_via">via Standard delivery</small>', Checkout::break_before_shipping_method( $method ) );
+
+		\Newspack_Blocks\Modal_Checkout::$is_modal = true;
+		$this->assertSame( $method, Checkout::break_before_shipping_method( $method ) );
+	}
+
+	/**
 	 * A product with the given picture.
 	 *
 	 * @param int $image_id Attachment ID, or 0 for none.

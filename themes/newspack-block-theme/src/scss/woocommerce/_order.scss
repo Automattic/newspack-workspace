@@ -57,6 +57,7 @@
 			margin-block-start: var(--wp--preset--spacing--40);
 
 			#verify-email {
+				@include mixins.input-skin;
 				width: 100%;
 			}
 		}
