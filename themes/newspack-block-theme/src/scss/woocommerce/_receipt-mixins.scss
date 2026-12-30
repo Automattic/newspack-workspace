@@ -16,6 +16,10 @@
 		object-fit: contain;
 		width: 100%;
 	}
+
+	#{$picture}:is([src*="/woocommerce-placeholder"], [src*="/assets/images/placeholder"]) {
+		visibility: hidden;
+	}
 }
 
 @mixin detail {
