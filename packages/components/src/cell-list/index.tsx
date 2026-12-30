@@ -64,9 +64,9 @@ function toggleText( isExpanded: boolean, hidden: number, showMoreLabel?: CellLi
  * that has to stay open across that keeps its state outside, through
  * `defaultExpanded` and `onToggle`.
  *
- * The toggle's own text is in newspack-plugin's text domain, which a plugin
- * outside the monorepo doesn't load. Such a plugin passes `showMoreLabel` and
- * `showLessLabel` in its own text domain.
+ * The toggle's own text is in newspack-plugin's text domain. A plugin with its
+ * own text domain doesn't load it, and passes `showMoreLabel` and
+ * `showLessLabel` instead.
  */
 const CellList = ( { children, limit = 2, defaultExpanded = false, onToggle, showMoreLabel, showLessLabel }: CellListProps ) => {
 	const items = Children.toArray( children );

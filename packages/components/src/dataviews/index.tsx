@@ -58,7 +58,8 @@ type DataViewsProps< Item > = React.ComponentProps< typeof BaseDataViews< Item >
 	/**
 	 * Replaces "10 of …" when the page shows only part of the list. Receives the
 	 * page's count formatted for the locale and `countLabel`'s phrase for the
-	 * total. A plugin outside the monorepo passes it in its own text domain:
+	 * total. Only used with `countLabel`. A plugin with its own text domain
+	 * passes it in that domain:
 	 * `( shown, total ) => sprintf( __( '%1$s of %2$s', 'my-plugin' ), shown, total )`.
 	 */
 	partialCountLabel?: PartialCountLabel;

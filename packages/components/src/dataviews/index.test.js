@@ -389,6 +389,18 @@ describe( 'DataViews', () => {
 			expect( footerCount( container ) ).toBe( '10 sur 1,200 members' );
 		} );
 
+		it( 'keeps the default page count when the caller’s label comes back empty', () => {
+			const { container } = renderDataViews( {
+				actions: bulkActions,
+				countLabel: memberLabel,
+				partialCountLabel: () => '',
+				data: rows( 10 ),
+				paginationInfo: { totalItems: 1200, totalPages: 120 },
+			} );
+
+			expect( footerCount( container ) ).toBe( '10 of 1,200 members' );
+		} );
+
 		it( 'keeps the whole list’s count when it fits on the page, whatever the page label', () => {
 			const { container } = renderDataViews( {
 				actions: bulkActions,

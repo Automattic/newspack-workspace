@@ -31,7 +31,7 @@ DataViews remounts its cells when the fields are rebuilt, which closes an open l
 
 ## Outside newspack-plugin
 
-"Show N more" and "Show less" are in the `newspack-plugin` text domain. A plugin outside the monorepo loads only its own translations, so those two read in English there. Pass both labels in the plugin's own text domain:
+"Show N more" and "Show less" are in the `newspack-plugin` text domain. A plugin with its own text domain never loads those translations, so the two read in English there. Pass both labels in the plugin's own text domain:
 
 ```jsx
 <CellList

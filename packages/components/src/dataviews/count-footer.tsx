@@ -42,14 +42,15 @@ export function getCountMessage( countLabel: CountLabel, shown: number, total: n
 	if ( total <= shown ) {
 		return totalText;
 	}
-	if ( partialCountLabel ) {
-		return partialCountLabel( formatCount( shown ), totalText );
-	}
-	return sprintf(
-		/* translators: 1: number of items on this page, 2: total number of items with their name, e.g. "616 newsletters". */
-		__( '%1$s of %2$s', 'newspack-plugin' ),
-		formatCount( shown ),
-		totalText
+	const shownText = formatCount( shown );
+	return (
+		partialCountLabel?.( shownText, totalText ) ||
+		sprintf(
+			/* translators: 1: number of items on this page, 2: total number of items with their name, e.g. "616 newsletters". */
+			__( '%1$s of %2$s', 'newspack-plugin' ),
+			shownText,
+			totalText
+		)
 	);
 }
 

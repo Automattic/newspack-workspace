@@ -79,7 +79,7 @@ DataViews' footer counts rows as "6 items". Give the list a `countLabel` so the 
 - Without `countLabel`, or with infinite scroll, core's own footer and "N items" stay.
 - A list that passes its own `children` layout renders `<DataViews.Footer />` where core's `<DataViews.Footer />` would go. It shows the named count when the list has a `countLabel`, and core's footer otherwise.
 
-The "of" in "10 of 1,200 subscribers" is in the `newspack-plugin` text domain. A plugin outside the monorepo loads only its own translations, so it passes `partialCountLabel` in its own text domain as well. It receives the page's count formatted for the locale, and `countLabel`'s phrase for the total:
+The "of" in "10 of 1,200 subscribers" is in the `newspack-plugin` text domain. A plugin with its own text domain never loads that translation, so it passes `partialCountLabel` in its own domain, next to `countLabel`. It receives the page's count formatted for the locale, and `countLabel`'s phrase for the total:
 
 ```jsx
 <DataViews
