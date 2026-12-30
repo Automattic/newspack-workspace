@@ -39,23 +39,28 @@ final class Body_Links {
 	 * @return mixed
 	 */
 	public static function filter_content( mixed $content ): mixed {
-		if ( ! is_string( $content ) || false === stripos( $content, '<a' ) || ! self::is_viewing_paid_post() ) {
+		if ( ! is_string( $content ) || false === stripos( $content, '<a' ) || ! self::should_mark_links() ) {
 			return $content;
 		}
-		return self::mark_links( $content, self::get_outbound_urls( get_post()->post_content ) );
+		// The saved row, because a content gate puts rendered content in the post object.
+		$saved_content = get_post_field( 'post_content', get_queried_object_id(), 'raw' );
+		return self::mark_links( $content, self::get_outbound_urls( $saved_content ) );
 	}
 
 	/**
-	 * Whether the current post is a paid post on its own page. Other posts shown
-	 * on that page, archives and feeds don't count.
+	 * Whether the setting is on and a paid post is being viewed on its own page.
+	 * Archives and feeds don't count.
+	 *
+	 * Goes by the page rather than the current post, which a loop in the body can
+	 * leave set to another one.
 	 *
 	 * @return bool
 	 */
-	private static function is_viewing_paid_post(): bool {
-		if ( is_feed() || ! is_singular() || get_the_ID() !== get_queried_object_id() ) {
+	private static function should_mark_links(): bool {
+		if ( is_feed() || ! is_singular() ) {
 			return false;
 		}
-		return Settings::get_settings( 'mark_body_links' ) && self::has_direct_native_sponsor( get_the_ID() );
+		return Settings::get_settings( 'mark_body_links' ) && self::has_direct_native_sponsor( get_queried_object_id() );
 	}
 
 	/**
@@ -72,11 +77,10 @@ final class Body_Links {
 	/**
 	 * The outbound URLs that editors linked to in a saved body. Prompts, share
 	 * buttons and anything else added on display aren't in it, so their links
-	 * can be told apart. On a gated post, the content gate has already cut the
-	 * body down to its free part.
+	 * can be told apart.
 	 *
 	 * @param string $saved_content Saved post body.
-	 * @return array<string, true> URLs, as keys.
+	 * @return array<string, true> Normalized URLs, as keys.
 	 */
 	private static function get_outbound_urls( string $saved_content ): array {
 		$urls = [];
@@ -84,7 +88,7 @@ final class Body_Links {
 		while ( $tags->next_tag( 'A' ) ) {
 			$href = $tags->get_attribute( 'href' );
 			if ( is_string( $href ) && self::is_outbound( $href ) ) {
-				$urls[ $href ] = true;
+				$urls[ self::normalize_url( $href ) ] = true;
 			}
 		}
 		return $urls;
@@ -95,14 +99,14 @@ final class Body_Links {
 	 * keeping the values it already has.
 	 *
 	 * @param string              $content Post body.
-	 * @param array<string, true> $urls    URLs, as keys.
+	 * @param array<string, true> $urls    Normalized URLs, as keys.
 	 * @return string
 	 */
 	private static function mark_links( string $content, array $urls ): string {
 		$tags = new \WP_HTML_Tag_Processor( $content );
 		while ( $tags->next_tag( 'A' ) ) {
 			$href = $tags->get_attribute( 'href' );
-			if ( ! is_string( $href ) || ! isset( $urls[ $href ] ) ) {
+			if ( ! is_string( $href ) || ! isset( $urls[ self::normalize_url( $href ) ] ) ) {
 				continue;
 			}
 			$rel     = $tags->get_attribute( 'rel' );
@@ -113,6 +117,17 @@ final class Body_Links {
 			}
 		}
 		return $tags->get_updated_html();
+	}
+
+	/**
+	 * A URL in the form used to compare links. A content gate sanitizes the free
+	 * part of a post, which turns `Https://` into `https://` and trims spaces.
+	 *
+	 * @param string $url URL.
+	 * @return string
+	 */
+	private static function normalize_url( string $url ): string {
+		return strtolower( trim( $url ) );
 	}
 
 	/**

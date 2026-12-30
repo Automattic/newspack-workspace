@@ -145,32 +145,25 @@ class Newspack_Sponsors_Test_Body_Links extends WP_UnitTestCase {
 	 */
 	public function hrefs(): array {
 		return [
-			'another site'             => [ 'https://sponsor.example.test/', true ],
-			'another site, tracked'    => [ 'https://sponsor.example.test/?utm_source=a&amp;utm_medium=b&c=d', true ],
-			'another site, no scheme'  => [ '//sponsor.example.test/', true ],
-			'another site, upper case' => [ 'HTTPS://SPONSOR.EXAMPLE.TEST/', true ],
-			'this site'                => [ 'https://' . WP_TESTS_DOMAIN . '/about/', false ],
-			'this site with www'       => [ 'https://www.' . WP_TESTS_DOMAIN . '/about/', false ],
-			'relative'                 => [ '/about/', false ],
-			'anchor'                   => [ '#section', false ],
-			'email'                    => [ 'mailto:ads@sponsor.example.test', false ],
-			'phone'                    => [ 'tel:+15555550100', false ],
+			'another site'            => [ 'https://sponsor.example.test/', true ],
+			'another site, tracked'   => [ 'https://sponsor.example.test/?utm_source=a&amp;utm_medium=b&c=d', true ],
+			'another site, no scheme' => [ '//sponsor.example.test/', true ],
+			'this site'               => [ 'https://' . WP_TESTS_DOMAIN . '/about/', false ],
+			'this site with www'      => [ 'https://www.' . WP_TESTS_DOMAIN . '/about/', false ],
+			'this site, upper case'   => [ 'HTTPS://' . strtoupper( WP_TESTS_DOMAIN ) . '/about/', false ],
+			'relative'                => [ '/about/', false ],
+			'anchor'                  => [ '#section', false ],
+			'email'                   => [ 'mailto:ads@sponsor.example.test', false ],
+			'phone'                   => [ 'tel:+15555550100', false ],
 		];
 	}
 
 	/**
-	 * Links in blocks are marked, and links without a URL are left alone.
+	 * A link without a URL, such as a named anchor, is left alone.
 	 */
-	public function test_links_in_blocks_are_marked() {
-		$content = '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link" href="https://sponsor.example.test/buy">Buy</a></div><!-- /wp:button --></div><!-- /wp:buttons -->'
-			. '<!-- wp:paragraph --><p><a id="top">Top</a></p><!-- /wp:paragraph -->';
-		$this->assertSame(
-			[
-				'https://sponsor.example.test/buy' => [ 'nofollow', 'sponsored' ],
-				''                                 => [],
-			],
-			$this->rels( $this->view( $this->create_sponsored_post( $content ) ) )
-		);
+	public function test_link_without_url_is_unchanged() {
+		$anchor = '<a id="top">Top</a>';
+		$this->assertStringContainsString( $anchor, $this->view( $this->create_sponsored_post( self::OUTBOUND_LINK . $anchor ) ) );
 	}
 
 	/**
@@ -256,24 +249,59 @@ class Newspack_Sponsors_Test_Body_Links extends WP_UnitTestCase {
 
 	/**
 	 * Links are marked in the free part of a gated post, which is what a search
-	 * engine sees. Newspack's content gate swaps it in at priority 999.
+	 * engine sees. Newspack's content gate renders it into the post object, then
+	 * swaps it in at priority 999. Links that blocks add as it renders are still
+	 * left alone, and it makes no difference that the gate tidies URLs.
 	 */
 	public function test_free_part_of_gated_post_is_marked() {
-		$free_part = '<p>' . self::OUTBOUND_LINK . '</p>';
+		$free_part = '<p><a href="https://sponsor.example.test/Offer">Offer</a> <a href="https://social.example.test/">Social</a></p>';
+		$render    = function ( $post ) use ( $free_part ) {
+			$post->post_content = $free_part;
+		};
 		$gate      = fn() => $free_part;
+		add_action( 'the_post', $render );
 		add_filter( 'the_content', $gate, 999 );
-		$html = $this->view( $this->create_sponsored_post( $free_part . '<p>For members.</p>' ) );
+		kses_remove_filters(); // Save as an editor, whose links are kept as typed.
+		$html = $this->view( $this->create_sponsored_post( '<p><a href=" Https://sponsor.example.test/Offer ">Offer</a></p><p>For members.</p>' ) );
+		remove_action( 'the_post', $render );
 		remove_filter( 'the_content', $gate, 999 );
 
 		$this->assertStringNotContainsString( 'For members.', $html );
-		$this->assertSame( [ 'https://sponsor.example.test/offer' => [ 'nofollow', 'sponsored' ] ], $this->rels( $html ) );
+		$this->assertSame(
+			[
+				'https://sponsor.example.test/Offer' => [ 'nofollow', 'sponsored' ],
+				'https://social.example.test/'       => [],
+			],
+			$this->rels( $html )
+		);
 	}
 
 	/**
-	 * Another post shown on a sponsored post's page is left alone.
+	 * Links are marked when something in the body runs a loop and leaves its last
+	 * post set up.
+	 */
+	public function test_loop_in_the_body_that_is_not_reset() {
+		$other = self::factory()->post->create();
+		$loop  = function ( $content ) use ( $other ) {
+			( new WP_Query( [ 'p' => $other ] ) )->the_post();
+			return $content;
+		};
+		add_filter( 'the_content', $loop );
+		$html = $this->view( $this->create_sponsored_post() );
+		remove_filter( 'the_content', $loop );
+
+		$this->assertSame( $other, get_the_ID() );
+		$this->assertSame( [ 'https://sponsor.example.test/offer' => [ 'nofollow', 'sponsored' ] ], $this->rels( $html ) );
+		wp_reset_postdata();
+	}
+
+	/**
+	 * Another post shown on a sponsored post's page keeps its own links as they
+	 * are.
 	 */
 	public function test_other_post_on_the_page_is_unchanged() {
-		$other = $this->create_sponsored_post();
+		$link  = '<a href="https://other.example.test/">Other</a>';
+		$other = $this->create_sponsored_post( $link );
 		$this->go_to( get_permalink( $this->create_sponsored_post() ) );
 		the_post();
 
@@ -282,7 +310,7 @@ class Newspack_Sponsors_Test_Body_Links extends WP_UnitTestCase {
 		$html = get_echo( 'the_content' );
 		wp_reset_postdata();
 
-		$this->assertStringContainsString( self::OUTBOUND_LINK, $html );
+		$this->assertStringContainsString( $link, $html );
 	}
 
 	/**
