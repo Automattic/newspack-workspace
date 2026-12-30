@@ -19,10 +19,10 @@ $newspack_block_theme_donate_url = \Newspack_Block_Theme\Patterns::get_donation_
 <p class="has-large-font-size"><?php esc_html_e( 'What happened after we reported on it, newest first.', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
-<!-- wp:newspack-blocks/content-loop {"metadata":{"name":"<?php esc_attr_e( 'Newest result: choose the category', 'newspack-block-theme' ); ?>"},"postsToShow":1,"align":"wide","style":{"spacing":{"margin":{"top":"var:preset|spacing|60"}}}} -->
+<!-- wp:newspack-blocks/content-loop {"metadata":{"name":"<?php esc_attr_e( 'Newest result: choose the category', 'newspack-block-theme' ); ?>"},"postsToShow":1,"align":"wide","style":{"spacing":{"margin":{"top":"var:preset|spacing|80"}}}} -->
 <!-- wp:newspack-blocks/content-loop-item {"layout":{"type":"default"}} -->
 <!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Result', 'newspack-block-theme' ); ?>"},"style":{"spacing":{"blockGap":"var:preset|spacing|40"}},"layout":{"type":"default"}} -->
-<div class="wp-block-group"><!-- wp:post-title {"isLink":true,"fontSize":"xxxxx-large"} /-->
+<div class="wp-block-group"><!-- wp:post-title {"isLink":true,"style":{"@tablet":{"typography":{"fontSize":"3rem"}}},"fontSize":"xxxxx-large"} /-->
 
 <!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Date and summary', 'newspack-block-theme' ); ?>"},"style":{"spacing":{"blockGap":{"top":"var:preset|spacing|20","left":"var:preset|spacing|50"}}},"layout":{"type":"grid","columnCount":6,"minimumColumnWidth":"6.5rem"}} -->
 <div class="wp-block-group"><!-- wp:post-date {"style":{"spacing":{"padding":{"top":"var:preset|spacing|20"}}},"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}} /-->
@@ -50,8 +50,8 @@ $newspack_block_theme_donate_url = \Newspack_Block_Theme\Patterns::get_donation_
 <!-- /wp:newspack-blocks/content-loop -->
 
 <!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Donation request', 'newspack-block-theme' ); ?>"},"align":"full","className":"is-style-section-accent","style":{"spacing":{"blockGap":"var:preset|spacing|40","margin":{"top":"var:preset|spacing|80"},"padding":{"top":"var:preset|spacing|80","bottom":"var:preset|spacing|80"}}},"layout":{"type":"constrained"}} -->
-<div class="wp-block-group alignfull is-style-section-accent" style="margin-top:var(--wp--preset--spacing--80);padding-top:var(--wp--preset--spacing--80);padding-bottom:var(--wp--preset--spacing--80)"><!-- wp:heading {"fontSize":"xxxx-large"} -->
-<h2 class="wp-block-heading has-xxxx-large-font-size"><?php esc_html_e( 'The next result takes time', 'newspack-block-theme' ); ?></h2>
+<div class="wp-block-group alignfull is-style-section-accent" style="margin-top:var(--wp--preset--spacing--80);padding-top:var(--wp--preset--spacing--80);padding-bottom:var(--wp--preset--spacing--80)"><!-- wp:heading {"fontSize":"xxx-large"} -->
+<h2 class="wp-block-heading has-xxx-large-font-size"><?php esc_html_e( 'The next result takes time', 'newspack-block-theme' ); ?></h2>
 <!-- /wp:heading -->
 
 <!-- wp:paragraph {"fontSize":"large"} -->
@@ -66,13 +66,13 @@ $newspack_block_theme_donate_url = \Newspack_Block_Theme\Patterns::get_donation_
 <!-- /wp:group -->
 
 <!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'What we count', 'newspack-block-theme' ); ?>"},"align":"wide","style":{"spacing":{"blockGap":{"top":"var:preset|spacing|20","left":"var:preset|spacing|50"},"margin":{"top":"var:preset|spacing|80"},"padding":{"bottom":"var:preset|spacing|80"}}},"layout":{"type":"grid","columnCount":6,"minimumColumnWidth":"6.5rem"}} -->
-<div class="wp-block-group alignwide" style="margin-top:var(--wp--preset--spacing--80);padding-bottom:var(--wp--preset--spacing--80)"><!-- wp:heading {"style":{"spacing":{"padding":{"top":"var:preset|spacing|20"}}},"fontSize":"x-small"} -->
-<h2 class="wp-block-heading has-x-small-font-size" style="padding-top:var(--wp--preset--spacing--20)"><?php esc_html_e( 'What we count', 'newspack-block-theme' ); ?></h2>
+<div class="wp-block-group alignwide" style="margin-top:var(--wp--preset--spacing--80);padding-bottom:var(--wp--preset--spacing--80)"><!-- wp:heading {"fontSize":"medium"} -->
+<h2 class="wp-block-heading has-medium-font-size"><?php esc_html_e( 'What we count', 'newspack-block-theme' ); ?></h2>
 <!-- /wp:heading -->
 
 <!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Rule and contact', 'newspack-block-theme' ); ?>"},"style":{"spacing":{"blockGap":"var:preset|spacing|30"},"layout":{"columnSpan":4}},"layout":{"type":"default"}} -->
-<div class="wp-block-group"><!-- wp:paragraph {"fontSize":"large"} -->
-<p class="has-large-font-size"><?php esc_html_e( 'A result goes on this page when a rule, a budget or a decision changed after we reported on it. If others worked on it too, we say so.', 'newspack-block-theme' ); ?></p>
+<div class="wp-block-group"><!-- wp:paragraph {"fontSize":"medium"} -->
+<p class="has-medium-font-size"><?php esc_html_e( 'A result goes on this page when a rule, a budget or a decision changed after we reported on it. If others worked on it too, we say so.', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph {"fontSize":"small"} -->
