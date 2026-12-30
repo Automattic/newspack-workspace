@@ -63,6 +63,15 @@ describe( 'makeRoomForCloseButton', () => {
 	} );
 
 	it.each( [
+		[ 'an image from the classic editor', `<p data-top="32"><img data-top="32" /></p>` ],
+		[ 'an image after a short label', '<p data-top="8" data-height="20">Label</p>' + IMAGE.replaceAll( '32', '40' ) ],
+	] )( 'puts %s under the button too', ( _, content ) => {
+		expect( makeRoom( content ).image ).toBe( 'IMG' );
+	} );
+
+	it.each( [
+		[ 'a form after a short label', '<p data-top="8">Label</p><div class="wp-block-newspack-blocks-donate" data-top="40"></div>' ],
+		[ 'text in a narrow column', columns( column( HEADING ), column( HEADING.replace( '<h2', '<h2 data-left="240" data-width="128"' ), 240 ) ) ],
 		[ 'a form', '<div class="wp-block-newspack-blocks-donate" data-top="32"></div>' ],
 		[ 'an image too small to go under it', IMAGE.replace( '<img', '<img data-height="40"' ) ],
 		[ 'a group with a section style', `<div class="wp-block-group is-style-section-boxed" data-top="32">${ HEADING }</div>` ],
@@ -74,6 +83,7 @@ describe( 'makeRoomForCloseButton', () => {
 	it.each( [
 		[ 'the button is in the padding', HEADING.replace( '32', '64' ), {} ],
 		[ 'there is a featured image', HEADING, { before: '<div class="newspack-popup__featured-image"></div>' } ],
+		[ 'a spacer comes first', `<div class="wp-block-spacer" data-top="32"></div>${ HEADING.replace( '32', '90' ) }`, {} ],
 		[ 'an image ends before the button', IMAGE.replace( '<img', '<img data-width="100" data-left="150"' ), {} ],
 		[ 'the theme is not a block theme', HEADING, { blockTheme: false } ],
 	] )( 'changes nothing when %s', ( _, content, options ) => {

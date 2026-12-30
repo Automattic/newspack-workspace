@@ -636,20 +636,23 @@ $width__tablet: 782px;
 
 		.newspack-popup-wrapper {
 			border-radius: var(--newspack-ui-radius-surface, 12px);
+			min-height: calc(var(--newspack-popup-close-size) + 2 * var(--newspack-popup-close-top));
 		}
 
-		--newspack-popup-close-margin: 12px;
+		--newspack-popup-close-top: 12px;
+		--newspack-popup-close-side: 12px;
 		--newspack-popup-close-size: var(--newspack-ui-touch-target, 44px);
 
 		@media only screen and ( min-width: $width__mobile ) {
-			--newspack-popup-close-margin: 16px 14px;
+			--newspack-popup-close-top: 16px;
+			--newspack-popup-close-side: 14px;
 			--newspack-popup-close-size: var(--newspack-ui-spacer-8, 40px);
 		}
 
 		.newspack-lightbox__close {
 			border-radius: var(--newspack-ui-radius-pill, 999px);
 			height: var(--newspack-popup-close-size);
-			margin: var(--newspack-popup-close-margin);
+			margin: var(--newspack-popup-close-top) var(--newspack-popup-close-side);
 			padding: 0;
 			width: var(--newspack-popup-close-size);
 			z-index: 101;
@@ -663,6 +666,14 @@ $width__tablet: 782px;
 
 		&:not(.newspack-lightbox-close-button-background) .newspack-lightbox__close {
 			background-color: var(--newspack-popup-background);
+		}
+
+		&.newspack-popup--close-on-corner:not(.newspack-lightbox-close-button-background, .newspack-popup--scrolled) .newspack-lightbox__close::before {
+			background: radial-gradient(circle at left bottom, transparent calc(var(--newspack-popup-close-size) / 2 - 0.5px), var(--newspack-popup-background) calc(var(--newspack-popup-close-size) / 2));
+			content: "";
+			inset: 0 0 50% 50%;
+			pointer-events: none;
+			position: absolute;
 		}
 
 		.newspack-popup__content .newspack-popup__beside-close {
