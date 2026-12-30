@@ -112,8 +112,8 @@ final class Settings {
 				'type'  => 'checkbox',
 			],
 			[
-				'label'       => __( 'Mark Links in Sponsored Posts as Paid', 'newspack-sponsors' ),
-				'description' => __( 'Adds rel="sponsored nofollow" to links to other sites in the body of posts with a native sponsor assigned directly. Underwritten posts, and posts sponsored only through a category or tag, are not changed.', 'newspack-sponsors' ),
+				'label'       => __( 'Mark External Links as Sponsored', 'newspack-sponsors' ),
+				'description' => __( 'Adds rel="sponsored nofollow" to external links in the body of sponsored posts. Applies only to native content with a sponsor assigned directly to the post.', 'newspack-sponsors' ),
 				'value'       => $defaults['mark_body_links'],
 				'key'         => 'newspack_sponsors_mark_body_links',
 				'type'        => 'checkbox',
