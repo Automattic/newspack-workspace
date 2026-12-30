@@ -79,6 +79,23 @@ DataViews' footer counts rows as "6 items". Give the list a `countLabel` so the 
 - Without `countLabel`, or with infinite scroll, core's own footer and "N items" stay.
 - A list that passes its own `children` layout renders `<DataViews.Footer />` where core's `<DataViews.Footer />` would go. It shows the named count when the list has a `countLabel`, and core's footer otherwise.
 
+The "of" in "10 of 1,200 subscribers" is in the `newspack-plugin` text domain. A plugin with its own text domain never loads that translation, so it passes `partialCountLabel` in its own domain, next to `countLabel`. It receives the page's count formatted for the locale, and `countLabel`'s phrase for the total:
+
+```jsx
+<DataViews
+	countLabel={ countLabel }
+	partialCountLabel={ ( shown, total ) =>
+		sprintf(
+			/* translators: 1: number of items on this page, 2: total number of items with their name, e.g. "616 newsletters". */
+			__( '%1$s of %2$s', 'my-plugin' ),
+			shown,
+			total
+		)
+	}
+	{ ...props }
+/>
+```
+
 ## Dates and times
 
 Every date or time in a list follows the site's Settings › General: its date format, time format and timezone. Format them with the helpers rather than `formats.datetime`, which core hard-codes as `F j, Y g:i a` whatever the site uses, or DataViews' built-in `datetime` field type, which formats with it.
