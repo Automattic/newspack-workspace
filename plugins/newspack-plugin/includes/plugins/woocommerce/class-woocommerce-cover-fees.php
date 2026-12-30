@@ -21,6 +21,7 @@ class WooCommerce_Cover_Fees {
 	public static function init() {
 		\add_filter( 'woocommerce_checkout_fields', [ __CLASS__, 'add_checkout_fields' ] );
 		\add_action( 'woocommerce_checkout_update_order_review', [ __CLASS__, 'persist_fee_selection' ] );
+		\add_action( 'template_redirect', [ __CLASS__, 'clear_unavailable_selection' ], 5 );
 		\add_action( 'woocommerce_cart_calculate_fees', [ __CLASS__, 'add_transaction_fee' ] );
 		\add_action( 'woocommerce_checkout_order_processed', [ __CLASS__, 'add_order_note' ], 1, 3 );
 		\add_action( 'newspack_blocks_after_payment_fields', [ __CLASS__, 'render_transaction_fee_input' ] );
@@ -61,6 +62,28 @@ class WooCommerce_Cover_Fees {
 		} else {
 			\WC()->session->set( self::CUSTOM_FIELD_NAME, 0 );
 		}
+	}
+
+	/**
+	 * Clear the transaction fee selection when the reader opens the Checkout or Cart block.
+	 *
+	 * The checkbox exists only in the checkout form. A selection made there, in the modal
+	 * checkout for example, would otherwise add a fee the reader can't remove.
+	 */
+	public static function clear_unavailable_selection(): void {
+		if ( ! function_exists( 'WC' ) || ! \WC()->session || ! \WC()->session->get( self::CUSTOM_FIELD_NAME ) ) {
+			return;
+		}
+		if ( method_exists( '\Newspack_Blocks\Modal_Checkout', 'is_modal_checkout' ) && \Newspack_Blocks\Modal_Checkout::is_modal_checkout() ) {
+			return;
+		}
+		$is_block_checkout = \is_checkout() && ! \is_wc_endpoint_url() && \has_block( 'woocommerce/checkout' );
+		$is_block_cart     = \is_cart() && \has_block( 'woocommerce/cart' );
+		if ( ! $is_block_checkout && ! $is_block_cart ) {
+			return;
+		}
+		\WC()->session->set( self::CUSTOM_FIELD_NAME, 0 );
+		\WC()->cart->calculate_totals();
 	}
 
 	/**
