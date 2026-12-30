@@ -916,7 +916,7 @@ When creating new components:
 1. **Check if WordPress component exists** – Consider wrapping/extending WordPress components first.
 2. **Align with design** – For new patterns or layouts (e.g. a new card style or wizard step), get designer review before implementing so spacing, hierarchy, and component choice match the design system.
 3. **Follow import patterns** – Use the standard import order with JSDoc comments.
-4. **Translate static strings** – Always wrap user-facing text in translation functions (`__()`, `_e()`, `_n()`, etc.) from `@wordpress/i18n` with the `'newspack-plugin'` text domain. This includes labels, button text, error messages, help text, and any other strings displayed to users.
+4. **Translate static strings** – Always wrap user-facing text in translation functions (`__()`, `_e()`, `_n()`, etc.) from `@wordpress/i18n` with the `'newspack-plugin'` text domain. This includes labels, button text, error messages, help text, and any other strings displayed to users. A plugin with its own text domain never loads those translations, so this text reads in English there. A component such a plugin uses should take its text as props, for the caller to pass in its own domain: see `labels` on `StatCard.Root`, `triggerLabel` on `InfoButton`, `showMoreLabel` and `showLessLabel` on `CellList`, and `partialCountLabel` on `DataViews`.
 5. **Prefer functional components** – Use functional components instead of class components for new components. See [Functional vs Class Components](#functional-vs-class-components) for examples.
 6. **Use TypeScript** – Prefer `.tsx` for new components (codebase is migrating to TypeScript).
 7. **Add PropTypes or TypeScript types** – Document component props.
