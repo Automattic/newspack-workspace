@@ -21,6 +21,7 @@ import type { ReactElement, ReactNode } from 'react';
 import Breadcrumbs from '../breadcrumbs';
 import type { BreadcrumbItem } from '../breadcrumbs';
 import HeaderActions, { isActionList, type PageAction } from './header-actions';
+import { PageHeaderHeightContext, useElementHeight } from './header-height';
 import useScrollEdges from './use-scroll-edges';
 import './style.scss';
 
@@ -65,6 +66,8 @@ interface PageProps {
 const Page = ( { breadcrumbItems = [], badges, subTitle, actions, tabbedNavigation, showIcon = true, className, children }: PageProps ) => {
 	const currentLabel = breadcrumbItems[ breadcrumbItems.length - 1 ]?.label;
 	const [ crumbsElement, setCrumbsElement ] = useState< HTMLElement | null >( null );
+	const [ headerElement, setHeaderElement ] = useState< HTMLElement | null >( null );
+	const headerHeight = useElementHeight( headerElement );
 	const crumbsKey = breadcrumbItems
 		.map( ( item, index ) => `${ 'string' === typeof item.label ? item.label : index }|${ item.count ?? '' }` )
 		.join( '\u0000' );
@@ -74,7 +77,7 @@ const Page = ( { breadcrumbItems = [], badges, subTitle, actions, tabbedNavigati
 
 	const renderShell = ( tabBar: ReactNode, content: ReactNode ) => (
 		<>
-			<Stack direction="column" className="newspack-page__header-region">
+			<Stack ref={ setHeaderElement } direction="column" className="newspack-page__header-region">
 				<Stack direction="column" className="newspack-page__header">
 					<Stack direction="row" justify="space-between" wrap="wrap" className="newspack-page__header-row">
 						<Stack direction="row" gap="sm" align="start" justify="start" className="newspack-page__header-title">
@@ -120,7 +123,7 @@ const Page = ( { breadcrumbItems = [], badges, subTitle, actions, tabbedNavigati
 				</Stack>
 				{ tabBar }
 			</Stack>
-			{ content }
+			<PageHeaderHeightContext.Provider value={ headerHeight }>{ content }</PageHeaderHeightContext.Provider>
 		</>
 	);
 
