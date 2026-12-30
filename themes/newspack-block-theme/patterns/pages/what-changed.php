@@ -76,7 +76,7 @@ $newspack_block_theme_donate_url = \Newspack_Block_Theme\Patterns::get_donation_
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph {"fontSize":"small"} -->
-<p class="has-small-font-size"><?php esc_html_e( 'Questions about a result? Write to [name] at [email address].', 'newspack-block-theme' ); ?></p>
+<p class="has-small-font-size"><?php esc_html_e( 'Questions about a result? [Write to us].', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:group --></div>
 <!-- /wp:group -->
