@@ -139,6 +139,20 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A page pattern has several outer blocks. WordPress locks a pattern with a single one to its
+	 * text, which hides the settings of the lists inside it.
+	 *
+	 * @dataProvider page_patterns
+	 *
+	 * @param array  $headers Pattern headers.
+	 * @param string $file    Path to the pattern.
+	 */
+	public function test_settings_are_not_locked_on_insert( $headers, $file ) {
+		$outer = array_filter( array_column( parse_blocks( $this->get_content( $file ) ), 'blockName' ) );
+		$this->assertGreaterThan( 1, count( $outer ), $headers['slug'] );
+	}
+
+	/**
 	 * The lists of the news page show eight stories between them and never repeat one.
 	 */
 	public function test_news_lists_leave_out_repeated_stories() {
