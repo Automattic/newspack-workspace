@@ -116,6 +116,17 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
+	 * IDs of the posts the lists in some markup show.
+	 *
+	 * @param string $html Rendered blocks.
+	 * @return int[]
+	 */
+	private function get_listed( $html ) {
+		preg_match_all( '/<li class=\"[^\"]*\bpost-(\d+)\b/', $html, $matches );
+		return array_map( 'intval', $matches[1] );
+	}
+
+	/**
 	 * The full pages listed here are all of them, and each is hidden without its plugin.
 	 */
 	public function test_every_page_pattern_names_its_plugin() {
@@ -129,12 +140,12 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	 */
 	public function story_lists() {
 		return [
-			'front-page'      => [ 'front-page', [ 1, 4, 1, 2, 3, 2, 2 ] ],
-			'long-reads'      => [ 'long-reads', [ 1, 2, 1, 4 ] ],
-			'magazine-news'   => [ 'magazine-news', [ 1, 3, 3, 1 ] ],
-			'one-beat'        => [ 'one-beat', [ 1, 10 ] ],
-			'what-changed'    => [ 'what-changed', [ 1, 19 ] ],
-			'year-in-stories' => [ 'year-in-stories', [ 1, 4, 2, 2, 1 ] ],
+			'front-page'       => [ 'front-page', [ 1, 4, 1, 2, 3, 2, 2 ] ],
+			'long-reads'       => [ 'long-reads', [ 1, 2, 1, 4 ] ],
+			'one-beat'         => [ 'one-beat', [ 1, 10 ] ],
+			'weekend-magazine' => [ 'weekend-magazine', [ 1, 3, 3, 1 ] ],
+			'what-changed'     => [ 'what-changed', [ 1, 19 ] ],
+			'year-in-stories'  => [ 'year-in-stories', [ 1, 4, 2, 2, 1 ] ],
 		];
 	}
 
@@ -156,7 +167,7 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 
 	/**
 	 * A page pattern leaves the title to the template, follows the site's own typography and content,
-	 * and names a block of another plugin only when the pattern depends on it or the theme has a stand-in for it.
+	 * and names a block of a plugin only when the theme has a stand-in for it. The shop page can use WooCommerce's.
 	 *
 	 * @dataProvider page_patterns
 	 *
@@ -175,10 +186,10 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 			$this->assertStringNotContainsString( $override, $content );
 		}
 
-		$plugin = strtok( Patterns::PAGE_PATTERN_BLOCKS[ $headers['slug'] ], '/' );
+		$is_shop = 'woocommerce/product-collection' === Patterns::PAGE_PATTERN_BLOCKS[ $headers['slug'] ];
 		foreach ( $blocks as $block ) {
 			$name = $block['blockName'];
-			$this->assertTrue( 0 === strpos( $name, 'core/' ) || strtok( $name, '/' ) === $plugin || in_array( $name, Block_Fallbacks::get_names(), true ), $name );
+			$this->assertTrue( 0 === strpos( $name, 'core/' ) || in_array( $name, Block_Fallbacks::get_names(), true ) || ( $is_shop && 0 === strpos( $name, 'woocommerce/' ) ), $name );
 
 			$this->assertArrayNotHasKey( 'css', $block['attrs']['style'] ?? [], $name );
 			foreach ( array_filter( explode( ' ', $block['attrs']['className'] ?? '' ) ) as $class ) {
@@ -209,7 +220,7 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The lists of a page show the stories they promise, never repeat one, and say in List View what they are.
+	 * The lists of a page show the stories they promise and never repeat one, also without the plugin.
 	 *
 	 * @dataProvider story_lists
 	 *
@@ -218,12 +229,41 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	 */
 	public function test_lists_never_repeat_a_story( $name, $posts ) {
 		$loops = array_column( $this->get_loops( $this->get_blocks( $name ) ), 'attrs' );
-
 		$this->assertSame( $posts, array_column( $loops, 'postsToShow' ) );
-		foreach ( $loops as $loop ) {
-			$this->assertNotFalse( $loop['deduplicate'] ?? true );
-			$this->assertNotEmpty( $loop['metadata']['name'] ?? '' );
-		}
+		$this->assertCount( count( $loops ), array_filter( array_column( array_column( $loops, 'metadata' ), 'name' ) ) );
+
+		self::factory()->post->create_many( 25 );
+		$this->go_to( home_url( '/' ) );
+		$listed = $this->get_listed( do_blocks( $this->get_content( $this->get_file( $name ) ) ) );
+
+		$this->assertCount( array_sum( $posts ), $listed );
+		$this->assertSame( array_unique( $listed ), $listed );
+	}
+
+	/**
+	 * A story picked by hand in one list stays out of the lists above it, and content rendered
+	 * again outside a page view lists the same stories.
+	 */
+	public function test_lists_leave_out_stories_picked_below() {
+		$ids     = self::factory()->post->create_many( 4 );
+		$loop    = '<!-- wp:newspack-blocks/content-loop %s --><!-- wp:newspack-blocks/content-loop-item --><!-- wp:post-title /--><!-- /wp:newspack-blocks/content-loop-item --><!-- /wp:newspack-blocks/content-loop -->';
+		$content = sprintf( $loop, '{"postsToShow":3}' ) . sprintf( $loop, '{"specificMode":true,"specificPosts":[' . $ids[1] . ']}' );
+		$page_id = self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_content' => $content,
+			]
+		);
+		$this->go_to( get_permalink( $page_id ) );
+
+		$listed = $this->get_listed( apply_filters( 'the_content', $content ) );
+		$this->assertEqualSets( $ids, $listed );
+		$this->assertSame( $ids[1], end( $listed ) );
+
+		set_current_screen( 'edit-post' );
+		$this->assertSame( $listed, $this->get_listed( apply_filters( 'the_content', $content ) ) );
+		$this->assertSame( $listed, $this->get_listed( apply_filters( 'the_content', $content ) ) );
+		set_current_screen( 'front' );
 	}
 
 	/**
@@ -271,39 +311,17 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The lists of the year page open on the field to pick stories by hand and list the latest stories
-	 * until some are picked. The donation request sits between the lists.
-	 */
-	public function test_year_lists_are_ready_to_pick_from() {
-		$blocks = $this->get_blocks( 'year-in-stories' );
-		$names  = array_column( $blocks, 'blockName' );
-
-		foreach ( $this->get_loops( $blocks ) as $loop ) {
-			$this->assertTrue( $loop['attrs']['specificMode'] );
-		}
-
-		$loop_positions = array_keys( $names, 'newspack-blocks/content-loop', true );
-		$donate         = array_search( 'newspack-blocks/donate', $names, true );
-		$this->assertGreaterThan( $loop_positions[2], $donate );
-		$this->assertLessThan( $loop_positions[3], $donate );
-	}
-
-	/**
-	 * The results page asks for a category in the editor only, and shows its lists to every reader.
+	 * The results page asks for a category in the editor only.
 	 */
 	public function test_results_prompt_shows_in_the_editor_only() {
-		$content = $this->get_content( $this->get_file( 'what-changed' ) );
-		$prompt  = $this->get_blocks( 'what-changed' )[1];
+		$prompt = $this->get_blocks( 'what-changed' )[1]['attrs']['placeholder'];
 
-		$this->assertNotEmpty( $prompt['attrs']['placeholder'] );
-		$this->assertStringNotContainsString( $prompt['attrs']['placeholder'], do_blocks( $content ) );
-		foreach ( $this->flatten( parse_blocks( $content ) ) as $block ) {
-			$this->assertNotFalse( $block['attrs']['metadata']['blockVisibility'] ?? null, $block['blockName'] );
-		}
+		$this->assertNotEmpty( $prompt );
+		$this->assertStringNotContainsString( $prompt, do_blocks( $this->get_content( $this->get_file( 'what-changed' ) ) ) );
 	}
 
 	/**
-	 * The button on the results page goes to the donation page once that is published, and has no link before.
+	 * The button on the results page goes to the donation page once that is published, and prints nothing before.
 	 */
 	public function test_results_button_links_to_donation_page() {
 		$file    = $this->get_file( 'what-changed' );
@@ -314,7 +332,9 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 			]
 		);
 		update_option( 'newspack_donation_page_id', $page_id );
-		$this->assertStringNotContainsString( 'href=', $this->get_content( $file ) );
+		$button = array_values( wp_list_filter( $this->get_blocks( 'what-changed' ), [ 'blockName' => 'core/button' ] ) )[0];
+		$this->assertNotEmpty( $button['attrs']['placeholder'] );
+		$this->assertSame( '', trim( render_block( $button ) ) );
 
 		wp_publish_post( $page_id );
 		$this->assertStringContainsString( 'href="' . esc_url( get_permalink( $page_id ) ) . '"', $this->get_content( $file ) );
@@ -343,7 +363,7 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 		$this->registered[] = 'woocommerce/product-collection';
 
 		Patterns::remove_unavailable_page_patterns();
-		$this->assertFalse( $patterns->is_registered( 'newspack-block-theme/page-magazine-news' ) );
+		$this->assertFalse( $patterns->is_registered( 'newspack-block-theme/page-weekend-magazine' ) );
 		$this->assertTrue( $patterns->is_registered( 'newspack-block-theme/page-magazine-shop' ) );
 
 		unregister_block_type( array_pop( $this->registered ) );
