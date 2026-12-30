@@ -41,11 +41,13 @@ final class Shop {
 		\add_filter( 'render_block_woocommerce/product-filters', [ __CLASS__, 'hide_unneeded_tools' ] );
 		\add_filter( 'render_block_woocommerce/product-filters', [ __CLASS__, 'count_active_filters' ] );
 		\add_filter( 'render_block_core/group', [ __CLASS__, 'hide_unneeded_toolbar' ], 10, 2 );
+		\add_filter( 'render_block_core/group', [ __CLASS__, 'pick_empty_message' ], 10, 2 );
 		\add_filter( 'render_block_woocommerce/product-filter-taxonomy', [ __CLASS__, 'hide_single_option_filter' ] );
 		\add_filter( 'render_block_woocommerce/product-filter-status', [ __CLASS__, 'hide_single_option_filter' ] );
 		\add_filter( 'render_block_woocommerce/product-image', [ __CLASS__, 'replace_placeholder' ] );
 		\add_filter( 'render_block_woocommerce/product-button', [ __CLASS__, 'add_cart_link' ] );
 		\add_filter( 'render_block_core/details', [ __CLASS__, 'prepare_review_form' ], 10, 2 );
+		\add_filter( 'render_block_core/accordion-item', [ __CLASS__, 'open_reviews' ], 10, 2 );
 		\add_filter( 'render_block_woocommerce/breadcrumbs', [ __CLASS__, 'trim_breadcrumbs' ] );
 		\add_filter( 'render_block_core/post-terms', [ __CLASS__, 'hide_repeated_category' ], 10, 2 );
 		\add_filter( 'woocommerce_get_breadcrumb', [ __CLASS__, 'add_shop_breadcrumb' ] );
@@ -184,8 +186,7 @@ final class Shop {
 	 * @return string
 	 */
 	public static function hide_unneeded_toolbar( $block_content, $block ) {
-		$classes = preg_split( '/\s+/', (string) ( $block['attrs']['className'] ?? '' ) );
-		return in_array( 'newspack-shop__toolbar', $classes, true ) ? self::hide_unneeded_tools( $block_content ) : $block_content;
+		return self::has_class( $block, 'newspack-shop__toolbar' ) ? self::hide_unneeded_tools( $block_content ) : $block_content;
 	}
 
 	/**
@@ -321,8 +322,8 @@ final class Shop {
 	}
 
 	/**
-	 * Show the products the publisher linked to this one, when there are any, instead of
-	 * the ones WooCommerce finds.
+	 * Show the products the publisher linked to this one, when readers can see any of them,
+	 * instead of the ones WooCommerce finds.
 	 *
 	 * @param int[] $related    Related product IDs.
 	 * @param int   $product_id Product ID.
@@ -330,13 +331,12 @@ final class Shop {
 	 */
 	public static function prefer_upsells( $related, $product_id ) {
 		$product = \wc_get_product( $product_id );
-		$upsells = $product ? $product->get_upsell_ids() : [];
-		return $upsells ? $upsells : $related;
+		$upsells = $product ? array_filter( array_map( 'wc_get_product', $product->get_upsell_ids() ), 'wc_products_array_filter_visible' ) : [];
+		return $upsells ? array_values( array_map( fn( $upsell ) => $upsell->get_id(), $upsells ) ) : $related;
 	}
 
 	/**
-	 * Whether the current product has reviews. They are then open from the start, because
-	 * the link with their number under the price can't open the accordion they are in.
+	 * Whether the current product has reviews.
 	 *
 	 * @return bool
 	 */
@@ -352,20 +352,19 @@ final class Shop {
 	/**
 	 * Give the disclosure around the review form the look of a button, and open it for a
 	 * reader who follows a link to reply. Browsers open it themselves for a link to the
-	 * form. When WooCommerce says who may leave a review instead of showing the form, that
-	 * message needs no disclosure.
+	 * form. The first review needs no disclosure, and neither does the message WooCommerce
+	 * shows instead of the form to readers who may not leave one.
 	 *
 	 * @param string $block_content Block markup.
 	 * @param array  $block         Parsed block.
 	 * @return string
 	 */
 	public static function prepare_review_form( $block_content, $block ) {
-		$classes = preg_split( '/\s+/', (string) ( $block['attrs']['className'] ?? '' ) );
-		if ( ! in_array( 'newspack-product__review-form', $classes, true ) ) {
+		if ( ! self::has_class( $block, 'newspack-product__review-form' ) ) {
 			return $block_content;
 		}
 
-		if ( ! str_contains( $block_content, '<form' ) ) {
+		if ( ! self::has_reviews() || ! str_contains( $block_content, '<form' ) ) {
 			return (string) preg_replace( '#^\s*<details\b[^>]*>\s*<summary\b.*?</summary>|</details>\s*$#s', '', $block_content );
 		}
 
@@ -381,23 +380,91 @@ final class Shop {
 	}
 
 	/**
-	 * What an empty list of products says.
+	 * Open the reviews from the start once there are any, so readers see them without
+	 * having to look for them.
 	 *
-	 * @return string[] Title, text, and the address of the shop when there is more to see there.
+	 * The template can't say so itself: saving it in the Site Editor would keep the answer
+	 * for every product. The same goes for the empty list below.
+	 *
+	 * @param string $block_content Block markup.
+	 * @param array  $block         Parsed block.
+	 * @return string
 	 */
-	public static function get_empty_message() {
-		if ( function_exists( 'is_shop' ) && ( \is_search() || self::is_filtered() ) ) {
-			return [
-				'title' => \__( 'No products found', 'newspack-block-theme' ),
-				'text'  => self::is_filtered() ? \__( 'Try removing a filter.', 'newspack-block-theme' ) : \__( 'Try a different word, or a more general one.', 'newspack-block-theme' ),
-				'link'  => (string) \get_permalink( \wc_get_page_id( 'shop' ) ),
-			];
+	public static function open_reviews( $block_content, $block ) {
+		$item = new \WP_HTML_Tag_Processor( $block_content );
+		if ( ! self::has_class( $block, 'newspack-product__reviews' ) || ! self::has_reviews() || ! $item->next_tag( [ 'class_name' => 'wp-block-accordion-item' ] ) ) {
+			return $block_content;
 		}
 
+		$context = json_decode( (string) $item->get_attribute( 'data-wp-context' ), true );
+		if ( is_array( $context ) ) {
+			$item->set_attribute( 'data-wp-context', \wp_json_encode( [ 'openByDefault' => true ] + $context ) );
+		}
+		return $item->get_updated_html();
+	}
+
+	/**
+	 * Whether a block has a class set on it.
+	 *
+	 * @param array  $block      Parsed block.
+	 * @param string $class_name Class name.
+	 * @return bool
+	 */
+	private static function has_class( $block, $class_name ) {
+		return in_array( $class_name, preg_split( '/\s+/', (string) ( $block['attrs']['className'] ?? '' ) ), true );
+	}
+
+	/**
+	 * Keep the message that fits why the list of products is empty.
+	 *
+	 * @param string $block_content Block markup.
+	 * @param array  $block         Parsed block.
+	 * @return string
+	 */
+	public static function pick_empty_message( $block_content, $block ) {
+		if ( ! self::has_class( $block, 'newspack-shop__empty' ) ) {
+			return $block_content;
+		}
+
+		$reason = \is_search() ? 'search' : 'shop';
+		if ( self::is_filtered() ) {
+			$reason = 'filtered';
+		}
+		foreach ( array_keys( self::get_empty_messages() ) as $state ) {
+			if ( $state !== $reason && self::has_class( $block, "is-$state" ) ) {
+				return '';
+			}
+		}
+		return $block_content;
+	}
+
+	/**
+	 * What an empty list of products can say.
+	 *
+	 * @return array[] For each reason, the name of the message in the editor, its title and
+	 *                 text, and the address of the shop when there is more to see there.
+	 */
+	public static function get_empty_messages() {
+		$shop = function_exists( 'wc_get_page_id' ) ? (string) \get_permalink( \wc_get_page_id( 'shop' ) ) : '';
 		return [
-			'title' => \__( 'Nothing for sale yet', 'newspack-block-theme' ),
-			'text'  => \__( 'Please check back soon.', 'newspack-block-theme' ),
-			'link'  => '',
+			'search'   => [
+				'name'  => \__( 'No Search Results', 'newspack-block-theme' ),
+				'title' => \__( 'No products found', 'newspack-block-theme' ),
+				'text'  => \__( 'Try a different word, or a more general one.', 'newspack-block-theme' ),
+				'link'  => $shop,
+			],
+			'filtered' => [
+				'name'  => \__( 'No Filter Results', 'newspack-block-theme' ),
+				'title' => \__( 'No products found', 'newspack-block-theme' ),
+				'text'  => \__( 'Try removing a filter.', 'newspack-block-theme' ),
+				'link'  => $shop,
+			],
+			'shop'     => [
+				'name'  => \__( 'Empty Shop', 'newspack-block-theme' ),
+				'title' => \__( 'Nothing for sale yet', 'newspack-block-theme' ),
+				'text'  => \__( 'Please check back soon.', 'newspack-block-theme' ),
+				'link'  => '',
+			],
 		];
 	}
 }

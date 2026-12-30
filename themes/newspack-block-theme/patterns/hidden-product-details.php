@@ -8,8 +8,6 @@
  * @package Newspack_Block_Theme
  */
 
-$newspack_reviews_open = \Newspack_Block_Theme\Shop::has_reviews();
-
 ?>
 <!-- wp:woocommerce/product-details -->
 <div class="wp-block-woocommerce-product-details alignwide"><!-- wp:accordion -->
@@ -33,8 +31,8 @@ $newspack_reviews_open = \Newspack_Block_Theme\Shop::has_reviews();
 <!-- /wp:accordion-panel --></div>
 <!-- /wp:accordion-item -->
 
-<!-- wp:accordion-item<?php echo $newspack_reviews_open ? ' {"openByDefault":true}' : ''; ?> -->
-<div class="wp-block-accordion-item<?php echo $newspack_reviews_open ? ' is-open' : ''; ?>"><!-- wp:accordion-heading {"level":2,"fontSize":"small"} -->
+<!-- wp:accordion-item {"className":"newspack-product__reviews"} -->
+<div class="wp-block-accordion-item newspack-product__reviews"><!-- wp:accordion-heading {"level":2,"fontSize":"small"} -->
 <h2 class="wp-block-accordion-heading has-icon has-icon-right has-small-font-size"><button type="button" class="wp-block-accordion-heading__toggle"><span class="wp-block-accordion-heading__toggle-title"><?php esc_html_e( 'Reviews', 'newspack-block-theme' ); ?></span><span class="wp-block-accordion-heading__toggle-icon" aria-hidden="true">+</span></button></h2>
 <!-- /wp:accordion-heading -->
 
@@ -63,13 +61,9 @@ $newspack_reviews_open = \Newspack_Block_Theme\Shop::has_reviews();
 <!-- wp:woocommerce/product-reviews-pagination-next /-->
 <!-- /wp:woocommerce/product-reviews-pagination -->
 
-<?php if ( $newspack_reviews_open ) : ?>
 <!-- wp:details {"className":"newspack-product__review-form"} -->
 <details class="wp-block-details newspack-product__review-form"><summary><?php esc_html_e( 'Write a review', 'newspack-block-theme' ); ?></summary><!-- wp:woocommerce/product-review-form /--></details>
-<!-- /wp:details -->
-<?php else : ?>
-<!-- wp:woocommerce/product-review-form /-->
-<?php endif; ?></div>
+<!-- /wp:details --></div>
 <!-- /wp:woocommerce/product-reviews --></div>
 <!-- /wp:group --></div>
 <!-- /wp:accordion-panel --></div>

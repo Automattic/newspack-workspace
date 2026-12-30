@@ -25,7 +25,7 @@ class Test_Shop extends WP_UnitTestCase {
 	 * Resets the request and the mocks.
 	 */
 	public function tear_down() {
-		unset( $GLOBALS['newspack_block_theme_shop_page'], $GLOBALS['newspack_block_theme_wc_conditionals'], $GLOBALS['newspack_block_theme_wc_pages'], $GLOBALS['newspack_block_theme_review_count'] );
+		unset( $GLOBALS['newspack_block_theme_shop_page'], $GLOBALS['newspack_block_theme_wc_conditionals'], $GLOBALS['newspack_block_theme_wc_pages'], $GLOBALS['newspack_block_theme_review_count'], $GLOBALS['newspack_block_theme_upsells'], $GLOBALS['newspack_block_theme_hidden_products'] );
 		$_GET = [];
 		wp_dequeue_style( Shop::STYLE_HANDLE );
 		parent::tear_down();
@@ -268,39 +268,76 @@ class Test_Shop extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The review form starts closed once there are reviews, and is in plain sight before.
+	 * Saving a template in the Site Editor keeps what its patterns print, so that must not
+	 * depend on the product, the search or the filters of the request.
 	 */
-	public function test_review_form_is_closed_when_there_are_reviews() {
-		$closed = $this->get_details_pattern( 2 );
-		$this->assertStringContainsString( '<details class="wp-block-details newspack-product__review-form"><summary>', $closed );
-		$this->assertSame( 1, substr_count( $closed, '<!-- wp:woocommerce/product-review-form /-->' ) );
+	public function test_patterns_do_not_depend_on_the_request() {
+		foreach ( [ 'hidden-product-details', 'hidden-shop-products' ] as $pattern ) {
+			$GLOBALS['newspack_block_theme_shop_page']    = 'product';
+			$GLOBALS['newspack_block_theme_review_count'] = 2;
+			$_GET = [ 'categories' => 'books' ];
+			$this->go_to( '/?s=mug' );
+			$this->assertTrue( is_search() );
+			$on_page = $this->get_pattern( $pattern );
 
-		$open = $this->get_details_pattern( 0 );
-		$this->assertStringNotContainsString( '<details', $open );
-		$this->assertSame( 1, substr_count( $open, '<!-- wp:woocommerce/product-review-form /-->' ) );
+			$GLOBALS['newspack_block_theme_shop_page'] = '';
+			$_GET                                      = [];
+			$this->go_to( '/' );
+			$this->assertSame( $on_page, $this->get_pattern( $pattern ), $pattern );
+		}
 	}
 
 	/**
-	 * Markup of the product details for a product with the given number of reviews.
+	 * Markup of one of the theme's patterns.
 	 *
-	 * @param int $reviews Number of reviews.
+	 * @param string $name Pattern name.
 	 * @return string
 	 */
-	private function get_details_pattern( $reviews ) {
-		$GLOBALS['newspack_block_theme_shop_page']    = 'product';
-		$GLOBALS['newspack_block_theme_review_count'] = $reviews;
+	private function get_pattern( $name ) {
 		ob_start();
-		include dirname( __DIR__ ) . '/patterns/hidden-product-details.php';
+		include dirname( __DIR__ ) . '/patterns/' . $name . '.php';
 		return ob_get_clean();
 	}
 
 	/**
-	 * The review form opens for a reply, and a message in its place shows right away.
+	 * The reviews are open from the start once there are any, and other panels are left
+	 * alone.
 	 */
-	public function test_review_form_opens_for_a_reply() {
+	public function test_reviews_open_when_there_are_any() {
+		add_filter( 'render_block_core/accordion-item', [ Shop::class, 'open_reviews' ], 10, 2 );
+		$GLOBALS['newspack_block_theme_shop_page'] = 'product';
+		$this->assertStringContainsString( '"className":"newspack-product__reviews"', $this->get_pattern( 'hidden-product-details' ) );
+		$this->assertSame( [ 'false', 'false' ], $this->get_open_panels() );
+
+		$GLOBALS['newspack_block_theme_review_count'] = 2;
+		$this->assertSame( [ 'false', 'true' ], $this->get_open_panels() );
+		remove_filter( 'render_block_core/accordion-item', [ Shop::class, 'open_reviews' ] );
+	}
+
+	/**
+	 * Which panels of an accordion with details and reviews are open on the page.
+	 *
+	 * @return string[]
+	 */
+	private function get_open_panels() {
+		$item = '<!-- wp:accordion-item%1$s --><div class="wp-block-accordion-item%2$s"><!-- wp:accordion-heading --><h3 class="wp-block-accordion-heading"><button type="button" class="wp-block-accordion-heading__toggle">Title</button></h3><!-- /wp:accordion-heading --><!-- wp:accordion-panel --><div role="region" class="wp-block-accordion-panel"></div><!-- /wp:accordion-panel --></div><!-- /wp:accordion-item -->';
+		$html = do_blocks( '<!-- wp:accordion --><div role="group" class="wp-block-accordion">' . sprintf( $item, '', '' ) . sprintf( $item, ' {"className":"newspack-product__reviews"}', ' newspack-product__reviews' ) . '</div><!-- /wp:accordion -->' );
+		preg_match_all( '/aria-expanded="(true|false)"/', $html, $panels );
+		return $panels[1];
+	}
+
+	/**
+	 * The review form starts closed once there are reviews, opens for a reply, and is in
+	 * plain sight before. A message in its place shows right away.
+	 */
+	public function test_review_form_is_closed_when_there_are_reviews() {
+		$GLOBALS['newspack_block_theme_shop_page']    = 'product';
+		$GLOBALS['newspack_block_theme_review_count'] = 2;
+
 		$block   = [ 'attrs' => [ 'className' => 'newspack-product__review-form' ] ];
 		$details = '<details class="wp-block-details"><summary>Write a review</summary>%s</details>';
 		$form    = sprintf( $details, '<form></form>' );
+		$this->assertStringContainsString( '"className":"newspack-product__review-form"', $this->get_pattern( 'hidden-product-details' ) );
 		$this->assertStringContainsString( '<details class="wp-block-details"><summary class="wp-element-button">', Shop::prepare_review_form( $form, $block ) );
 		$this->assertSame( $form, Shop::prepare_review_form( $form, [ 'attrs' => [] ] ) );
 
@@ -309,15 +346,77 @@ class Test_Shop extends WP_UnitTestCase {
 
 		$_GET = [ 'replytocom' => '5' ];
 		$this->assertStringContainsString( '<details open', Shop::prepare_review_form( $form, $block ) );
+
+		$GLOBALS['newspack_block_theme_review_count'] = 0;
+		$this->assertSame( '<form></form>', Shop::prepare_review_form( $form, $block ) );
 	}
 
 	/**
-	 * An empty shop, a search and a filtered list each say what is going on.
+	 * An empty shop, a search and a filtered list each keep their own message.
 	 */
 	public function test_empty_messages_differ() {
-		$empty = Shop::get_empty_message();
-		$_GET  = [ 'categories' => 'books' ];
-		$this->assertSame( '', $empty['link'] );
-		$this->assertNotSame( $empty['title'], Shop::get_empty_message()['title'] );
+		$this->go_to( '/' );
+		$this->assertSame( [ 'shop' ], $this->get_shown_messages() );
+
+		$this->go_to( '/?s=mug' );
+		$this->assertSame( [ 'search' ], $this->get_shown_messages() );
+
+		$_GET = [
+			's'          => 'mug',
+			'categories' => 'books',
+		];
+		$this->assertSame( [ 'filtered' ], $this->get_shown_messages() );
+
+		$this->assertSame( 'x', Shop::pick_empty_message( 'x', [ 'attrs' => [ 'className' => 'is-search' ] ] ) );
+	}
+
+	/**
+	 * Which of the messages in the pattern stay.
+	 *
+	 * @return string[]
+	 */
+	private function get_shown_messages() {
+		preg_match_all( '/"className":"(newspack-shop__empty is-([a-z]+))"/', $this->get_pattern( 'hidden-shop-products' ), $messages );
+		$this->assertCount( 3, $messages[1] );
+		return array_values( array_filter( $messages[2], fn( $state ) => 'x' === Shop::pick_empty_message( 'x', [ 'attrs' => [ 'className' => "newspack-shop__empty is-$state" ] ] ) ) );
+	}
+
+	/**
+	 * The products the publisher linked replace the related ones, as long as readers can
+	 * see any of them.
+	 */
+	public function test_upsells_replace_related_products() {
+		$this->assertSame( [ 1, 2 ], Shop::prefer_upsells( [ 1, 2 ], 9 ) );
+
+		$GLOBALS['newspack_block_theme_upsells']         = [ 5, 6, 7 ];
+		$GLOBALS['newspack_block_theme_hidden_products'] = [ 5 ];
+		$this->assertSame( [ 6, 7 ], Shop::prefer_upsells( [ 1, 2 ], 9 ) );
+
+		$GLOBALS['newspack_block_theme_hidden_products'] = [ 5, 6, 7 ];
+		$this->assertSame( [ 1, 2 ], Shop::prefer_upsells( [ 1, 2 ], 9 ) );
+	}
+
+	/**
+	 * On a category page, a product only shows its categories when it has another one.
+	 */
+	public function test_category_is_not_repeated_on_its_own_page() {
+		register_taxonomy( 'product_cat', 'post' );
+		$books  = self::factory()->term->create( [ 'taxonomy' => 'product_cat' ] );
+		$prints = self::factory()->term->create( [ 'taxonomy' => 'product_cat' ] );
+		$post   = self::factory()->post->create();
+		$block  = [ 'attrs' => [ 'term' => 'product_cat' ] ];
+		wp_set_object_terms( $post, [ $books ], 'product_cat' );
+		$this->go_to( get_term_link( $books, 'product_cat' ) );
+		$GLOBALS['post'] = get_post( $post ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The product in the list.
+		$this->assertSame( $books, get_queried_object_id() );
+
+		$this->assertSame( 'Books', Shop::hide_repeated_category( 'Books', $block ) );
+		$GLOBALS['newspack_block_theme_shop_page'] = 'category';
+		$this->assertSame( '', Shop::hide_repeated_category( 'Books', $block ) );
+		$this->assertSame( 'Tag', Shop::hide_repeated_category( 'Tag', [ 'attrs' => [ 'term' => 'product_tag' ] ] ) );
+
+		wp_set_object_terms( $post, [ $books, $prints ], 'product_cat' );
+		$this->assertSame( 'Books, Prints', Shop::hide_repeated_category( 'Books, Prints', $block ) );
+		unregister_taxonomy( 'product_cat' );
 	}
 }

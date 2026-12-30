@@ -8,7 +8,7 @@
  * @package Newspack_Block_Theme
  */
 
-$newspack_shop_empty = \Newspack_Block_Theme\Shop::get_empty_message();
+$newspack_shop_empty = \Newspack_Block_Theme\Shop::get_empty_messages();
 
 ?>
 <!-- wp:group {"align":"wide","className":"newspack-shop","layout":{"type":"default"}} -->
@@ -104,21 +104,23 @@ $newspack_shop_empty = \Newspack_Block_Theme\Shop::get_empty_message();
 <!-- /wp:group -->
 
 <!-- wp:woocommerce/product-collection-no-results -->
-<!-- wp:group {"className":"newspack-shop__empty","style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
-<div class="wp-block-group newspack-shop__empty"><!-- wp:heading {"fontSize":"x-large"} -->
-<h2 class="wp-block-heading has-x-large-font-size"><?php echo esc_html( $newspack_shop_empty['title'] ); ?></h2>
+<?php foreach ( $newspack_shop_empty as $newspack_state => $newspack_message ) : ?>
+<!-- wp:group {"metadata":{"name":<?php echo wp_json_encode( $newspack_message['name'] ); ?>},"className":"newspack-shop__empty is-<?php echo esc_attr( $newspack_state ); ?>","style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
+<div class="wp-block-group newspack-shop__empty is-<?php echo esc_attr( $newspack_state ); ?>"><!-- wp:heading {"fontSize":"x-large"} -->
+<h2 class="wp-block-heading has-x-large-font-size"><?php echo esc_html( $newspack_message['title'] ); ?></h2>
 <!-- /wp:heading -->
 
 <!-- wp:paragraph -->
-<p><?php echo esc_html( $newspack_shop_empty['text'] ); ?></p>
+<p><?php echo esc_html( $newspack_message['text'] ); ?></p>
 <!-- /wp:paragraph -->
-<?php if ( $newspack_shop_empty['link'] ) : ?>
+	<?php if ( $newspack_message['link'] ) : ?>
 
 <!-- wp:paragraph -->
-<p><a href="<?php echo esc_url( $newspack_shop_empty['link'] ); ?>"><?php esc_html_e( 'See all products', 'newspack-block-theme' ); ?></a></p>
+<p><a href="<?php echo esc_url( $newspack_message['link'] ); ?>"><?php esc_html_e( 'See all products', 'newspack-block-theme' ); ?></a></p>
 <!-- /wp:paragraph -->
 <?php endif; ?></div>
 <!-- /wp:group -->
+<?php endforeach; ?>
 <!-- /wp:woocommerce/product-collection-no-results --></div>
 <!-- /wp:woocommerce/product-collection --></div>
 <!-- /wp:group -->
