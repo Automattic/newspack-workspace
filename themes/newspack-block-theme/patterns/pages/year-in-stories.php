@@ -78,12 +78,12 @@
 <!-- /wp:column -->
 
 <!-- wp:column -->
-<div class="wp-block-column"><!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Donation request', 'newspack-block-theme' ); ?>"},"style":{"dimensions":{"minHeight":"100%"},"spacing":{"blockGap":"var:preset|spacing|60","padding":{"top":"var:preset|spacing|60","right":"var:preset|spacing|40","bottom":"var:preset|spacing|60","left":"var:preset|spacing|40"}}},"backgroundColor":"accent-3","textColor":"contrast","layout":{"type":"flex","orientation":"vertical","justifyContent":"stretch","verticalAlignment":"space-between"}} -->
+<div class="wp-block-column"><!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Donation request', 'newspack-block-theme' ); ?>"},"style":{"dimensions":{"minHeight":"100%"},"spacing":{"blockGap":"var:preset|spacing|60","padding":{"top":"var:preset|spacing|60","right":"var:preset|spacing|40","bottom":"var:preset|spacing|60","left":"var:preset|spacing|40"}}},"backgroundColor":"accent-3","textColor":"contrast","newspackDark":{"keepLight":true},"layout":{"type":"flex","orientation":"vertical","justifyContent":"stretch","verticalAlignment":"space-between"}} -->
 <div class="wp-block-group has-contrast-color has-accent-3-background-color has-text-color has-background" style="min-height:100%;padding-top:var(--wp--preset--spacing--60);padding-right:var(--wp--preset--spacing--40);padding-bottom:var(--wp--preset--spacing--60);padding-left:var(--wp--preset--spacing--40)"><!-- wp:heading {"fontSize":"xxxx-large"} -->
 <h2 class="wp-block-heading has-xxxx-large-font-size"><?php esc_html_e( 'Help pay for the next ones', 'newspack-block-theme' ); ?></h2>
 <!-- /wp:heading -->
 
-<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|40"}},"layout":{"type":"default"}} -->
+<!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Request and form', 'newspack-block-theme' ); ?>"},"style":{"spacing":{"blockGap":"var:preset|spacing|40"}},"layout":{"type":"default"}} -->
 <div class="wp-block-group"><!-- wp:paragraph -->
 <p><?php esc_html_e( 'Each of these stories took time to report. If one of them mattered to you, a gift of any size helps.', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph -->
