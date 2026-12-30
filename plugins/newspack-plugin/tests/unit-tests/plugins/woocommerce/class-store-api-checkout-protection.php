@@ -991,9 +991,10 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 		$this->assertSame( [], $GLOBALS['newspack_test_endpoint_data'] );
 		do_action( 'woocommerce_blocks_loaded' );
 
-		$checkout_data = array_values( wp_list_filter( $GLOBALS['newspack_test_endpoint_data'], [ 'endpoint' => 'checkout' ] ) );
+		$checkout_data = array_values( wp_list_filter( $GLOBALS['newspack_test_endpoint_data'], [ 'namespace' => 'newspack' ] ) );
 		$this->assertCount( 1, $checkout_data );
 		$args = $checkout_data[0];
+		$this->assertSame( 'checkout', $args['endpoint'] );
 		$this->assertSame( 'newspack', $args['namespace'] );
 		$this->assertArrayHasKey( 'recaptcha_token', call_user_func( $args['schema_callback'] ) );
 	}

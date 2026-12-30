@@ -10,11 +10,12 @@ const CART_STORE = 'wc/store/cart';
 const CHECKOUT_STORE = 'wc/store/checkout';
 const PAYMENT_STORE = 'wc/store/payment';
 const FIELD = 'newspack/cover-fees';
-const CART_EXTENSION = 'newspack-cover-fees';
+const EXTENSION = 'newspack-cover-fees';
 
 interface CheckoutActions {
 	disableCheckoutFor: ( callback: () => Promise< unknown > ) => Promise< unknown >;
 	setAdditionalFields: ( fields: Record< string, unknown > ) => void;
+	setExtensionData: ( namespace: string, data: Record< string, unknown > ) => void;
 	updateDraftOrder: ( data: { additional_fields: Record< string, boolean >; payment_method: string } ) => Promise< unknown >;
 }
 
@@ -32,6 +33,7 @@ let ticked = Boolean( settings.is_ticked );
 let paymentMethod = settings.payment_method;
 let sent = { ticked, paymentMethod };
 let isSending = false;
+let isShownTicked: boolean;
 
 const isUpToDate = () => ticked === sent.ticked && ( ! ticked || paymentMethod === sent.paymentMethod );
 
@@ -76,8 +78,8 @@ subscribe( () => {
 	}
 	paymentMethod = activePaymentMethod;
 
-	const isOffered =
-		select( CART_STORE ).getCartData().extensions?.[ CART_EXTENSION ]?.available && ! settings.gateways_without_fee.includes( paymentMethod );
+	const isOffered: boolean =
+		select( CART_STORE ).getCartData().extensions?.[ EXTENSION ]?.available && ! settings.gateways_without_fee.includes( paymentMethod );
 	if ( isOffered ) {
 		const fields = select( CHECKOUT_STORE ).getAdditionalFields();
 		if ( ticked && '' === fields[ FIELD ] ) {
@@ -85,6 +87,10 @@ subscribe( () => {
 			return;
 		}
 		ticked = Boolean( fields[ FIELD ] );
+	}
+	if ( isShownTicked !== ( isOffered && ticked ) ) {
+		isShownTicked = isOffered && ticked;
+		( dispatch( CHECKOUT_STORE ) as CheckoutActions ).setExtensionData( EXTENSION, { is_ticked: isShownTicked } );
 	}
 	updateTotal();
 } );

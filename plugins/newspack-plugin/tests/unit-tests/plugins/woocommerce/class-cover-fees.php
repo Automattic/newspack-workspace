@@ -120,6 +120,13 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 				public $calculations = 0;
 
 				/**
+				 * Carts of the renewals, as WooCommerce Subscriptions adds them.
+				 *
+				 * @var array
+				 */
+				public $recurring_carts = [];
+
+				/**
 				 * Cart contents.
 				 *
 				 * @var array
@@ -397,5 +404,44 @@ class Newspack_Test_WooCommerce_Cover_Fees extends WP_UnitTestCase {
 		};
 		do_action( 'woocommerce_cart_calculate_fees', $recurring );
 		$this->assertSame( [ 'Transaction fee (6.1%)' => 0.61 ], $recurring->fees );
+	}
+
+	/**
+	 * Render the checkbox for a $15 cart.
+	 *
+	 * @param float[] $recurring_subtotals Subtotals of the renewals.
+	 * @return string Text of the label.
+	 */
+	private function get_form_label( array $recurring_subtotals ) {
+		$this->stub_woocommerce( 0 );
+		$GLOBALS['newspack_test_wc_page'] = 'checkout';
+		update_option( 'newspack_donations_allow_covering_fees_donations_only', 0 );
+		foreach ( $recurring_subtotals as $subtotal ) {
+			$recurring = $this->getMockBuilder( stdClass::class )->addMethods( [ 'get_subtotal', 'get_subtotal_tax' ] )->getMock();
+			$recurring->method( 'get_subtotal' )->willReturn( $subtotal );
+			$recurring->method( 'get_subtotal_tax' )->willReturn( 0.0 );
+			WC()->cart->recurring_carts[] = $recurring;
+		}
+		ob_start();
+		do_action( 'newspack_blocks_after_payment_fields', 'stripe' );
+		return trim( wp_strip_all_tags( ob_get_clean() ) );
+	}
+
+	/**
+	 * The label names an amount only when today's fee and the renewals' are the same.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_form_label_names_only_an_amount_that_recurs() {
+		$this->assertStringContainsString( '0.76', $this->get_form_label( [] ), 'One-time' );
+		$this->assertStringContainsString( '0.76', $this->get_form_label( [ 15.0 ] ), 'Same renewal' );
+
+		$label = $this->get_form_label( [ 10.0 ] );
+		$this->assertStringStartsWith( 'I’d like to cover the transaction fee so my full donation goes to ', $label );
+		$this->assertSame( $label, $this->get_form_label( [ 15.0, 10.0 ] ), 'One of two renewals differs' );
+
+		update_option( 'newspack_donations_allow_covering_fees_label', 'Cover our fees' );
+		$this->assertSame( 'Cover our fees', $this->get_form_label( [ 10.0 ] ) );
 	}
 }

@@ -68,7 +68,7 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 		}
 		if ( ! function_exists( 'woocommerce_store_api_register_endpoint_data' ) ) {
 			function woocommerce_store_api_register_endpoint_data( $args ) {
-				$GLOBALS['newspack_test_endpoint'][ $args['namespace'] ] = $args;
+				$GLOBALS['newspack_test_endpoint'][ $args['endpoint'] ] = $args;
 			}
 		}
 		// phpcs:enable
@@ -506,9 +506,9 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 	 */
 	private function is_available() {
 		if ( ! $GLOBALS['newspack_test_endpoint'] ) {
-			WooCommerce_Cover_Fees::register_cart_extension();
+			WooCommerce_Cover_Fees::register_store_api_extension();
 		}
-		return $GLOBALS['newspack_test_endpoint'][ WooCommerce_Cover_Fees::CART_EXTENSION ]['data_callback']()['available'];
+		return $GLOBALS['newspack_test_endpoint']['cart']['data_callback']()['available'];
 	}
 
 	/**
@@ -554,7 +554,7 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 
 		$cart    = $field['hidden']['anyOf'][0]['properties']['cart']['properties']['extensions']['properties'];
 		$gateway = $field['hidden']['anyOf'][1]['properties']['checkout']['properties']['payment_method'];
-		$this->assertSame( [ 'const' => false ], $cart[ WooCommerce_Cover_Fees::CART_EXTENSION ]['properties']['available'] );
+		$this->assertSame( [ 'const' => false ], $cart[ WooCommerce_Cover_Fees::STORE_API_EXTENSION ]['properties']['available'] );
 		$this->assertSame( [ 'enum' => [ 'cod' ] ], $gateway, 'Only enabled gateways without a fee hide it, so an express button does not.' );
 	}
 
@@ -606,6 +606,27 @@ class Newspack_Test_WooCommerce_Cover_Fees_Block_Checkout extends WP_UnitTestCas
 		$this->change_form( [ 'payment_method' => 'cod' ] );
 		$this->place_order( $express );
 		$this->assertCount( 0, WC()->cart->fees, 'Fee not shown because of the selected payment method' );
+	}
+
+	/**
+	 * An express payment method that hides the checkbox empties it. The page still tells
+	 * whether it showed the box ticked.
+	 */
+	public function test_express_payment_method_that_hides_the_checkbox() {
+		$order_with = fn( $is_ticked ) => $this->place_order(
+			[
+				'payment_method'    => 'stripe',
+				'additional_fields' => [ self::FIELD => false ],
+				'extensions'        => [ WooCommerce_Cover_Fees::STORE_API_EXTENSION => [ 'is_ticked' => $is_ticked ] ],
+			]
+		);
+		$this->change_form( [ 'additional_fields' => [ self::FIELD => true ] ] );
+		$order_with( true );
+		$this->assertCount( 1, WC()->cart->fees );
+		$order_with( false );
+		$this->assertCount( 0, WC()->cart->fees );
+		$order_with( true );
+		$this->assertCount( 0, WC()->cart->fees, 'The page alone does not add a fee.' );
 	}
 
 	/**

@@ -27,9 +27,10 @@ class WooCommerce_Cover_Fees {
 	const CHOICE_SESSION_KEY = 'newspack-cover-fees-choice';
 
 	/**
-	 * Store API cart extension that tells the Checkout block whether to offer the checkbox.
+	 * Store API extension. The cart tells the Checkout block whether to offer the checkbox,
+	 * and a checkout request tells whether the page showed it ticked.
 	 */
-	const CART_EXTENSION = 'newspack-cover-fees';
+	const STORE_API_EXTENSION = 'newspack-cover-fees';
 
 	/**
 	 * Order meta key of the ID of the note that the order covers the fee.
@@ -51,9 +52,9 @@ class WooCommerce_Cover_Fees {
 
 		\add_action( 'rest_api_init', [ __CLASS__, 'register_api_checkout_field' ], 1 );
 		if ( did_action( 'woocommerce_blocks_loaded' ) ) {
-			self::register_cart_extension();
+			self::register_store_api_extension();
 		} else {
-			\add_action( 'woocommerce_blocks_loaded', [ __CLASS__, 'register_cart_extension' ] );
+			\add_action( 'woocommerce_blocks_loaded', [ __CLASS__, 'register_store_api_extension' ] );
 		}
 		\add_filter( 'woocommerce_get_default_value_for_' . self::CHECKOUT_FIELD, [ __CLASS__, 'get_checkbox_value' ], 10, 3 );
 		\add_action( 'woocommerce_store_api_checkout_update_draft', [ __CLASS__, 'persist_block_selection' ] );
@@ -203,7 +204,7 @@ class WooCommerce_Cover_Fees {
 		}
 		$is_registered = true;
 		$label         = self::get_block_label();
-		$hidden        = [ self::get_rule( [ 'cart', 'extensions', self::CART_EXTENSION, 'available' ], [ 'const' => false ] ) ];
+		$hidden        = [ self::get_rule( [ 'cart', 'extensions', self::STORE_API_EXTENSION, 'available' ], [ 'const' => false ] ) ];
 		if ( $gateways_without_fee ) {
 			$hidden[] = self::get_rule( [ 'checkout', 'payment_method' ], [ 'enum' => $gateways_without_fee ] );
 		}
@@ -240,16 +241,16 @@ class WooCommerce_Cover_Fees {
 	}
 
 	/**
-	 * Add to the Store API cart whether its fee can be covered.
+	 * Extend the Store API cart and checkout requests.
 	 */
-	public static function register_cart_extension(): void {
+	public static function register_store_api_extension(): void {
 		if ( ! function_exists( 'woocommerce_store_api_register_endpoint_data' ) ) {
 			return;
 		}
 		\woocommerce_store_api_register_endpoint_data(
 			[
 				'endpoint'        => 'cart', // CartSchema::IDENTIFIER.
-				'namespace'       => self::CART_EXTENSION,
+				'namespace'       => self::STORE_API_EXTENSION,
 				'schema_callback' => function () {
 					return [
 						'available' => [
@@ -262,6 +263,22 @@ class WooCommerce_Cover_Fees {
 				},
 				'data_callback'   => function () {
 					return [ 'available' => self::is_available_for_block_cart() ];
+				},
+			]
+		);
+		\woocommerce_store_api_register_endpoint_data(
+			[
+				'endpoint'        => 'checkout', // CheckoutSchema::IDENTIFIER.
+				'namespace'       => self::STORE_API_EXTENSION,
+				'schema_callback' => function () {
+					return [
+						'is_ticked' => [
+							'description' => 'Whether the page shows the checkbox to cover the transaction fee ticked.',
+							'type'        => [ 'boolean', 'null' ],
+							'context'     => [],
+							'optional'    => true,
+						],
+					];
 				},
 			]
 		);
@@ -345,7 +362,8 @@ class WooCommerce_Cover_Fees {
 	 *
 	 * Express buttons send no total to compare, and their payment method is not the one
 	 * selected in the form. The fee stays as it was when the button showed the total,
-	 * except that an unticked box never adds one.
+	 * except that an unticked box never adds one. An express payment method can hide the
+	 * box, which empties it, so the page's own account of it comes first.
 	 *
 	 * @param \WC_Customer     $customer Customer.
 	 * @param \WP_REST_Request $request  Checkout request.
@@ -357,7 +375,8 @@ class WooCommerce_Cover_Fees {
 		$fields    = (array) $request['additional_fields'];
 		$is_ticked = ! empty( $fields[ self::CHECKOUT_FIELD ] );
 		if ( null === $request['expected_total'] ) {
-			if ( isset( $fields[ self::CHECKOUT_FIELD ] ) && ! $is_ticked ) {
+			$is_shown_ticked = $request['extensions'][ self::STORE_API_EXTENSION ]['is_ticked'] ?? $fields[ self::CHECKOUT_FIELD ] ?? null;
+			if ( null !== $is_shown_ticked && ! $is_shown_ticked ) {
 				\WC()->session->set( self::CUSTOM_FIELD_NAME, 0 );
 			}
 			return;
@@ -623,6 +642,8 @@ class WooCommerce_Cover_Fees {
 					$custom_message = get_option( 'newspack_donations_allow_covering_fees_label', '' );
 					if ( ! empty( $custom_message ) ) {
 						echo esc_html( $custom_message );
+					} elseif ( self::has_different_recurring_fee() ) {
+						echo esc_html( self::get_label_without_amount() );
 					} else {
 						printf(
 							// Translators: %s is the possessive form of the site name.
@@ -649,9 +670,31 @@ class WooCommerce_Cover_Fees {
 	 */
 	private static function get_block_label(): string {
 		$custom_message = trim( (string) get_option( 'newspack_donations_allow_covering_fees_label', '' ) );
-		if ( '' !== $custom_message ) {
-			return $custom_message;
+		return '' !== $custom_message ? $custom_message : self::get_label_without_amount();
+	}
+
+	/**
+	 * Whether renewals of the current cart have another fee than today's, because of a
+	 * free trial, a sign-up fee or a one-time item. No single amount is right then.
+	 *
+	 * @return bool
+	 */
+	private static function has_different_recurring_fee(): bool {
+		$fee = round( self::get_cart_fee_value(), 2 );
+		foreach ( WC()->cart->recurring_carts ?? [] as $recurring_cart ) {
+			if ( round( self::get_cart_fee_value( $recurring_cart ), 2 ) !== $fee ) {
+				return true;
+			}
 		}
+		return false;
+	}
+
+	/**
+	 * Get the default checkbox label without the amount of the fee.
+	 *
+	 * @return string
+	 */
+	private static function get_label_without_amount(): string {
 		return sprintf(
 			// Translators: %s is the site name.
 			__( 'I’d like to cover the transaction fee so my full donation goes to %s.', 'newspack-plugin' ),

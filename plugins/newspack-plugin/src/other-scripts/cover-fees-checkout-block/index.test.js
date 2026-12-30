@@ -40,6 +40,7 @@ beforeEach( () => {
 	speak = jest.fn();
 	actions = {
 		disableCheckoutFor: jest.fn( callback => callback() ),
+		setExtensionData: jest.fn(),
 		setAdditionalFields: jest.fn( fields => change( { field: fields[ FIELD ] } ) ),
 		updateDraftOrder: jest.fn( () => new Promise( ( resolve, reject ) => requests.push( { resolve, reject } ) ) ),
 	};
@@ -88,6 +89,7 @@ describe( 'cover fees in the Checkout block', () => {
 		load( { is_ticked: '1' } );
 		change( { paymentMethod: 'cod' } );
 		expect( actions.updateDraftOrder ).toHaveBeenLastCalledWith( sent( true, 'cod' ) );
+		expect( actions.setExtensionData ).toHaveBeenLastCalledWith( 'newspack-cover-fees', { is_ticked: false } );
 		await answer();
 		change( { field: '' } );
 		change( { paymentMethod: 'stripe' } );
@@ -122,7 +124,10 @@ describe( 'cover fees in the Checkout block', () => {
 
 	it( 'keeps the total an express button showed', () => {
 		load( { is_ticked: '1' } );
-		change( { paymentMethod: 'express', isExpress: true } );
+		change( {} );
+		change( { paymentMethod: 'cod', field: '', isExpress: true } );
+		expect( actions.setExtensionData ).toHaveBeenCalledTimes( 1 );
+		expect( actions.setExtensionData ).toHaveBeenCalledWith( 'newspack-cover-fees', { is_ticked: true } );
 		change( { paymentMethod: 'stripe', isExpress: false } );
 		expect( actions.updateDraftOrder ).not.toHaveBeenCalled();
 	} );
