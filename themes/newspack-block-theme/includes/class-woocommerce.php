@@ -140,7 +140,8 @@ final class WooCommerce {
 	/**
 	 * Remembers that a WooCommerce block has rendered. A block theme renders its
 	 * template before `wp_head`, so this finds blocks the detector cannot, such as
-	 * those in a navigation menu, by the time stylesheets are decided.
+	 * those in a navigation menu, by the time stylesheets are decided. Overlay prompts
+	 * render in the footer, too late to count.
 	 *
 	 * @param string $block_content Rendered block.
 	 * @param array  $block         Parsed block.
@@ -171,7 +172,7 @@ final class WooCommerce {
 			return true;
 		}
 
-		if ( \is_woocommerce() || \is_cart() || \is_checkout() || self::$has_rendered_woocommerce_block ) {
+		if ( \is_woocommerce() || \is_cart() || \is_checkout() || self::$has_rendered_woocommerce_block || \is_store_notice_showing() ) {
 			return false;
 		}
 

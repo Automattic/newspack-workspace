@@ -133,6 +133,17 @@ class Test_WooCommerce_Styles extends WP_UnitTestCase {
 	}
 
 	/**
+	 * WooCommerce's store notice shows on every page and is not a block, so the styles
+	 * stay everywhere while it is on.
+	 */
+	public function test_styles_kept_while_the_store_notice_shows() {
+		$this->load_detector();
+		$GLOBALS['newspack_block_theme_wc_conditionals'] = [ 'is_store_notice_showing' ];
+
+		$this->assert_styles_kept();
+	}
+
+	/**
 	 * A page where the detector finds WooCommerce content keeps the styles.
 	 */
 	public function test_styles_kept_with_detected_woocommerce_content() {

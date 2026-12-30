@@ -51,3 +51,12 @@ function is_cart() {
 function is_checkout() {
 	return newspack_block_theme_mock_conditional( 'is_checkout' );
 }
+
+/**
+ * Whether the store notice shows on every page.
+ *
+ * @return bool
+ */
+function is_store_notice_showing() {
+	return newspack_block_theme_mock_conditional( 'is_store_notice_showing' );
+}
