@@ -19,6 +19,8 @@ class Test_Patterns_Cleanup extends WP_UnitTestCase {
 		'jetpack/test-cleanup',
 		'newspack-block-theme/test-cleanup',
 		'test/featured-cleanup',
+		'woocommerce/test-hidden',
+		'woocommerce/test-insertable',
 	];
 
 	/**
@@ -70,6 +72,21 @@ class Test_Patterns_Cleanup extends WP_UnitTestCase {
 				'title'      => $name,
 				'content'    => '<!-- wp:paragraph --><p>Test</p><!-- /wp:paragraph -->',
 				'categories' => $categories,
+			]
+		);
+	}
+
+	/**
+	 * Registers one WooCommerce pattern for the inserter and one kept out of it.
+	 */
+	private function register_woocommerce_fixtures() {
+		$this->register_fixture( 'woocommerce/test-insertable' );
+		register_block_pattern(
+			'woocommerce/test-hidden',
+			[
+				'title'    => 'Hidden',
+				'inserter' => false,
+				'content'  => '<!-- wp:paragraph --><p>Test</p><!-- /wp:paragraph -->',
 			]
 		);
 	}
@@ -187,5 +204,57 @@ class Test_Patterns_Cleanup extends WP_UnitTestCase {
 		$this->assertFalse( $registry->is_registered( 'core/test-cleanup' ) );
 		$this->assertFalse( $registry->is_registered( 'jetpack/test-cleanup' ) );
 		$this->assertTrue( $registry->is_registered( 'newspack-block-theme/test-cleanup' ) );
+	}
+
+	/**
+	 * The patterns WooCommerce's templates and default pages reference stay registered,
+	 * so order confirmation headings and the empty cart have their content.
+	 */
+	public function test_woocommerce_internal_patterns_are_registered() {
+		require_once __DIR__ . '/mocks/class-blocktypescontroller.php';
+		require_once __DIR__ . '/mocks/class-cart.php';
+
+		$controller = new \Automattic\WooCommerce\Blocks\BlockTypesController();
+		$cart       = new \Automattic\WooCommerce\Blocks\BlockTypes\Cart();
+		add_action( 'wp_loaded', [ $controller, 'register_block_patterns' ] );
+		add_action( 'wp_loaded', [ $cart, 'register_patterns' ] );
+
+		do_action( 'wp_loaded' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+
+		$registry = \WP_Block_Patterns_Registry::get_instance();
+		$names    = array_merge( $controller::PATTERNS, [ 'woocommerce/cart-heading' ] );
+		$missing  = array_values( array_filter( $names, fn( $name ) => ! $registry->is_registered( $name ) ) );
+		foreach ( array_diff( $names, $missing ) as $name ) {
+			unregister_block_pattern( $name );
+		}
+
+		$this->assertSame( [], $missing );
+	}
+
+	/**
+	 * An editor screen keeps patterns that are out of the inserter and removes the rest of WooCommerce's.
+	 */
+	public function test_editor_screen_keeps_patterns_hidden_from_the_inserter() {
+		$this->register_woocommerce_fixtures();
+
+		set_current_screen( 'site-editor' );
+
+		$registry = \WP_Block_Patterns_Registry::get_instance();
+		$this->assertTrue( $registry->is_registered( 'woocommerce/test-hidden' ) );
+		$this->assertFalse( $registry->is_registered( 'woocommerce/test-insertable' ) );
+	}
+
+	/**
+	 * The patterns route does the same.
+	 */
+	public function test_patterns_route_keeps_patterns_hidden_from_the_inserter() {
+		$this->register_woocommerce_fixtures();
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/block-patterns/patterns' ) );
+		$listed   = array_column( $response->get_data(), null, 'name' );
+
+		$this->assertArrayHasKey( 'woocommerce/test-hidden', $listed );
+		$this->assertFalse( $listed['woocommerce/test-hidden']['inserter'] );
+		$this->assertArrayNotHasKey( 'woocommerce/test-insertable', $listed );
 	}
 }

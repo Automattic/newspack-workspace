@@ -22,11 +22,6 @@ final class Patterns {
 		\add_filter( 'a8c_override_patterns_source_site', '__return_false' );
 		\add_filter( 'jetpack_load_block_patterns', '__return_false' );
 
-		// Early WooCommerce pattern prevention.
-		\add_action( 'plugins_loaded', [ __CLASS__, 'prevent_woocommerce_patterns' ], 1 );
-		\add_action( 'woocommerce_blocks_loaded', [ __CLASS__, 'disable_woocommerce_patterns' ] );
-		\add_action( 'wp_loaded', [ __CLASS__, 'disable_additional_woocommerce_patterns' ], \PHP_INT_MIN );
-
 		// Register our own pattern categories.
 		\add_action( 'init', [ __CLASS__, 'block_pattern_categories' ] );
 
@@ -177,8 +172,7 @@ final class Patterns {
 				foreach ( $patterns as $pattern ) {
 					$should_remove = false;
 
-					// Preserve patterns required for the WooCommerce Coming Soon mode — these need to remain in the inserter listing and stay registered globally so the template can render at runtime.
-					if ( self::is_woocommerce_coming_soon_pattern( $pattern['name'] ) ) {
+					if ( self::is_required_pattern( $pattern ) ) {
 						continue;
 					}
 
@@ -247,10 +241,7 @@ final class Patterns {
 		foreach ( $patterns as $pattern ) {
 			$pattern_name = $pattern['name'];
 
-			// Preserve patterns required for the WooCommerce Coming Soon mode. These are
-			// referenced at render time by the coming-soon block template and must remain
-			// registered on the frontend.
-			if ( self::is_woocommerce_coming_soon_pattern( $pattern_name ) ) {
+			if ( self::is_required_pattern( $pattern ) ) {
 				continue;
 			}
 
@@ -272,130 +263,20 @@ final class Patterns {
 	}
 
 	/**
-	 * WooCommerce-specific pattern handling methods.
-	 */
-
-	/**
-	 * Check whether a pattern name belongs to the WooCommerce Coming Soon chain.
+	 * Whether a pattern must stay registered despite coming from a blacklisted source.
 	 *
-	 * The `woocommerce/coming-soon` pattern resolves at runtime to either
-	 * `woocommerce/coming-soon-store-only` or `woocommerce/page-coming-soon-default`,
-	 * depending on the `woocommerce_store_pages_only` option. Both prefixes must be
-	 * preserved so the chain can render.
+	 * Patterns kept out of the inserter are referenced by templates and default pages,
+	 * such as WooCommerce's order confirmation headings and empty cart. The Coming Soon
+	 * patterns stay listed, because the `woocommerce/coming-soon` pattern resolves at
+	 * runtime to another pattern with one of these prefixes.
 	 *
-	 * @param string $pattern_name The pattern name to check.
+	 * @param array $pattern Registered pattern.
 	 * @return bool
 	 */
-	private static function is_woocommerce_coming_soon_pattern( $pattern_name ) {
-		return strpos( $pattern_name, 'woocommerce/coming-soon' ) === 0
-			|| strpos( $pattern_name, 'woocommerce/page-coming-soon' ) === 0;
-	}
-
-	/**
-	 * Prevent WooCommerce patterns from being registered early.
-	 *
-	 * @since Newspack Block Theme 1.0
-	 */
-	public static function prevent_woocommerce_patterns() {
-		if ( ! class_exists( 'WooCommerce' ) ) {
-			return;
-		}
-
-		// Remove WooCommerce pattern registration actions early.
-		if ( class_exists( '\Automattic\WooCommerce\Blocks\Package' ) ) {
-			try {
-				$container = \Automattic\WooCommerce\Blocks\Package::container();
-				if ( $container && $container->has( \Automattic\WooCommerce\Blocks\BlockPatterns::class ) ) {
-					\remove_action( 'init', [ $container->get( \Automattic\WooCommerce\Blocks\BlockPatterns::class ), 'register_block_patterns' ], 9 );
-					\remove_action( 'init', [ $container->get( \Automattic\WooCommerce\Blocks\BlockPatterns::class ), 'register_ptk_patterns' ], 9 );
-				}
-			} catch ( \Exception $e ) {
-				// Silently fail.
-				unset( $e );
-			}
-		}
-
-		// Prevent individual block types from registering patterns.
-		\add_action( 'init', [ __CLASS__, 'remove_woocommerce_block_patterns' ], 5 );
-	}
-
-	/**
-	 * Disable WooCommerce block patterns.
-	 *
-	 * Removes the main block pattern registration actions.
-	 *
-	 * @since Newspack Block Theme 1.0
-	 */
-	public static function disable_woocommerce_patterns() {
-		if ( ! class_exists( '\Automattic\WooCommerce\Blocks\Package' ) ) {
-			return;
-		}
-
-		try {
-			\remove_action( 'init', [ \Automattic\WooCommerce\Blocks\Package::container()->get( \Automattic\WooCommerce\Blocks\BlockPatterns::class ), 'register_block_patterns' ] );
-			\remove_action( 'init', [ \Automattic\WooCommerce\Blocks\Package::container()->get( \Automattic\WooCommerce\Blocks\BlockPatterns::class ), 'register_ptk_patterns' ] );
-		} catch ( \Exception $e ) {
-			// Silently fail if WooCommerce structure has changed.
-			// This is intentional - we don't want to break the site if WooCommerce changes.
-			unset( $e );
-		}
-	}
-
-	/**
-	 * Disable additional WooCommerce block patterns.
-	 *
-	 * Removes additional pattern registration actions that may be registered later.
-	 *
-	 * @since Newspack Block Theme 1.0
-	 */
-	public static function disable_additional_woocommerce_patterns() {
-		global $wp_filter;
-
-		if ( ! isset( $wp_filter['wp_loaded']->callbacks[10] ) ) {
-			return;
-		}
-
-		foreach ( $wp_filter['wp_loaded']->callbacks[10] as $filter ) {
-			if ( ! \is_callable( $filter['function'] ) ) {
-				continue;
-			}
-
-			if ( ! \is_array( $filter['function'] ) ) {
-				continue;
-			}
-
-			if (
-				( $filter['function'][0] instanceof \Automattic\WooCommerce\Blocks\BlockTypes\Cart && $filter['function'][1] === 'register_patterns' )
-				|| ( $filter['function'][0] instanceof \Automattic\WooCommerce\Blocks\BlockTypesController && $filter['function'][1] === 'register_block_patterns' )
-			) {
-				\remove_action( 'wp_loaded', $filter['function'] );
-			}
-		}
-	}
-
-	/**
-	 * Remove WooCommerce block patterns from specific block types.
-	 *
-	 * @since Newspack Block Theme 1.0
-	 */
-	public static function remove_woocommerce_block_patterns() {
-		// List of WooCommerce block types that might register patterns.
-		$woocommerce_blocks = [
-			'woocommerce/cart',
-			'woocommerce/checkout',
-			'woocommerce/product-gallery',
-			'woocommerce/mini-cart',
-			'woocommerce/product-collection',
-		];
-
-		foreach ( $woocommerce_blocks as $block_name ) {
-			if ( \WP_Block_Type_Registry::get_instance()->is_registered( $block_name ) ) {
-				$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( $block_name );
-				if ( $block_type && method_exists( $block_type, 'register_patterns' ) ) {
-					\remove_action( 'init', [ $block_type, 'register_patterns' ] );
-				}
-			}
-		}
+	private static function is_required_pattern( $pattern ) {
+		return ( isset( $pattern['inserter'] ) && false === $pattern['inserter'] )
+			|| strpos( $pattern['name'], 'woocommerce/coming-soon' ) === 0
+			|| strpos( $pattern['name'], 'woocommerce/page-coming-soon' ) === 0;
 	}
 }
 
