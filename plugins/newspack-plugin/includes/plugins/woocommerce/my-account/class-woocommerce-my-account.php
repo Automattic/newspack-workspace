@@ -1027,8 +1027,8 @@ class WooCommerce_My_Account {
 	 * filters that required_address_fields() relies on. Pages those filters cover, the
 	 * shortcode checkout and the account's address forms, are left alone.
 	 *
-	 * Modal_Checkout::relax_configured_off_locale_fields() follows the same rules for the
-	 * modal checkout: a change to one applies to the other.
+	 * Modal_Checkout::relax_configured_off_locale_fields() does the same for the modal
+	 * checkout, with its own field list and shipping check: look at it when changing this.
 	 *
 	 * @param array $locale Address field settings keyed by country code.
 	 * @return array Filtered address field settings.
