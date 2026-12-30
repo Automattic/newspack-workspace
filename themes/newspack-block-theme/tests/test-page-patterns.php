@@ -220,6 +220,31 @@ class Test_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The results page prints no story until its lists are shown, and tells the publisher how in the editor only.
+	 */
+	public function test_results_stay_hidden_until_set_up() {
+		$content = $this->get_content( dirname( __DIR__ ) . '/patterns/pages/what-changed.php' );
+		$parsed  = parse_blocks( $content );
+		$hidden  = array_values(
+			array_filter(
+				$parsed,
+				function ( $block ) {
+					return false === ( $block['attrs']['metadata']['blockVisibility'] ?? null );
+				}
+			)
+		);
+		$this->assertCount( 1, $hidden );
+		$this->assertCount( 2, wp_list_filter( $this->flatten( $hidden ), [ 'blockName' => 'newspack-blocks/content-loop' ] ) );
+		$this->assertCount( 2, wp_list_filter( $this->flatten( $parsed ), [ 'blockName' => 'newspack-blocks/content-loop' ] ) );
+		$this->assertNotEmpty( $parsed[0]['attrs']['placeholder'] );
+
+		self::factory()->post->create( [ 'post_title' => 'Ordinary news' ] );
+		$output = do_blocks( $content );
+		$this->assertStringNotContainsString( 'Ordinary news', $output );
+		$this->assertStringNotContainsString( $parsed[0]['attrs']['placeholder'], $output );
+	}
+
+	/**
 	 * The button on the results page goes to the donation page once that is published, and has no link before.
 	 */
 	public function test_results_button_links_to_donation_page() {
