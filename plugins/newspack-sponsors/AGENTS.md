@@ -63,6 +63,7 @@ Site-wide defaults in `Settings::get_settings()`:
 - `newspack_sponsors_default_flag`
 - `newspack_sponsors_default_disclaimer`
 - `newspack_sponsors_suppress_ads`
+- `newspack_sponsors_mark_body_links`
 
 ### JavaScript
 
@@ -135,6 +136,8 @@ grep -rn 'apply_filters\|do_action' includes/
 ```
 
 `includes/class-byline.php` hooks newspack-plugin's **`newspack_byline_sponsors`** filter, so the Byline and Avatar blocks show a post's native sponsors.
+
+`includes/class-body-links.php` hooks **`the_content`** to mark the links editors put in a sponsored post as paid links. Off unless `newspack_sponsors_mark_body_links` is on. It runs at priority 1000 on purpose: newspack-popups adds no prompts to a body that differs from the saved post, and newspack-plugin's content gate swaps in the free part of the post at 999.
 
 Key filter: **`newspack_sponsors_post_types`** - controls which post types can be sponsored, appear in the editor sidebar, and are queried by theme helpers. Default: `['post', 'page']`.
 
