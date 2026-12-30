@@ -51,6 +51,22 @@ export default function ContentRuleControl( { slug, value, exclusion, onChange, 
 	const hasNoLookup = ! rule.endpoint && ! ( rule.options && rule.options.length > 0 ) && ! [ 'category', 'post_tag' ].includes( slug );
 	const showStoredIds = hasNoLookup && ! window.newspackAudienceContentGates?.available_content_rules?.[ slug ];
 	if ( isStatic ) {
+		// How "Restrict all lists" is stored on a premium newsletter gate.
+		if ( slug === 'newsletters' && value.length === 0 ) {
+			return (
+				<p>
+					<strong>
+						{ sprintf(
+							// translators: 1: rule name, 2: includes or excludes
+							__( '%1$s %2$s:', 'newspack-plugin' ),
+							rule.name,
+							__( 'include', 'newspack-plugin' )
+						) }
+					</strong>{ ' ' }
+					{ __( 'All lists', 'newspack-plugin' ) }
+				</p>
+			);
+		}
 		if ( hasNoLookup ) {
 			return (
 				<p>
@@ -73,12 +89,9 @@ export default function ContentRuleControl( { slug, value, exclusion, onChange, 
 						// translators: 1: rule name, 2: includes or excludes
 						__( '%1$s %2$s:', 'newspack-plugin' ),
 						rule.name,
-						exclusion && ( slug !== 'newsletters' || value?.length )
-							? __( 'exclude', 'newspack-plugin' )
-							: __( 'include', 'newspack-plugin' )
+						exclusion ? __( 'exclude', 'newspack-plugin' ) : __( 'include', 'newspack-plugin' )
 					) }
 				</strong>{ ' ' }
-				{ slug === 'newsletters' && ! value?.length && __( 'All lists', 'newspack-plugin' ) }
 				{ value.map( v => rule.options?.find( option => option.value === v )?.label ).join( ', ' ) }
 			</p>
 		) : (

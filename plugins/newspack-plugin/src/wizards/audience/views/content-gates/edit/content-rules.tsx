@@ -66,7 +66,10 @@ export default function ContentRules( { rules, savedRules = [], onChange, isNews
 
 	const handleChange = useCallback(
 		( slug: string ) => ( v: GateContentRuleValue ) => {
-			onChange( rules.map( r => ( r.slug === slug ? { ...r, value: v } : r ) ) );
+			// The newsletter editor always shows its control, even on a gate stored without the rule.
+			onChange(
+				rules.some( r => r.slug === slug ) ? rules.map( r => ( r.slug === slug ? { ...r, value: v } : r ) ) : [ ...rules, { slug, value: v } ]
+			);
 		},
 		[ onChange, rules ]
 	);

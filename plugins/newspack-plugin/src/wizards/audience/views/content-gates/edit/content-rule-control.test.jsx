@@ -12,7 +12,9 @@ jest.mock( '@wordpress/api-fetch', () => jest.fn( () => Promise.resolve( [] ) ) 
 
 // The module reads the rule configs through window as it renders.
 window.newspackAudienceContentGates = {
-	available_content_rules: {},
+	available_content_rules: {
+		newsletters: { name: 'Lists', default: [], endpoint: 'newspack-newsletters/v1/lists', include_only: true },
+	},
 	extra_content_rules: { np_noresttax: { name: 'Private sections', default: [] } },
 };
 const ContentRuleControl = require( './content-rule-control' ).default;
@@ -30,6 +32,11 @@ describe( 'ContentRuleControl static summary', () => {
 	it( 'says exclude for an exclusion rule', () => {
 		const { container } = render( <ContentRuleControl slug="np_noresttax" value={ [ '3' ] } exclusion onChange={ () => {} } isStatic /> );
 		expect( container.textContent ).toContain( 'Private sections exclude:' );
+	} );
+
+	it( 'says a premium newsletter gate with no list IDs covers all lists', () => {
+		const { container } = render( <ContentRuleControl slug="newsletters" value={ [] } onChange={ () => {} } isStatic /> );
+		expect( container.textContent ).toBe( 'Lists include: All lists' );
 	} );
 } );
 

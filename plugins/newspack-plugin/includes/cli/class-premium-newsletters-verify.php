@@ -1334,12 +1334,7 @@ class Premium_Newsletters_Verify {
 	private static function restricted_list_ids_for_gate( array $gate ): array {
 		$list_ids = [];
 		foreach ( $gate['content_rules'] ?? [] as $content_rule ) {
-			if ( 'newsletters' !== ( $content_rule['slug'] ?? '' ) ) {
-				continue;
-			}
-			foreach ( (array) ( $content_rule['value'] ?? [] ) as $list_id ) {
-				$list_ids[] = (int) $list_id;
-			}
+			$list_ids = array_merge( $list_ids, \Newspack\Premium_Newsletters::get_rule_list_ids( $content_rule ) );
 		}
 		return array_values( array_unique( array_filter( $list_ids ) ) );
 	}

@@ -13,11 +13,14 @@
 namespace Newspack\Tests\Content_Gate;
 
 use Newspack\CLI\Premium_Newsletters_Verify;
+use Newspack\Content_Gate;
 
 /**
  * Tests for the verify-premium-newsletters helpers.
  */
 class Test_Premium_Newsletters_Verify extends \WP_UnitTestCase {
+
+	use \Newspack\Tests\Content_Gate\Traits\Trait_Restriction_Cache_Test;
 
 	/**
 	 * Load the CLI class and the mocks it needs.
@@ -1142,6 +1145,50 @@ class Test_Premium_Newsletters_Verify extends \WP_UnitTestCase {
 		];
 
 		$this->assertSame( [ 5 ], $this->invoke_private_static( 'restricted_list_ids_for_gate', [ $gate ] ) );
+	}
+
+	/**
+	 * A gate that restricts every list names none. The command checks the same lists
+	 * the runtime signs readers up to and takes them off, or it would report nothing to
+	 * check. Only an empty value means every list: under --live, reading a blank or
+	 * zero ID that way would remove readers from lists the gate never covered.
+	 */
+	public function test_restricted_list_ids_for_gate_reads_an_all_lists_rule() {
+		require_once dirname( __DIR__, 2 ) . '/mocks/newsletters-mocks.php';
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		$this->reset_restriction_cache();
+		update_option( 'newspack_newsletters_service_provider', 'mailchimp' );
+		$list_args = [
+			'post_type'  => \Newspack\Newsletters\Subscription_Lists::CPT,
+			'meta_input' => [ \Newspack\Newsletters\Subscription_List::PROVIDER_META => 'mailchimp' ],
+		];
+		$list_id   = $this->factory->post->create( $list_args );
+		$this->factory->post->create( [ 'post_status' => 'draft' ] + $list_args );
+		$get_gate = function ( $value ) {
+			return [
+				'content_rules' => [
+					[
+						'slug'  => 'newsletters',
+						'value' => $value,
+					],
+				],
+			];
+		};
+		Content_Gate::create_gate(
+			$get_gate( [] ) + [
+				'title'        => 'All lists',
+				'registration' => [ 'active' => true ],
+			],
+			Content_Gate::GATE_CPT,
+			true
+		);
+
+		$this->assertSame( [ $list_id ], $this->invoke_private_static( 'restricted_list_ids_for_gate', [ $get_gate( [] ) ] ) );
+		foreach ( [ [ 0 ], [ '' ], '' ] as $value ) {
+			$this->assertSame( [], $this->invoke_private_static( 'restricted_list_ids_for_gate', [ $get_gate( $value ) ] ) );
+		}
 	}
 
 	/**

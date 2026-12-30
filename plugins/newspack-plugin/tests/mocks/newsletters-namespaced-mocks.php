@@ -12,6 +12,7 @@ if ( ! class_exists( 'Newspack\Newsletters\Subscription_List' ) ) {
 		const PUBLIC_ID_PREFIX = 'newspack-';
 
 		const REMOTE_ID_META = '_remote_id';
+		const PROVIDER_META = '_provider';
 
 		private $id;
 
@@ -36,6 +37,27 @@ if ( ! class_exists( 'Newspack\Newsletters\Subscription_List' ) ) {
 
 		public function is_local() {
 			return false;
+		}
+
+		/**
+		 * Whether readers can join the list: like the real class, its post is published.
+		 */
+		public function is_active() {
+			return 'publish' === get_post_status( $this->id );
+		}
+
+		/**
+		 * Whether the list belongs to a provider. Every list here is remote (see
+		 * is_local()), and the real class reads a remote list's provider from this meta.
+		 *
+		 * @param string $provider_slug Provider slug.
+		 */
+		public function is_configured_for_provider( $provider_slug ) {
+			return get_post_meta( $this->id, self::PROVIDER_META, true ) === $provider_slug;
+		}
+
+		public function is_configured_for_current_provider() {
+			return $this->is_configured_for_provider( \Newspack_Newsletters::service_provider() );
 		}
 
 		/**
@@ -134,6 +156,10 @@ if ( ! class_exists( 'Newspack\Newsletters\Subscription_Lists' ) ) {
 				},
 				$posts
 			);
+		}
+
+		public static function get_filtered( $callback ) {
+			return array_values( array_filter( self::get_all(), $callback ) );
 		}
 	}
 }

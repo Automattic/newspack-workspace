@@ -1111,31 +1111,66 @@ class Premium_Newsletters {
 		}
 		$restricted_lists = [];
 		foreach ( $gates as $gate ) {
-			$content_rules = array_values(
-				array_filter(
-					Content_Rules::get_gate_content_rules( $gate['id'] ),
-					function ( $content_rule ) {
-						return $content_rule['slug'] === 'newsletters';
-					}
-				)
-			);
-			if ( empty( $content_rules ) ) {
-				continue;
+			foreach ( Content_Rules::get_gate_content_rules( $gate['id'] ) as $content_rule ) {
+				$restricted_lists = array_merge( $restricted_lists, self::get_rule_list_ids( $content_rule ) );
 			}
-			$restricted_lists = array_values(
-				array_unique(
-					array_merge(
-						$restricted_lists,
-						array_merge(
-							...array_column( $content_rules, 'value' )
-						)
-					)
-				)
-			);
 		}
-		$restricted_lists = array_map( 'intval', $restricted_lists );
-		self::$restricted_lists = $restricted_lists;
+		self::$restricted_lists = array_values( array_unique( $restricted_lists ) );
 		return self::$restricted_lists;
+	}
+
+	/**
+	 * The lists a premium newsletter gate's content rule signs readers up to and takes
+	 * them off.
+	 *
+	 * A rule that restricts every list stores no IDs. Every list needs access then, but
+	 * only the ones a reader could join count here: active, from the site's current
+	 * email provider, and restricted by a gate. A list no gate restricts, such as an
+	 * exempt one, is open to everyone, and the access check would sign everyone up to it.
+	 *
+	 * @param array $rule Content rule, as {@see Content_Rules::get_gate_content_rules()} returns it.
+	 *
+	 * @return int[] List post IDs.
+	 */
+	public static function get_rule_list_ids( array $rule ): array {
+		if ( 'newsletters' !== ( $rule['slug'] ?? '' ) ) {
+			return [];
+		}
+		if ( ! Content_Rules::is_all_lists_rule( $rule ) ) {
+			return array_map( 'intval', (array) ( $rule['value'] ?? [] ) );
+		}
+		return array_values(
+			array_filter(
+				self::get_active_list_ids(),
+				function ( $list_id ) {
+					return Content_Restriction_Control::post_has_restrictions( false, $list_id );
+				}
+			)
+		);
+	}
+
+	/**
+	 * The active lists from the site's current email provider.
+	 *
+	 * @return int[] List post IDs.
+	 */
+	private static function get_active_list_ids(): array {
+		if ( ! class_exists( 'Newspack\Newsletters\Subscription_Lists' ) ) {
+			return [];
+		}
+		// Not get_configured_for_current_provider(): its filter drops the lists the
+		// current user has no access to, and cron has no user.
+		$lists = \Newspack\Newsletters\Subscription_Lists::get_filtered(
+			function ( $list ) {
+				return $list->is_active() && $list->is_configured_for_current_provider();
+			}
+		);
+		return array_map(
+			function ( $list ) {
+				return (int) $list->get_id();
+			},
+			$lists
+		);
 	}
 
 	/**
@@ -1236,7 +1271,7 @@ class Premium_Newsletters {
 	 * the reader up. With every gate on "default" both paths reduce to the site-wide option,
 	 * so that is returned without judging the reader against any gate.
 	 *
-	 * Callers ask only about a list a published gate names. For any other list the answer
+	 * Callers ask only about a list a published gate covers. For any other list the answer
 	 * is the site-wide option while no gate sets its own auto-signup, and false once one does.
 	 *
 	 * @param int $list_id List post ID.
@@ -1263,7 +1298,7 @@ class Premium_Newsletters {
 			Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish', true ),
 			function ( $gate ) use ( $list_id ) {
 				foreach ( $gate['content_rules'] as $content_rule ) {
-					if ( 'newsletters' === $content_rule['slug'] && in_array( $list_id, array_map( 'intval', (array) $content_rule['value'] ), true ) ) {
+					if ( in_array( $list_id, self::get_rule_list_ids( $content_rule ), true ) ) {
 						return true;
 					}
 				}
@@ -1366,8 +1401,9 @@ class Premium_Newsletters {
 			: '';
 		// A remove-only check never adds lists; see the SOURCE_* constants. Nor does
 		// any check while no list can sign a reader up, and asking that once here
-		// spares judging the reader against every gate on every list.
-		$can_add_lists   = ! self::is_remove_only_source( $source ) && self::can_any_list_auto_signup();
+		// spares judging the reader against every gate on every list. While the seed
+		// waits, nothing yet tells a reader who left a list from one who never joined.
+		$can_add_lists   = ! self::is_remove_only_source( $source ) && self::can_any_list_auto_signup() && ! self::is_seed_on_hold();
 		$lists_to_add    = [];
 		$lists_to_remove = [];
 		$auto_added      = [];
@@ -1663,7 +1699,7 @@ class Premium_Newsletters {
 			self::process_queued_checks();
 			wp_schedule_event( time(), 'hourly', self::SCHEDULED_HOOK );
 		}
-		if ( self::SEED_DONE !== get_option( self::SEED_OPTION ) && ! wp_next_scheduled( self::SEED_HOOK ) ) {
+		if ( self::SEED_DONE !== get_option( self::SEED_OPTION ) && ! wp_next_scheduled( self::SEED_HOOK ) && ! self::is_seed_on_hold() ) {
 			// Fixes the seed's upper bound now, not when the cron run gets to it.
 			self::get_seed_state();
 			wp_schedule_single_event( time(), self::SEED_HOOK );
@@ -1919,7 +1955,30 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * The seed's progress, started on first read. Null once the seed is done.
+	 * Whether the seed has to wait before it starts: a gate restricts every list, but
+	 * there are no active lists to read, for example because no email provider is
+	 * connected.
+	 *
+	 * The seed fixes its lists when it starts. One started now would miss the lists
+	 * that turn up later, and readers who had left them would be signed up again.
+	 *
+	 * @return bool
+	 */
+	private static function is_seed_on_hold(): bool {
+		if ( false !== get_option( self::SEED_OPTION ) ) {
+			return false;
+		}
+		foreach ( Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish', true ) as $gate ) {
+			if ( array_filter( $gate['content_rules'], [ Content_Rules::class, 'is_all_lists_rule' ] ) ) {
+				return empty( self::get_active_list_ids() );
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The seed's progress, started on first read. Null once the seed is done, and
+	 * while it is on hold.
 	 *
 	 * Fixes two bounds when it starts. Readers registered later have IDs above
 	 * max_user_id, and lists gated later are not in list_ids: automatic sign-up
@@ -1934,6 +1993,9 @@ class Premium_Newsletters {
 		}
 		if ( is_array( $state ) && isset( $state['last_user_id'], $state['max_user_id'], $state['list_ids'] ) ) {
 			return $state;
+		}
+		if ( self::is_seed_on_hold() ) {
+			return null;
 		}
 		$max_user_id = get_users(
 			[

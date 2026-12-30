@@ -1386,6 +1386,39 @@ class Test_Content_Gates extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * An empty `newsletters` rule means every list only on a premium newsletter gate.
+	 * On a content gate it is ignored like any other empty rule: it gates no post by
+	 * itself, and the gate's other rules still apply.
+	 */
+	public function test_empty_newsletters_rule_is_ignored_on_a_content_gate() {
+		$category_id  = $this->factory->category->create();
+		$gated_post   = $this->factory->post->create( [ 'post_category' => [ $category_id ] ] );
+		$ungated_post = $this->factory->post->create();
+		$empty_rule   = [
+			'slug'  => 'newsletters',
+			'value' => [],
+		];
+
+		Content_Rules::update_gate_content_rules( $this->gate_ids[2], [ $empty_rule ] );
+		$this->reset_restriction_cache();
+		$this->assertSame( [], Content_Restriction_Control::get_post_gates( $ungated_post ) );
+
+		Content_Rules::update_gate_content_rules(
+			$this->gate_ids[2],
+			[
+				$empty_rule,
+				[
+					'slug'  => 'category',
+					'value' => [ $category_id ],
+				],
+			]
+		);
+		$this->reset_restriction_cache();
+		$this->assertSame( [ $this->gate_ids[2] ], wp_list_pluck( Content_Restriction_Control::get_post_gates( $gated_post ), 'id' ) );
+		$this->assertSame( [], Content_Restriction_Control::get_post_gates( $ungated_post ) );
+	}
+
+	/**
 	 * A gate with a `newsletters` content rule MUST apply to a post whose
 	 * ID is in the rule's value array.
 	 */
@@ -1578,6 +1611,29 @@ class Test_Content_Gates extends \WP_UnitTestCase {
 			\Newspack_Newsletters::$esp_lists_fixture = [];
 			wp_delete_post( $gate_id, true );
 		}
+	}
+
+	/**
+	 * List IDs that sanitize away must not save as an empty rule, which restricts every
+	 * list. An empty rule in the request is a choice, and saves.
+	 */
+	public function test_sanitize_content_rule_rejects_list_ids_that_sanitize_away() {
+		foreach ( [ [ '' ], [ 0 ], [ [ '7' ] ] ] as $value ) {
+			$sanitized = Content_Gate_API::sanitize_content_rule(
+				[
+					'slug'  => 'newsletters',
+					'value' => $value,
+				]
+			);
+			$this->assertWPError( $sanitized, wp_json_encode( $value ) );
+			$this->assertSame( 'invalid_content_rule_value', $sanitized->get_error_code() );
+		}
+
+		$all_lists = [
+			'slug'  => 'newsletters',
+			'value' => [],
+		];
+		$this->assertSame( $all_lists, Content_Gate_API::sanitize_content_rule( $all_lists ) );
 	}
 
 	/**

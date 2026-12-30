@@ -248,7 +248,25 @@ class Content_Rules {
 	}
 
 	/**
+	 * Whether a premium newsletter gate's rule restricts every list.
+	 *
+	 * "Restrict all lists" is stored as a `newsletters` rule with an empty array, so
+	 * lists created later are covered too. Only that exact value counts: a rule whose
+	 * IDs turn out to be blank or zero must not widen to every list.
+	 *
+	 * @param array $rule Content rule from a premium newsletter gate.
+	 *
+	 * @return bool
+	 */
+	public static function is_all_lists_rule( array $rule ): bool {
+		return 'newsletters' === ( $rule['slug'] ?? '' ) && [] === ( $rule['value'] ?? null );
+	}
+
+	/**
 	 * Get the content rules for a gate.
+	 *
+	 * Rules with an empty array are dropped, except on a premium newsletter gate,
+	 * where one restricts every list. See is_all_lists_rule().
 	 *
 	 * @param int $post_id Gate post ID.
 	 *
@@ -256,19 +274,19 @@ class Content_Rules {
 	 */
 	public static function get_gate_content_rules( $post_id ) {
 		$rules = \get_post_meta( $post_id, 'content_rules', true );
+		if ( ! is_array( $rules ) ) {
+			return [];
+		}
+		$is_newsletter_gate = (bool) \get_post_meta( $post_id, 'is_newsletter', true );
 
-		// Filter out rules with empty array-like values.
-		return is_array( $rules ) ? array_values(
+		return array_values(
 			array_filter(
 				$rules,
-				function( $rule ) {
-					if ( ! isset( $rule['value'] ) || ! is_array( $rule['value'] ) ) {
-						return true;
-					}
-					return count( $rule['value'] ) > 0;
+				function( $rule ) use ( $is_newsletter_gate ) {
+					return [] !== ( $rule['value'] ?? null ) || ( $is_newsletter_gate && self::is_all_lists_rule( $rule ) );
 				}
 			)
-		) : [];
+		);
 	}
 
 	/**

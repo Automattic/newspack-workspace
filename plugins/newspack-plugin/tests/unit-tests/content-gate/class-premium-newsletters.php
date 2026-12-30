@@ -4841,4 +4841,270 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		$render_form->invoke( null, 'reader@example.com', $lists, 1 );
 		return ob_get_clean();
 	}
+
+	// =========================================================================
+	// Group M — gates that restrict every list
+	// =========================================================================
+
+	/**
+	 * Create a gate saved with "Restrict all lists", which stores no list IDs.
+	 *
+	 * @param int[] $product_ids Product IDs for the subscription access rule. 100 is
+	 *                           the one create_reader() gives a subscription to.
+	 *
+	 * @return int Gate post ID.
+	 */
+	private function create_all_lists_gate( array $product_ids = [ 100 ] ): int {
+		return $this->create_newsletter_gate( $product_ids, [] );
+	}
+
+	/**
+	 * Create a list that belongs to an email provider, as lists read from one do.
+	 *
+	 * @param string $status   Post status. A published list is active.
+	 * @param string $provider Provider slug.
+	 *
+	 * @return int List post ID.
+	 */
+	private function create_provider_list( string $status = 'publish', string $provider = 'mailchimp' ): int {
+		$list_id = $this->create_premium_list();
+		wp_update_post(
+			[
+				'ID'          => $list_id,
+				'post_status' => $status,
+			]
+		);
+		update_post_meta( $list_id, \Newspack\Newsletters\Subscription_List::PROVIDER_META, $provider );
+		return $list_id;
+	}
+
+	/**
+	 * Take a check's snapshot of the lists it moved the reader between, by post ID.
+	 *
+	 * @param int $user_id Reader.
+	 *
+	 * @return array{added:string[],removed:string[]} Public list IDs.
+	 */
+	private function check_access_and_get_changes( int $user_id ): array {
+		$this->reset_restriction_cache();
+		\Newspack_Newsletters_Contacts::reset_calls();
+		$this->run_access_check( $user_id );
+		$calls = $this->get_list_calls_for( get_userdata( $user_id )->user_email );
+		return [
+			'added'   => $calls[0]['lists_to_add'] ?? [],
+			'removed' => $calls[0]['lists_to_remove'] ?? [],
+		];
+	}
+
+	/**
+	 * A gate that restricts every list refuses a reader without access on any of them,
+	 * whether or not the list is active, and on a list created after the gate was saved.
+	 */
+	public function test_all_lists_gate_restricts_every_list() {
+		$list_id          = $this->create_premium_list();
+		$inactive_list_id = $this->create_premium_list();
+		wp_update_post(
+			[
+				'ID'          => $inactive_list_id,
+				'post_status' => 'draft',
+			]
+		);
+		$this->create_all_lists_gate();
+		$later_list_id  = $this->create_premium_list();
+		$reader_id      = $this->create_reader( true );
+		$refused_reader = $this->create_reader();
+		$refused_email  = get_userdata( $refused_reader )->user_email;
+
+		wp_set_current_user( $refused_reader );
+		$this->assertSame( [], $this->filter_sign_up( $list_id, $refused_email ) );
+		$this->assertSame( [], $this->filter_sign_up( $inactive_list_id, $refused_email ), 'An inactive list needs access before it goes live.' );
+		$this->assertSame( [], $this->filter_sign_up( $later_list_id, $refused_email ), 'A later list needs access without saving the gate again.' );
+
+		wp_set_current_user( $reader_id );
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->filter_sign_up( $list_id, get_userdata( $reader_id )->user_email ), 'A reader the gate admits can join.' );
+	}
+
+	/**
+	 * An all-lists gate signs readers up to, and takes them off, only the lists they
+	 * could join: active, from the site's current email provider, and not exempt. A
+	 * reader stays on any other list they happen to be on. The check runs from cron,
+	 * so it finds the lists with nobody signed in.
+	 */
+	public function test_all_lists_gate_moves_readers_between_joinable_lists_only() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		update_option( 'newspack_newsletters_service_provider', 'mailchimp' );
+		$list_id = $this->create_provider_list();
+		$others  = [
+			'inactive'       => $this->create_provider_list( 'draft' ),
+			'other provider' => $this->create_provider_list( 'publish', 'active_campaign' ),
+			'exempt'         => $this->create_provider_list(),
+		];
+		update_post_meta( $others['exempt'], Content_Restriction_Control::IS_EXEMPT_META_KEY, true );
+		$this->create_all_lists_gate();
+		$reader_id      = $this->create_reader( true );
+		$refused_reader = $this->create_reader();
+		\Newspack_Newsletters_Subscription::$contact_lists[ get_userdata( $refused_reader )->user_email ] = array_map(
+			fn( $id ) => 'newspack-' . $id,
+			[ $list_id, ...array_values( $others ) ]
+		);
+		wp_set_current_user( 0 );
+
+		$this->assertSame(
+			[
+				'added'   => [ 'newspack-' . $list_id ],
+				'removed' => [],
+			],
+			$this->check_access_and_get_changes( $reader_id )
+		);
+		$this->assertSame(
+			[
+				'added'   => [],
+				'removed' => [ 'newspack-' . $list_id ],
+			],
+			$this->check_access_and_get_changes( $refused_reader )
+		);
+	}
+
+	/**
+	 * A gate that asks nothing of readers restricts nothing, so it signs nobody up
+	 * either. Without that, everyone would be added to every list.
+	 */
+	public function test_all_lists_gate_with_no_access_rule_signs_nobody_up() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		update_option( 'newspack_newsletters_service_provider', 'mailchimp' );
+		$this->create_provider_list();
+		$gate_id = $this->create_all_lists_gate();
+		Content_Gate::update_custom_access_settings( $gate_id, [ 'active' => false ] );
+
+		$this->assertSame( [], $this->check_access_and_get_changes( $this->create_reader() )['added'] );
+	}
+
+	/**
+	 * A reader no gate admits by its own rules, such as an administrator, is judged by
+	 * the gates that cover the list. An all-lists gate covers it without naming it.
+	 */
+	public function test_all_lists_gate_decides_auto_signup_for_a_reader_no_gate_admits() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 0 );
+		update_option( 'newspack_newsletters_service_provider', 'mailchimp' );
+		$list_id = $this->create_provider_list();
+		$this->set_gate_list_settings( $this->create_all_lists_gate(), [ 'auto_signup' => 'on' ] );
+		$admin_id = $this->factory->user->create( [ 'role' => 'administrator' ] );
+
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->check_access_and_get_changes( $admin_id )['added'] );
+	}
+
+	/**
+	 * The seed waits while an all-lists gate exists and none of its lists can be read,
+	 * for example because no email provider is connected. Started then, it would record
+	 * none of them, and readers who had left one would be signed up again later. No
+	 * check signs a reader up while it waits, not even to a list another gate names.
+	 */
+	public function test_seed_waits_until_an_all_lists_gates_lists_can_be_read() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		delete_option( 'newspack_newsletters_service_provider' );
+		$list_id = $this->create_provider_list();
+		$this->create_all_lists_gate();
+		$named_list_id = $this->create_gated_list();
+		$reader_id     = $this->create_reader( true );
+		$this->reset_seed();
+
+		Premium_Newsletters::register_access_check_event();
+		Premium_Newsletters::seed_auto_added_lists();
+		$this->assertFalse( get_option( Premium_Newsletters::SEED_OPTION ), 'The seed has not fixed its lists.' );
+		$this->assertFalse( wp_next_scheduled( Premium_Newsletters::SEED_HOOK ), 'No run is scheduled on every request meanwhile.' );
+		$this->assertSame( [], $this->check_access_and_get_changes( $reader_id )['added'] );
+
+		update_option( 'newspack_newsletters_service_provider', 'mailchimp' );
+		$this->reset_gate_lookups();
+		$this->reset_restriction_cache();
+		Premium_Newsletters::register_access_check_event();
+		Premium_Newsletters::seed_auto_added_lists();
+		$this->assertSame( Premium_Newsletters::SEED_DONE, get_option( Premium_Newsletters::SEED_OPTION ) );
+		$this->assertEqualSets( [ $list_id, $named_list_id ], get_user_meta( $reader_id, Premium_Newsletters::AUTO_ADDED_LISTS_META_KEY, true ) );
+		$this->assertSame( [], $this->check_access_and_get_changes( $reader_id )['added'], 'A reader from before the seed is not signed up.' );
+	}
+
+	/**
+	 * The gates list switches a gate off and on by posting the whole gate back. The
+	 * rule that restricts every list has to survive that, or the gate comes back on
+	 * restricting nothing.
+	 */
+	public function test_all_lists_rule_survives_switching_the_gate_off_and_on() {
+		$gate_id = $this->create_all_lists_gate();
+		$stored  = get_post_meta( $gate_id, 'content_rules', true );
+
+		foreach ( [ 'draft', 'publish' ] as $status ) {
+			$posted = [ 'status' => $status ] + Content_Gate::get_gate( $gate_id );
+			Content_Gate::update_gate_settings( $gate_id, \Newspack\Content_Gate_API::sanitize_gate( $posted ) );
+		}
+
+		$this->assertSame( 'publish', get_post_status( $gate_id ) );
+		$this->assertSame( $stored, get_post_meta( $gate_id, 'content_rules', true ) );
+	}
+
+	/**
+	 * When an all-lists gate outranks a gate for one list, it alone decides that list.
+	 * This is the ranking every gate follows, so a reader who paid for the lower gate's
+	 * product comes off the list. Ranked the other way around, both readers keep it.
+	 */
+	public function test_gate_ranked_first_decides_a_list_an_all_lists_gate_also_covers() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		update_option( 'newspack_newsletters_service_provider', 'mailchimp' );
+		$list_id        = $this->create_provider_list();
+		$all_lists_gate = $this->create_all_lists_gate( [ 100 ] );
+		$one_list_gate  = $this->create_newsletter_gate( [ 200 ], [ $list_id ] );
+		$reader_id      = $this->create_reader();
+		wcs_create_subscription(
+			[
+				'customer_id' => $reader_id,
+				'status'      => 'active',
+				'products'    => [ 200 ],
+			]
+		);
+		\Newspack_Newsletters_Subscription::$contact_lists[ get_userdata( $reader_id )->user_email ] = [ 'newspack-' . $list_id ];
+
+		update_post_meta( $all_lists_gate, 'gate_priority', 0 );
+		update_post_meta( $one_list_gate, 'gate_priority', 1 );
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->check_access_and_get_changes( $reader_id )['removed'] );
+
+		update_post_meta( $all_lists_gate, 'gate_priority', 1 );
+		update_post_meta( $one_list_gate, 'gate_priority', 0 );
+		$this->assertSame( [], $this->check_access_and_get_changes( $reader_id )['removed'] );
+	}
+
+	/**
+	 * Only an empty value means every list. A gate with no newsletters rule, or with a
+	 * value that names no real list, restricts nothing.
+	 *
+	 * @dataProvider data_rules_that_name_no_list
+	 *
+	 * @param array $content_rules Stored content rules.
+	 */
+	public function test_other_rules_that_name_no_list_restrict_nothing( array $content_rules ) {
+		$list_id = $this->create_premium_list();
+		$gate_id = $this->create_all_lists_gate();
+		Content_Rules::update_gate_content_rules( $gate_id, $content_rules );
+
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->filter_sign_up( $list_id, 'visitor@example.com' ) );
+		$this->assertSame( [], array_filter( Premium_Newsletters::get_restricted_lists() ) );
+	}
+
+	/**
+	 * Stored content rules that name no list, yet don't mean every list.
+	 *
+	 * @return array[]
+	 */
+	public function data_rules_that_name_no_list(): array {
+		$rule = fn( $value ) => [
+			[
+				'slug'  => 'newsletters',
+				'value' => $value,
+			],
+		];
+		return [
+			'no rule'    => [ [] ],
+			'a zero ID'  => [ $rule( [ 0 ] ) ],
+			'a blank ID' => [ $rule( [ '' ] ) ],
+		];
+	}
 }
