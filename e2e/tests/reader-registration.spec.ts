@@ -42,8 +42,9 @@ test("Register on the site", {
   await expect(verifyEmailModal).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
   await expect(verifyEmailModal).toBeHidden();
-  await goToMyAccount(page);
-  await clickMyAccountMenuItem(page, "Sign out");
+  // An unverified reader's My Account sends them to the homepage verify modal,
+  // which has no sign-out link, so end the session directly.
+  await page.context().clearCookies();
 
   /**
    * Log in as the previously created reader.
@@ -74,7 +75,7 @@ test("Register on the site", {
   await page.getByPlaceholder("Your First Name").fill("John");
   await page.getByPlaceholder("Your Last Name").click();
   await page.getByPlaceholder("Your Last Name").fill("Doe");
-  await page.getByRole("button", { name: "Update profile" }).click();
+  await page.getByRole("button", { name: "Save profile" }).click();
   await expect(getSnackbar(page, "Profile updated.")).toBeVisible();
   await expect(page.getByPlaceholder("Your First Name")).toHaveValue("John");
   await expect(page.getByPlaceholder("Your Last Name")).toHaveValue("Doe");
@@ -83,12 +84,12 @@ test("Register on the site", {
    * Reader sets up a password.
    */
   await page
-    .getByRole("link", { name: "Create a password" })
+    .getByRole("link", { name: "Add a password" })
     .click();
   await expect(
     getNotice(
       page,
-      "Please check your email inbox for instructions on how to set a new password."
+      "Check your email for a link to set a new password."
     )
   ).toBeVisible();
   await openEmail(page, "Set a new password", emailAddress);
@@ -129,13 +130,13 @@ test("Register on the site", {
    */
   const newEmailAddress = randomEmailAddress();
   await page.locator("#newspack_account_email").fill(newEmailAddress);
-  await page.getByRole("button", { name: "Update profile" }).click();
-  const expectedNotification = `A verification email has been sent to ${newEmailAddress}. Please verify to complete the change.`;
+  await page.getByRole("button", { name: "Save profile" }).click();
+  const expectedNotification = `We sent a link to ${newEmailAddress}. Open it to confirm your new email address.`;
   await expect(getSnackbar(page, expectedNotification)).toBeVisible();
   await openEmail(page, "Confirm email change", newEmailAddress);
   await clickLinkURL(page, "Confirm email change");
   await expect(
-    getNotice(page, "Your email address has been successfully updated.")
+    getNotice(page, "Email address updated.")
   ).toBeVisible();
   await expect(page.locator("#newspack_account_email")).toHaveValue(
     newEmailAddress
