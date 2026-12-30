@@ -1452,6 +1452,8 @@ final class Newspack_Popups_Model {
 			if ( null !== $state_colors ) {
 				$close_button_styles .= '--newspack-lightbox-close-bg-hover: ' . $state_colors['hover'] . '; --newspack-lightbox-close-bg-pressed: ' . $state_colors['pressed'] . ';';
 			}
+		} elseif ( self::is_block_theme() ) {
+			$close_button_styles .= '--newspack-popup-background: ' . ( self::uses_site_background( $popup ) ? 'var(--wp--preset--color--base, #fff)' : $popup['options']['background_color'] ) . ';';
 		}
 
 		$animation_id = 'a_' . $element_id;
