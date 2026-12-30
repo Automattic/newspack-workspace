@@ -24,3 +24,16 @@ function wc_get_page_id( $page ) {
 function wc_get_cart_url() {
 	return 'https://example.org/cart/';
 }
+
+function wc_get_product() {
+	return new class() {
+		/**
+		 * Number of reviews.
+		 *
+		 * @return int
+		 */
+		public function get_review_count() {
+			return $GLOBALS['newspack_block_theme_review_count'] ?? 0;
+		}
+	};
+}

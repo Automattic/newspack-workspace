@@ -45,6 +45,7 @@ final class Shop {
 		\add_filter( 'render_block_woocommerce/product-filter-status', [ __CLASS__, 'hide_single_option_filter' ] );
 		\add_filter( 'render_block_woocommerce/product-image', [ __CLASS__, 'replace_placeholder' ] );
 		\add_filter( 'render_block_woocommerce/product-button', [ __CLASS__, 'add_cart_link' ] );
+		\add_filter( 'render_block_core/details', [ __CLASS__, 'prepare_review_form' ], 10, 2 );
 		\add_filter( 'render_block_woocommerce/breadcrumbs', [ __CLASS__, 'trim_breadcrumbs' ] );
 		\add_filter( 'render_block_core/post-terms', [ __CLASS__, 'hide_repeated_category' ], 10, 2 );
 		\add_filter( 'woocommerce_get_breadcrumb', [ __CLASS__, 'add_shop_breadcrumb' ] );
@@ -346,6 +347,37 @@ final class Shop {
 
 		$product = \wc_get_product( \get_queried_object_id() );
 		return $product && $product->get_review_count() > 0;
+	}
+
+	/**
+	 * Give the disclosure around the review form the look of a button, and open it for a
+	 * reader who follows a link to reply. Browsers open it themselves for a link to the
+	 * form. When WooCommerce says who may leave a review instead of showing the form, that
+	 * message needs no disclosure.
+	 *
+	 * @param string $block_content Block markup.
+	 * @param array  $block         Parsed block.
+	 * @return string
+	 */
+	public static function prepare_review_form( $block_content, $block ) {
+		$classes = preg_split( '/\s+/', (string) ( $block['attrs']['className'] ?? '' ) );
+		if ( ! in_array( 'newspack-product__review-form', $classes, true ) ) {
+			return $block_content;
+		}
+
+		if ( ! str_contains( $block_content, '<form' ) ) {
+			return (string) preg_replace( '#^\s*<details\b[^>]*>\s*<summary\b.*?</summary>|</details>\s*$#s', '', $block_content );
+		}
+
+		$tags = new \WP_HTML_Tag_Processor( $block_content );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only looks at whether the address has the parameter.
+		if ( $tags->next_tag( 'details' ) && isset( $_GET['replytocom'] ) ) {
+			$tags->set_attribute( 'open', true );
+		}
+		if ( $tags->next_tag( 'summary' ) ) {
+			$tags->add_class( 'wp-element-button' );
+		}
+		return $tags->get_updated_html();
 	}
 
 	/**

@@ -25,7 +25,7 @@ class Test_Shop extends WP_UnitTestCase {
 	 * Resets the request and the mocks.
 	 */
 	public function tear_down() {
-		unset( $GLOBALS['newspack_block_theme_shop_page'], $GLOBALS['newspack_block_theme_wc_conditionals'], $GLOBALS['newspack_block_theme_wc_pages'] );
+		unset( $GLOBALS['newspack_block_theme_shop_page'], $GLOBALS['newspack_block_theme_wc_conditionals'], $GLOBALS['newspack_block_theme_wc_pages'], $GLOBALS['newspack_block_theme_review_count'] );
 		$_GET = [];
 		wp_dequeue_style( Shop::STYLE_HANDLE );
 		parent::tear_down();
@@ -265,6 +265,50 @@ class Test_Shop extends WP_UnitTestCase {
 		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack-block-theme/hidden-product-details' );
 		$this->assertStringContainsString( 'id="reviews"', $pattern['content'] );
 		$this->assertFalse( Shop::has_reviews() );
+	}
+
+	/**
+	 * The review form starts closed once there are reviews, and is in plain sight before.
+	 */
+	public function test_review_form_is_closed_when_there_are_reviews() {
+		$closed = $this->get_details_pattern( 2 );
+		$this->assertStringContainsString( '<details class="wp-block-details newspack-product__review-form"><summary>', $closed );
+		$this->assertSame( 1, substr_count( $closed, '<!-- wp:woocommerce/product-review-form /-->' ) );
+
+		$open = $this->get_details_pattern( 0 );
+		$this->assertStringNotContainsString( '<details', $open );
+		$this->assertSame( 1, substr_count( $open, '<!-- wp:woocommerce/product-review-form /-->' ) );
+	}
+
+	/**
+	 * Markup of the product details for a product with the given number of reviews.
+	 *
+	 * @param int $reviews Number of reviews.
+	 * @return string
+	 */
+	private function get_details_pattern( $reviews ) {
+		$GLOBALS['newspack_block_theme_shop_page']    = 'product';
+		$GLOBALS['newspack_block_theme_review_count'] = $reviews;
+		ob_start();
+		include dirname( __DIR__ ) . '/patterns/hidden-product-details.php';
+		return ob_get_clean();
+	}
+
+	/**
+	 * The review form opens for a reply, and a message in its place shows right away.
+	 */
+	public function test_review_form_opens_for_a_reply() {
+		$block   = [ 'attrs' => [ 'className' => 'newspack-product__review-form' ] ];
+		$details = '<details class="wp-block-details"><summary>Write a review</summary>%s</details>';
+		$form    = sprintf( $details, '<form></form>' );
+		$this->assertStringContainsString( '<details class="wp-block-details"><summary class="wp-element-button">', Shop::prepare_review_form( $form, $block ) );
+		$this->assertSame( $form, Shop::prepare_review_form( $form, [ 'attrs' => [] ] ) );
+
+		$message = '<p>Only customers who have purchased this product may leave a review.</p>';
+		$this->assertSame( $message, Shop::prepare_review_form( sprintf( $details, $message ), $block ) );
+
+		$_GET = [ 'replytocom' => '5' ];
+		$this->assertStringContainsString( '<details open', Shop::prepare_review_form( $form, $block ) );
 	}
 
 	/**

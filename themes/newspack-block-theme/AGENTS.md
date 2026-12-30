@@ -35,6 +35,8 @@ Post lists use the Content Loop (`newspack-blocks/content-loop`). Its stand-in s
 
 The styles are in `src/scss/woocommerce/`, built to `dist/woocommerce.css` and loaded on shop pages and wherever a Product Collection block renders. Product pictures are never cropped. The `frame` and `picture` mixins (`_frame.scss`) put them on a light surface in every scheme, dark mode and dark style variations included, and multiply them into it so a white studio background disappears. In lists the frame is a square. On a product it takes the height of the picture being shown, and the description runs below the gallery while the buying column stays in view.
 
+Once a product has reviews, the form to add one waits behind a Details block, which `Shop::prepare_review_form()` turns into a button. The browser opens it for a link to `#respond` or `#review_form`.
+
 ## Gotchas
 
 - **`npm run lint` skips PHP.** Lint PHP from the workspace root (see the root guide).

@@ -63,7 +63,13 @@ $newspack_reviews_open = \Newspack_Block_Theme\Shop::has_reviews();
 <!-- wp:woocommerce/product-reviews-pagination-next /-->
 <!-- /wp:woocommerce/product-reviews-pagination -->
 
-<!-- wp:woocommerce/product-review-form /--></div>
+<?php if ( $newspack_reviews_open ) : ?>
+<!-- wp:details {"className":"newspack-product__review-form"} -->
+<details class="wp-block-details newspack-product__review-form"><summary><?php esc_html_e( 'Write a review', 'newspack-block-theme' ); ?></summary><!-- wp:woocommerce/product-review-form /--></details>
+<!-- /wp:details -->
+<?php else : ?>
+<!-- wp:woocommerce/product-review-form /-->
+<?php endif; ?></div>
 <!-- /wp:woocommerce/product-reviews --></div>
 <!-- /wp:group --></div>
 <!-- /wp:accordion-panel --></div>

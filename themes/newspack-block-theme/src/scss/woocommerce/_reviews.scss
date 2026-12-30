@@ -1,4 +1,5 @@
 @use "../mixins";
+@use "buttons";
 
 :root .newspack-product .wp-block-accordion-panel > [id] {
 	scroll-margin-block-start: calc(var(--wp-admin--admin-bar--height, 0px) + var(--wp--preset--spacing--80) + var(--wp--preset--spacing--50));
@@ -41,6 +42,26 @@
 	a {
 		color: inherit;
 		text-decoration: none;
+	}
+}
+
+:root .newspack-product__review-form {
+	> summary {
+		@include buttons.outline-button;
+		display: inline-flex;
+		list-style: none;
+
+		&::-webkit-details-marker {
+			display: none;
+		}
+
+		&:focus-visible {
+			@include mixins.focus-edge(currentcolor, $halo: mixins.$focus-color);
+		}
+	}
+
+	&[open] > summary {
+		margin-block-end: var(--wp--preset--spacing--40);
 	}
 }
 
