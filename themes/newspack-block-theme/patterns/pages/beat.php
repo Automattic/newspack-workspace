@@ -24,12 +24,12 @@
 <p class="has-x-large-font-size"><?php esc_html_e( 'I cover [housing] in [your area]: [who builds it, who can afford it and who decides].', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
-<!-- wp:heading {"metadata":{"name":"<?php esc_attr_e( 'Reporter name', 'newspack-block-theme' ); ?>","bindings":{"content":{"source":"newspack-blocks/author","args":{"key":"name"}}}},"className":"author-name","fontSize":"medium"} -->
-<h2 class="wp-block-heading author-name has-medium-font-size"></h2>
+<!-- wp:heading {"metadata":{"name":"<?php esc_attr_e( 'Reporter name', 'newspack-block-theme' ); ?>","bindings":{"content":{"source":"newspack-blocks/author","args":{"key":"name"}}}},"fontSize":"medium"} -->
+<h2 class="wp-block-heading has-medium-font-size"></h2>
 <!-- /wp:heading -->
 
-<!-- wp:paragraph {"metadata":{"name":"<?php esc_attr_e( 'Biography', 'newspack-block-theme' ); ?>","bindings":{"content":{"source":"newspack-blocks/author","args":{"key":"bio"}}}},"className":"author-bio","textColor":"contrast-2","fontSize":"small"} -->
-<p class="author-bio has-contrast-2-color has-text-color has-small-font-size"></p>
+<!-- wp:paragraph {"metadata":{"name":"<?php esc_attr_e( 'Biography', 'newspack-block-theme' ); ?>","bindings":{"content":{"source":"newspack-blocks/author","args":{"key":"bio"}}}},"textColor":"contrast-2","fontSize":"small"} -->
+<p class="has-contrast-2-color has-text-color has-small-font-size"></p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:column --></div>
 <!-- /wp:columns -->
@@ -40,7 +40,7 @@
 <!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Story', 'newspack-block-theme' ); ?>"},"style":{"spacing":{"blockGap":"var:preset|spacing|50"}},"layout":{"type":"constrained"}} -->
 <div class="wp-block-group"><!-- wp:columns {"style":{"spacing":{"blockGap":{"top":"var:preset|spacing|20","left":"var:preset|spacing|50"}}}} -->
 <div class="wp-block-columns"><!-- wp:column {"width":"25%","style":{"spacing":{"blockGap":"var:preset|spacing|20"}}} -->
-<div class="wp-block-column" style="flex-basis:25%"><!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}},"textColor":"contrast-2","fontSize":"x-small"} /--></div>
+<div class="wp-block-column" style="flex-basis:25%"><!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}},"style":{"spacing":{"margin":{"top":"var:preset|spacing|20"}}},"textColor":"contrast-2","fontSize":"x-small"} /--></div>
 <!-- /wp:column -->
 
 <!-- wp:column {"width":"75%","style":{"spacing":{"blockGap":"var:preset|spacing|20"}}} -->
@@ -55,17 +55,20 @@
 <!-- /wp:newspack-blocks/content-loop-item -->
 <!-- /wp:newspack-blocks/content-loop -->
 
-<!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Request for tips', 'newspack-block-theme' ); ?>"},"align":"full","className":"is-style-section-accent","style":{"spacing":{"margin":{"top":"var:preset|spacing|80"},"padding":{"top":"var:preset|spacing|80","bottom":"var:preset|spacing|80"},"blockGap":"var:preset|spacing|40"}},"layout":{"type":"constrained"}} -->
+<!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Request for tips', 'newspack-block-theme' ); ?>"},"align":"full","className":"is-style-section-accent","style":{"spacing":{"margin":{"top":"var:preset|spacing|80"},"padding":{"top":"var:preset|spacing|80","bottom":"var:preset|spacing|80"},"blockGap":"var:preset|spacing|50"}},"layout":{"type":"constrained"}} -->
 <div class="wp-block-group alignfull is-style-section-accent" style="margin-top:var(--wp--preset--spacing--80);padding-top:var(--wp--preset--spacing--80);padding-bottom:var(--wp--preset--spacing--80)"><!-- wp:heading {"fontSize":"xxx-large"} -->
 <h2 class="wp-block-heading has-xxx-large-font-size"><?php esc_html_e( 'What do you know?', 'newspack-block-theme' ); ?></h2>
 <!-- /wp:heading -->
 
-<!-- wp:paragraph -->
-<p><?php esc_html_e( 'You may know something I do not. Right now I am trying to find out:', 'newspack-block-theme' ); ?></p>
-<!-- /wp:paragraph -->
+<!-- wp:columns {"metadata":{"name":"<?php esc_attr_e( 'Questions', 'newspack-block-theme' ); ?>"},"style":{"spacing":{"blockGap":{"top":"var:preset|spacing|40","left":"var:preset|spacing|50"}}}} -->
+<div class="wp-block-columns"><!-- wp:column {"width":"25%","style":{"spacing":{"blockGap":"var:preset|spacing|40"}}} -->
+<div class="wp-block-column" style="flex-basis:25%"><!-- wp:paragraph {"fontSize":"small"} -->
+<p class="has-small-font-size"><?php esc_html_e( 'You may know something I do not. Right now I am trying to find out:', 'newspack-block-theme' ); ?></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:column -->
 
-<!-- wp:group {"metadata":{"name":"<?php esc_attr_e( 'Questions', 'newspack-block-theme' ); ?>"},"style":{"spacing":{"blockGap":"var:preset|spacing|30"}},"layout":{"type":"default"}} -->
-<div class="wp-block-group"><!-- wp:paragraph {"fontSize":"x-large"} -->
+<!-- wp:column {"width":"75%","style":{"spacing":{"blockGap":"var:preset|spacing|40"}}} -->
+<div class="wp-block-column" style="flex-basis:75%"><!-- wp:paragraph {"fontSize":"x-large"} -->
 <p class="has-x-large-font-size"><?php esc_html_e( '[Has your rent gone up this year? By how much?]', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
@@ -82,9 +85,8 @@
 <!-- /wp:separator -->
 
 <!-- wp:paragraph {"fontSize":"x-large"} -->
-<p class="has-x-large-font-size"><?php esc_html_e( '[Do you work for the city or a landlord, and see something we should?]', 'newspack-block-theme' ); ?></p>
-<!-- /wp:paragraph --></div>
-<!-- /wp:group -->
+<p class="has-x-large-font-size"><?php esc_html_e( '[Do you work for the city or for a landlord? What should I know?]', 'newspack-block-theme' ); ?></p>
+<!-- /wp:paragraph -->
 
 <!-- wp:buttons -->
 <div class="wp-block-buttons"><!-- wp:button {"metadata":{"name":"<?php esc_attr_e( 'Button: link to your email address or tip form', 'newspack-block-theme' ); ?>"}} -->
@@ -93,13 +95,15 @@
 <!-- /wp:buttons -->
 
 <!-- wp:paragraph {"fontSize":"small"} -->
-<p class="has-small-font-size"><?php esc_html_e( '[Or call or text (000) 000-0000. Tell me if you do not want your name used.]', 'newspack-block-theme' ); ?></p>
+<p class="has-small-font-size"><?php esc_html_e( '[You can also call or text (000) 000-0000. Tell me if you do not want your name used.]', 'newspack-block-theme' ); ?></p>
 <!-- /wp:paragraph --></div>
+<!-- /wp:column --></div>
+<!-- /wp:columns --></div>
 <!-- /wp:group -->
 
-<!-- wp:newspack-blocks/content-loop {"metadata":{"name":"<?php esc_attr_e( 'All the work: choose the same category', 'newspack-block-theme' ); ?>"},"postsToShow":10,"moreButton":true,"style":{"spacing":{"margin":{"top":"var:preset|spacing|80"}}}} -->
+<!-- wp:newspack-blocks/content-loop {"metadata":{"name":"<?php esc_attr_e( 'Earlier stories: choose the same category', 'newspack-block-theme' ); ?>"},"postsToShow":10,"moreButton":true,"style":{"spacing":{"margin":{"top":"var:preset|spacing|80"}}}} -->
 <!-- wp:heading {"fontSize":"xx-large"} -->
-<h2 class="wp-block-heading has-xx-large-font-size"><?php esc_html_e( 'Everything on [housing]', 'newspack-block-theme' ); ?></h2>
+<h2 class="wp-block-heading has-xx-large-font-size"><?php esc_html_e( 'More on [housing]', 'newspack-block-theme' ); ?></h2>
 <!-- /wp:heading -->
 
 <!-- wp:newspack-blocks/content-loop-item {"className":"is-style-borders","style":{"spacing":{"blockGap":"var:preset|spacing|40"}},"layout":{"type":"default"}} -->

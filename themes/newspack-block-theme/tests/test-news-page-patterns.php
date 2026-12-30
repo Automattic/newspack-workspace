@@ -92,7 +92,7 @@ class Test_News_Page_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The patterns use the site's own type and need no styles of their own.
+	 * The patterns use the site's own type and existing block styles, and need no CSS.
 	 *
 	 * @dataProvider news_patterns
 	 *
@@ -101,7 +101,10 @@ class Test_News_Page_Patterns extends WP_UnitTestCase {
 	public function test_uses_the_sites_own_type_and_styles( $name ) {
 		foreach ( $this->flatten( $this->get_blocks( $name ) ) as $block ) {
 			$this->assertArrayNotHasKey( 'typography', $block['attrs']['style'] ?? [], $block['blockName'] );
-			$this->assertStringNotContainsString( 'newspack-', $block['attrs']['className'] ?? '' );
+			$this->assertArrayNotHasKey( 'css', $block['attrs']['style'] ?? [], $block['blockName'] );
+			foreach ( array_filter( explode( ' ', $block['attrs']['className'] ?? '' ) ) as $class ) {
+				$this->assertStringStartsWith( 'is-style-', $class, $block['blockName'] );
+			}
 		}
 	}
 
