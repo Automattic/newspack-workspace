@@ -121,7 +121,7 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 
 			let body = new FormData( form );
 			let flowCompleted = false; // Guard to prevent re-running endLoginFlow
-			let awaitingResponse = false; // Set while the form's own registration request is pending
+			let registrationPending = false; // Set while the form's own registration request is pending
 			// Present in the registration markup; assert type and non-null at the DOM boundary.
 			const messageElement = container.querySelector( '.newspack-registration__response' ) as HTMLElement;
 			const submitElement = form.querySelector( 'button[type="submit"]' );
@@ -331,9 +331,9 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 				const submitForm = () => {
 					// The auth cookie arrives with the response headers, before the body is read. Keep the
 					// 'reader' listener from ending the flow as an existing reader's login until then.
-					awaitingResponse = true;
+					registrationPending = true;
 					const endWithResponse = ( message: string, status: number, data: RegistrationResponseData | null = null ) => {
-						awaitingResponse = false;
+						registrationPending = false;
 						form.endLoginFlow( message, status, data );
 					};
 					fetch( form.getAttribute( 'action' ) || window.location.pathname, {
@@ -365,7 +365,7 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 			} );
 
 			readerActivation.on( 'reader', ( { detail } ) => {
-				if ( detail.authenticated && ! flowCompleted && ! awaitingResponse ) {
+				if ( detail.authenticated && ! flowCompleted && ! registrationPending ) {
 					form.endLoginFlow( null, 200, { existing_user: true } );
 				}
 			} );
