@@ -527,7 +527,7 @@ class Newspack_Test_Subscriptions_Confirmation extends WP_UnitTestCase {
 				]
 			)
 		);
-		$privacy = get_the_privacy_policy_link();
+		$privacy = sprintf( '<a href="%s" target="_blank">Privacy</a>', esc_url( get_privacy_policy_url() ) );
 		$this->assertSame( "You must accept our $link and $privacy to continue with your purchase.", $this->filter_block( $checkbox )['attrs']['termsText'] );
 	}
 

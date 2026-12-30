@@ -440,9 +440,12 @@ class Subscriptions_Confirmation {
 		if ( $terms_url && untrailingslashit( $terms_url ) !== untrailingslashit( $url ) ) {
 			$links[] = sprintf( '<a href="%s" target="_blank">%s</a>', esc_url( $terms_url ), esc_html( get_the_title( $terms_page_id ) ) );
 		}
-		$links[] = $link;
-		$links[] = get_the_privacy_policy_link();
-		$agreed  = wp_sprintf( '%l', array_filter( $links ) );
+		$links[]     = $link;
+		$privacy_url = get_privacy_policy_url();
+		if ( $privacy_url ) {
+			$links[] = sprintf( '<a href="%s" target="_blank">%s</a>', esc_url( $privacy_url ), esc_html( get_the_title( get_option( 'wp_page_for_privacy_policy' ) ) ) );
+		}
+		$agreed = wp_sprintf( '%l', $links );
 		return $is_checkbox
 			/* translators: %s: links to the site's terms and privacy pages. */
 			? sprintf( __( 'You must accept our %s to continue with your purchase.', 'newspack-plugin' ), $agreed )
