@@ -15,6 +15,9 @@ defined( 'ABSPATH' ) || exit;
  * The checkout form submits these params with the order, in hidden inputs. The Checkout
  * block and the wallet buttons create the order through the Store API, which receives
  * none of them, so they are kept in the customer session from the time the checkout loads.
+ *
+ * Attribution is last touch within the WooCommerce session: the params of a checkout the
+ * reader abandoned can land on a later wallet order, if no other checkout load replaced them.
  */
 final class WooCommerce_Checkout_Attribution {
 	/**
