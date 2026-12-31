@@ -455,8 +455,7 @@ class Subscribe_Block_Response_Test extends WP_UnitTestCase {
 	 * and no dependency on how this harness converts one. A generic catch on
 	 * the redirect branch would also swallow an unrelated warning introduced
 	 * there later — e.g. an undefined-array-key read while building
-	 * `$args_to_remove` — and this test is the only one that exercises that
-	 * branch, so such a regression would otherwise sit behind a green run
+	 * `$args_to_remove` — and such a regression would sit behind a green run
 	 * indefinitely. Catching only Newspack_Newsletters_Subscribe_Block_Redirect_Interrupt closes
 	 * that gap: nothing else thrown in the branch is this exception type, so
 	 * it propagates and fails the test instead of being absorbed here.

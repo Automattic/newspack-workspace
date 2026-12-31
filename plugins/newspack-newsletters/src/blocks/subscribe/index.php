@@ -413,12 +413,6 @@ function render_form( $attrs, $lists ) {
 		if ( isset( $_REQUEST['message'] ) ) {
 			$message = \sanitize_text_field( $_REQUEST['message'] );
 		}
-		if ( isset( $_REQUEST['npe'] ) ) {
-			$email = \sanitize_text_field( $_REQUEST['npe'] );
-		}
-		if ( isset( $_REQUEST['lists'] ) && is_array( $_REQUEST['lists'] ) ) {
-			$list_map = array_flip( array_map( 'sanitize_text_field', $_REQUEST['lists'] ) );
-		}
 	}
 
 	// Handle checkbox checked state.
@@ -467,7 +461,8 @@ function render_form( $attrs, $lists ) {
 				</ul>
 			</div>
 		<?php elseif ( ! $subscribed ) : ?>
-			<form id="<?php echo esc_attr( get_form_id() ); ?>" data-newspack-recaptcha="newspack_newsletter_signup">
+			<?php // Submitted by view.js, or by the browser when that script is late, blocked or off. POST keeps the reader's details out of the URL in the second case. ?>
+			<form id="<?php echo esc_attr( get_form_id() ); ?>" method="post" data-newspack-recaptcha="newspack_newsletter_signup">
 				<input type="hidden" name="<?php echo esc_attr( FORM_ACTION ); ?>" value="1" />
 				<?php
 				/**
@@ -727,7 +722,11 @@ function sanitize_button_color( $color ) {
 }
 
 /**
- * Send the form response to the client, whether it's a JSON or GET request.
+ * Send the form response to the client: JSON to the block's script, or a redirect
+ * back to the page when the browser submitted the form itself.
+ *
+ * The redirect URL reaches analytics tools, server logs and browser history, so it
+ * carries the outcome and nothing the reader typed.
  *
  * @param mixed $data The response to send to the client.
  */
@@ -758,18 +757,24 @@ function send_form_response( $data ) {
 			\wp_send_json( $data, 200 );
 			exit;
 		}
-	} elseif ( isset( $_SERVER['REQUEST_METHOD'] ) && 'GET' === $_SERVER['REQUEST_METHOD'] ) {
+	} elseif ( isset( $_SERVER['REQUEST_METHOD'] ) && in_array( $_SERVER['REQUEST_METHOD'], [ 'GET', 'POST' ], true ) ) {
+		// GET still arrives from pages cached before the form submitted by POST, with
+		// every field in the URL. `message` is an earlier attempt's error.
 		$args_to_remove = [
 			'_wp_http_referer',
 			FORM_ACTION,
+			'npe',
+			'email',
+			'name',
+			'last_name',
+			'lists',
+			'message',
 		];
 
 		$args = [ 'newspack_newsletters_subscribed' => $is_error ? '0' : '1' ];
 
 		if ( $is_error ) {
 			$args['message'] = $data->get_error_code();
-		} else {
-			$args_to_remove = array_merge( $args_to_remove, [ 'email', 'lists' ] );
 		}
 
 		\wp_safe_redirect(
