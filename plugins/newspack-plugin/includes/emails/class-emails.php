@@ -1486,33 +1486,133 @@ class Emails {
 				]
 			);
 
+			$brand_colors = [
+				'primary'   => [
+					'previous'      => $previous_value['primary_color_hex'],
+					'updated'       => $updated_value['primary_color_hex'],
+					'previous_text' => $previous_primary_text,
+				],
+				'secondary' => [
+					'previous'      => $previous_value['secondary_color_hex'],
+					'updated'       => $updated_value['secondary_color_hex'],
+					'previous_text' => $previous_secondary_text,
+				],
+			];
+
 			foreach ( $templates as $template ) {
 				// Find/replace the old hex values with the new ones in the rendered email HTML.
 				$email_html = get_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, true );
-				$email_html = str_replace(
-					[
-						$previous_value['primary_color_hex'],
-						$previous_primary_text,
-						newspack_adjust_brightness( $previous_value['primary_color_hex'], -40 ),
-						$previous_value['secondary_color_hex'],
-						$previous_secondary_text,
-						newspack_adjust_brightness( $previous_value['secondary_color_hex'], -40 ),
-					],
-					[
-						$updated_value['primary_color_hex'],
-						newspack_get_color_contrast( $updated_value['primary_color_hex'] ),
-						newspack_adjust_brightness( $updated_value['primary_color_hex'], -40 ),
-						$updated_value['secondary_color_hex'],
-						newspack_get_color_contrast( $updated_value['secondary_color_hex'] ),
-						newspack_adjust_brightness( $updated_value['secondary_color_hex'], -40 ),
-					],
-					$email_html
-				);
+				$email_html = self::swap_brand_colors( (string) $email_html, $brand_colors );
 				update_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, $email_html );
 
 				wp_update_post( [ 'ID' => $template->ID ] );
 			}
 		}
+	}
+
+	/**
+	 * Replace the previous brand colors with the updated ones in rendered email HTML.
+	 *
+	 * Every color is replaced at most once, so an updated color that equals another
+	 * previous one is left alone. When both brand colors had the same text color, the
+	 * palette class or the closest background decides which one a text color belongs to.
+	 * Text on any other background then keeps its color.
+	 *
+	 * @param string  $html         Rendered email HTML.
+	 * @param array[] $brand_colors Colors keyed by `primary` and `secondary`, each with `previous`,
+	 *                              `updated` and `previous_text`.
+	 *
+	 * @return string Updated HTML, or the original HTML if it can't be parsed.
+	 */
+	private static function swap_brand_colors( $html, $brand_colors ) {
+		$hex_map   = [];
+		$owners    = [];
+		$text_maps = [];
+		foreach ( $brand_colors as $slug => $color ) {
+			if ( empty( $color['previous'] ) || empty( $color['updated'] ) ) {
+				continue;
+			}
+			$swaps = [
+				$color['previous'] => $color['updated'],
+				newspack_adjust_brightness( $color['previous'], -40 ) => newspack_adjust_brightness( $color['updated'], -40 ),
+			];
+			foreach ( $swaps as $previous => $updated ) {
+				$previous = strtolower( $previous );
+				if ( ! isset( $hex_map[ $previous ] ) ) {
+					$hex_map[ $previous ] = $updated;
+					$owners[ $previous ]  = $slug;
+				}
+			}
+			$text_maps[ $color['previous_text'] ][ $slug ] = newspack_get_color_contrast( $color['updated'] );
+		}
+		if ( empty( $hex_map ) ) {
+			return $html;
+		}
+
+		$hex_pattern        = '/(?:' . implode( '|', array_map( 'preg_quote', array_keys( $hex_map ) ) ) . ')(?![0-9a-f])/i';
+		$text_pattern       = '/((?:\.has-(primary|secondary)-text-color\s*\{\s*color)?:\s*|color=["\'])(black|white)(?![\w-])/';
+		$icon_pattern       = '/(\/)()(black|white)(?=-[a-z]+\.png)/';
+		$background_pattern = '/(?:background(?:-color)?\s*:|bgcolor=["\'])\s*(?!transparent|none|inherit)([^;"\'\s]+)/i';
+		$void_elements      = [ 'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr' ];
+
+		// Open elements, each with the brand color behind its content, or null.
+		$stack = [];
+
+		$swapped = preg_replace_callback(
+			'/<!--.*?-->|<(\/?)([a-z][a-z0-9:]*)(?:[^>"\']|"[^"]*"|\'[^\']*\')*+>|[^<]++/is',
+			function ( $matches ) use ( &$stack, $hex_map, $owners, $text_maps, $hex_pattern, $text_pattern, $icon_pattern, $background_pattern, $void_elements ) {
+				$token  = $matches[0];
+				$parent = end( $stack );
+				$owner  = $parent ? $parent['owner'] : null;
+				$tag    = strtolower( $matches[2] ?? '' );
+
+				if ( ! $tag && 0 !== strpos( $token, '<!--' ) && ( ! $parent || 'style' !== $parent['tag'] ) ) {
+					return $token;
+				}
+
+				if ( $tag && $matches[1] ) {
+					$open = array_keys( array_column( $stack, 'tag' ), $tag, true );
+					if ( $open ) {
+						$stack = array_slice( $stack, 0, end( $open ) );
+					}
+					return $token;
+				}
+
+				if ( $tag ) {
+					if ( preg_match_all( $background_pattern, $token, $backgrounds ) ) {
+						$owner = $owners[ strtolower( end( $backgrounds[1] ) ) ] ?? null;
+					}
+					if ( ! in_array( $tag, $void_elements, true ) && '/>' !== substr( $token, -2 ) ) {
+						$stack[] = [
+							'tag'   => $tag,
+							'owner' => $owner,
+						];
+					}
+				}
+
+				$token = preg_replace_callback(
+					$hex_pattern,
+					function ( $hex ) use ( $hex_map ) {
+						return $hex_map[ strtolower( $hex[0] ) ];
+					},
+					$token
+				);
+				return preg_replace_callback(
+					[ $text_pattern, $icon_pattern ],
+					function ( $text ) use ( $text_maps, $owner ) {
+						$updated = $text_maps[ $text[3] ] ?? [];
+						if ( ! $text[2] && 1 === count( array_unique( $updated ) ) ) {
+							return $text[1] . reset( $updated );
+						}
+						return $text[1] . ( $updated[ $text[2] ? $text[2] : (string) $owner ] ?? $text[3] );
+					},
+					$token
+				);
+			},
+			$html
+		);
+
+		return $swapped ?? $html;
 	}
 
 	/**

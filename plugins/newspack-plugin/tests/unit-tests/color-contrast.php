@@ -86,4 +86,114 @@ class Newspack_Test_Color_Contrast extends WP_UnitTestCase {
 			get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true )
 		);
 	}
+
+	/**
+	 * Data provider: saved email HTML before and after a brand color change.
+	 *
+	 * @return array[]
+	 */
+	public function email_color_swap_provider() {
+		$two_sections = '<div style="background:%1$s"><p style="color:%2$s">A</p></div><div style="background:%3$s"><p style="color:%4$s">B</p></div>';
+		return [
+			'primary and secondary trade places'         => [
+				[ '#ffcc00', '#222222' ],
+				[ '#222222', '#ffcc00' ],
+				sprintf( $two_sections, '#ffcc00', 'black', '#222222', 'white' ),
+				sprintf( $two_sections, '#222222', 'white', '#ffcc00', 'black' ),
+			],
+			'shared text color, only primary changes'    => [
+				[ '#3366cc', '#222222' ],
+				[ '#ffcc00', '#222222' ],
+				sprintf( $two_sections, '#3366cc', 'white', '#222222', 'white' ),
+				sprintf( $two_sections, '#ffcc00', 'black', '#222222', 'white' ),
+			],
+			'shared text color, only secondary changes'  => [
+				[ '#3366cc', '#222222' ],
+				[ '#3366cc', '#ffcc00' ],
+				sprintf( $two_sections, '#3366cc', 'white', '#222222', 'white' ),
+				sprintf( $two_sections, '#3366cc', 'white', '#ffcc00', 'black' ),
+			],
+			'secondary button inside a primary section'  => [
+				[ '#3366cc', '#222222' ],
+				[ '#ffcc00', '#222222' ],
+				'<div style="background:#3366cc"><br><a style="background:#222222;color:white">Go</a><p style="color:white">A</p></div>',
+				'<div style="background:#ffcc00"><br><a style="background:#222222;color:white">Go</a><p style="color:black">A</p></div>',
+			],
+			'social icons follow their section'          => [
+				[ '#3366cc', '#222222' ],
+				[ '#ffcc00', '#222222' ],
+				'<div style="background:#3366cc"><table style="background:transparent"><tr><td><img src="/assets/white-facebook.png"></td></tr></table></div>',
+				'<div style="background:#ffcc00"><table style="background:transparent"><tr><td><img src="/assets/black-facebook.png"></td></tr></table></div>',
+			],
+			'shared text color away from brand sections' => [
+				[ '#3366cc', '#222222' ],
+				[ '#ffcc00', '#222222' ],
+				'<div style="background:#3366cc"><div style="background:#444444"><p style="color:white">A</p></div></div>',
+				'<div style="background:#ffcc00"><div style="background:#444444"><p style="color:white">A</p></div></div>',
+			],
+			'Outlook markup and style rules'             => [
+				[ '#ffcc00', '#222222' ],
+				[ '#222222', '#ffcc00' ],
+				'<style>a > b { color: #ffcc00; }</style><!--[if mso | IE]><table bgcolor="#222222"><tr><td><![endif]--><p>A</p><!--[if mso | IE]></td></tr></table><![endif]-->',
+				'<style>a > b { color: #222222; }</style><!--[if mso | IE]><table bgcolor="#ffcc00"><tr><td><![endif]--><p>A</p><!--[if mso | IE]></td></tr></table><![endif]-->',
+			],
+			'palette rules follow their class name'      => [
+				[ '#3366cc', '#222222' ],
+				[ '#ffcc00', '#222222' ],
+				'<style>.has-primary-text-color { color: white; } .has-secondary-text-color { color: white; }</style>',
+				'<style>.has-primary-text-color { color: black; } .has-secondary-text-color { color: white; }</style>',
+			],
+			'words and properties are not colors'        => [
+				[ '#3366cc', '#222222' ],
+				[ '#ffcc00', '#eeeeee' ],
+				'<p class="has-white-color" style="white-space:nowrap">A white paper</p>',
+				'<p class="has-white-color" style="white-space:nowrap">A white paper</p>',
+			],
+			'short hex is not a prefix of a longer one'  => [
+				[ '#fff', '#222222' ],
+				[ '#ffcc00', '#222222' ],
+				'<p style="background:#fff">A</p><p style="background:#ffffff">B</p>',
+				'<p style="background:#ffcc00">A</p><p style="background:#ffffff">B</p>',
+			],
+		];
+	}
+
+	/**
+	 * Test that each color in a saved email follows its own brand color.
+	 *
+	 * @dataProvider email_color_swap_provider
+	 *
+	 * @param string[] $previous Previous primary and secondary colors.
+	 * @param string[] $updated  Updated primary and secondary colors.
+	 * @param string   $html     Saved email HTML.
+	 * @param string   $expected Expected email HTML.
+	 */
+	public function test_email_template_color_swap( $previous, $updated, $html, $expected ) {
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'   => Emails::POST_TYPE,
+				'post_status' => 'publish',
+			]
+		);
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, $html );
+		\Newspack_Newsletters::update_color_palette(
+			[
+				'primary-text'   => \Newspack\newspack_get_color_contrast( $previous[0] ),
+				'secondary-text' => \Newspack\newspack_get_color_contrast( $previous[1] ),
+			]
+		);
+
+		Emails::maybe_update_email_templates(
+			[
+				'primary_color_hex'   => $previous[0],
+				'secondary_color_hex' => $previous[1],
+			],
+			[
+				'primary_color_hex'   => $updated[0],
+				'secondary_color_hex' => $updated[1],
+			]
+		);
+
+		$this->assertSame( $expected, get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ) );
+	}
 }
