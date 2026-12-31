@@ -231,26 +231,32 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 
 	/**
 	 * Mock the GA4 Admin API `customDimensions` endpoint for a property: GET
-	 * lists $existing_param_names (all EVENT-scoped); POST records and accepts
-	 * the create unless $create_status is a non-2xx code.
+	 * lists $existing_param_names as EVENT-scoped and $user_scoped_names as
+	 * USER-scoped; POST records and accepts the create unless $create_status is
+	 * a non-2xx code.
 	 *
 	 * @param string $property_id          GA4 property ID.
 	 * @param array  $existing_param_names  Parameter names already present.
 	 * @param int    $create_status         HTTP status to return from create POSTs.
 	 * @param string $create_error_message  Error message returned with a non-2xx $create_status.
+	 * @param array  $user_scoped_names     Parameter names present as USER-scoped dimensions.
 	 */
-	private function mock_admin_api( $property_id, array $existing_param_names, $create_status = 200, $create_error_message = 'Request had insufficient authentication scopes.' ) {
-		$existing = array_map(
-			function ( $name ) use ( $property_id ) {
-				return [
+	private function mock_admin_api( $property_id, array $existing_param_names, $create_status = 200, $create_error_message = 'Request had insufficient authentication scopes.', array $user_scoped_names = [] ) {
+		$existing = [];
+		$by_scope = [
+			'EVENT' => $existing_param_names,
+			'USER'  => $user_scoped_names,
+		];
+		foreach ( $by_scope as $scope => $names ) {
+			foreach ( $names as $name ) {
+				$existing[] = [
 					'name'          => "properties/$property_id/customDimensions/$name",
 					'parameterName' => $name,
 					'displayName'   => ucfirst( $name ),
-					'scope'         => 'EVENT',
+					'scope'         => $scope,
 				];
-			},
-			$existing_param_names
-		);
+			}
+		}
 		$this->http_routes[ "properties/$property_id/customDimensions" ] = function ( $url, $args ) use ( $existing, $create_status, $create_error_message ) {
 			$method = isset( $args['method'] ) ? strtoupper( $args['method'] ) : 'GET';
 			if ( 'POST' === $method ) {
@@ -996,6 +1002,21 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 			],
 			$summary['first_seen']
 		);
+	}
+
+	/**
+	 * A user-scoped dimension with the Test ID's name is not the one reports
+	 * query, so it records no first-seen time.
+	 */
+	public function test_provision_user_scoped_test_id_records_no_first_seen_time() {
+		add_filter( 'newspack_ga4_dimensions_ab_testing_enabled', '__return_true' );
+		$this->connect_property( 'PROP-USER' );
+		$this->configure_newspack_oauth( true );
+		delete_option( GA4_Custom_Dimensions::PROVISIONED_OPTION );
+		$this->mock_admin_api( 'PROP-USER', [], 200, '', [ 'ab_test_id' ] );
+
+		GA4_Custom_Dimensions::provision();
+		$this->assertNull( GA4_Custom_Dimensions::get_first_seen( 'ab_test_id', 'PROP-USER' ) );
 	}
 
 	/**

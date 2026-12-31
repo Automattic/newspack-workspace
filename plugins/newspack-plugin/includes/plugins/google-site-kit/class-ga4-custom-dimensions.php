@@ -615,9 +615,13 @@ final class GA4_Custom_Dimensions {
 				}
 
 				$existing_params = [];
+				$event_scoped    = [];
 				foreach ( $existing as $dimension ) {
 					if ( isset( $dimension['parameterName'] ) ) {
 						$existing_params[ $dimension['parameterName'] ] = true;
+						if ( isset( $dimension['scope'] ) && 'EVENT' === $dimension['scope'] ) {
+							$event_scoped[] = $dimension['parameterName'];
+						}
 					}
 				}
 
@@ -648,7 +652,7 @@ final class GA4_Custom_Dimensions {
 					}
 				}
 
-				return [ $created, $skipped_exists, $errors, $has_transient_error, array_keys( $existing_params ) ];
+				return [ $created, $skipped_exists, $errors, $has_transient_error, $event_scoped ];
 			}
 		);
 
@@ -698,16 +702,14 @@ final class GA4_Custom_Dimensions {
 		// When each A/B dimension was first found on this property. GA4 matches
 		// a dimension only on events sent after it exists, so the A/B stats
 		// provider reads this to tell whether a test's whole run can be counted
-		// by its Test ID. "Found" means GA4 listed it, not that the create loop
-		// reached it: the loop stops at the first fatal error, before the A/B
-		// pair. A listed dimension keeps its earlier time, or takes this run's:
-		// it may have been there sooner, which errs towards counting by prompt.
-		// One this run created was missing until now, whatever an earlier time
-		// says, so it starts again, and one neither listed nor created loses its
-		// time. A/B dimensions this run did not look for, as on a site that has
-		// since turned A/B testing off, keep theirs. Nothing is written until a
-		// run has looked for one, so a site without A/B testing keeps the record
-		// it had.
+		// by its Test ID. A dimension counts as found when GA4 lists it as
+		// event-scoped, the scope reports query, even if a fatal error stopped
+		// the create loop before reaching it. A found dimension's time may be
+		// later than it really appeared, which errs towards counting by prompt.
+		// One created now was missing until now, so its time starts over. A/B
+		// dimensions a run did not look for, as on a site that has since turned
+		// A/B testing off, keep their times. Nothing is written until a run has
+		// looked for one, so a site without A/B testing keeps the record it had.
 		$first_seen = array_intersect_key( self::first_seen_from( $previous, $property_id ), array_flip( self::AB_TESTING_DIMENSIONS ) );
 		$looked_for = array_intersect( array_keys( $dimensions ), self::AB_TESTING_DIMENSIONS );
 		foreach ( $looked_for as $parameter_name ) {
