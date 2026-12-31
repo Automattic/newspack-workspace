@@ -140,7 +140,7 @@ class Content_Gate {
 	 *
 	 * That markup is cached with no reader dimension and served to everyone, so
 	 * every question asked while it is being built has to answer to the anonymous
-	 * reader. Five places read this flag to do that:
+	 * reader. These read the flag to do that:
 	 *
 	 * - {@see Block_Visibility::filter_render_block()} evaluates a block's
 	 *   visibility as user 0 and skips the admin bypass.
@@ -151,8 +151,10 @@ class Content_Gate {
 	 * - {@see Content_Restriction_Control::get_gate_memo_key()} keeps the resolved
 	 *   gate and layout out of the article page's memo slot, for the same reason.
 	 * - {@see self::restrict_post()} leaves the article being read undecided.
+	 * - {@see self::is_rendering_as_article()} answers no, which leaves a
+	 *   restricted post's footnotes out.
 	 *
-	 * A caller that clears the flag mid-build gets all five back at once: the
+	 * A caller that clears the flag mid-build gets all of it back at once: the
 	 * memo lands under the article page's key, and the institution bypass comes
 	 * back on inside a string every visitor is then served — an on-campus
 	 * visitor's view of the post published to the public.
@@ -160,6 +162,14 @@ class Content_Gate {
 	 * @var bool
 	 */
 	private static bool $is_listing_context = false;
+
+	/**
+	 * Whether {@see self::get_teaser_outside_article()} is asking core if a post
+	 * needs a password.
+	 *
+	 * @var bool
+	 */
+	private static bool $is_checking_password = false;
 
 	/**
 	 * The post whose teaser has been substituted into an in-flight 'the_content'
@@ -315,6 +325,7 @@ class Content_Gate {
 		include __DIR__ . '/class-content-gate-api.php';
 		include __DIR__ . '/class-content-gate-advanced-settings.php';
 		include __DIR__ . '/class-content-gate-excerpt.php';
+		include __DIR__ . '/class-withheld-post-blocks.php';
 		include __DIR__ . '/class-access-rules.php';
 		include __DIR__ . '/class-content-rules.php';
 		include __DIR__ . '/class-content-restriction-control.php';
@@ -878,7 +889,7 @@ class Content_Gate {
 		// Known gap, not fixed here: when core did withhold the body, this returns
 		// early and none of the substitutions below run — including comment_status,
 		// which stays whatever core reported rather than being forced to 'closed'.
-		// No content is disclosed (there was none to disclose), just a
+		// The body stays core's to withhold, so the known effect is a
 		// comment-status mismatch against the front end.
 		if ( \post_password_required( $post ) && ! self::rest_caller_has_post_password( $post, $request ) ) {
 			return $response;
@@ -939,6 +950,10 @@ class Content_Gate {
 		}
 		if ( isset( $data['comment_status'] ) ) {
 			$data['comment_status'] = 'closed';
+		}
+		// The notes are part of the body, which core stores and serves beside it.
+		if ( isset( $data['meta']['footnotes'] ) ) {
+			$data['meta']['footnotes'] = '';
 		}
 		$response->set_data( $data );
 
@@ -1352,7 +1367,14 @@ class Content_Gate {
 		// a direct one — newspack-listings builds its listing excerpts from this —
 		// cannot put the opening words of a protected post into the shared teaser
 		// cache.
-		if ( post_password_required( $post ) ) {
+		$was_checking_password      = self::$is_checking_password;
+		self::$is_checking_password = true;
+		try {
+			$needs_password = post_password_required( $post );
+		} finally {
+			self::$is_checking_password = $was_checking_password;
+		}
+		if ( $needs_password ) {
 			return null;
 		}
 
@@ -1431,7 +1453,16 @@ class Content_Gate {
 		// with its render lock (#821).
 		self::$withheld_teasers[ $post->ID ] = '';
 
+		// Blocks in the body read the current post, and a caller outside a loop has
+		// another one set up. in_listing_context() puts that one back.
+		$GLOBALS['post'] = $post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
 		$teaser = self::get_restricted_post_excerpt_for_gate( $post, $gate_layout_id );
+
+		// A loop in the body that lists this post staged the empty slot.
+		if ( self::STAGED_BY_LISTING === ( self::$restricted_content[ $post->ID ]['source'] ?? '' ) ) {
+			self::$restricted_content[ $post->ID ]['teaser'] = $teaser;
+		}
 
 		self::$withheld_teasers[ $post->ID ] = $teaser;
 		wp_cache_set( $cache_key, $teaser, self::WITHHELD_TEASER_CACHE_GROUP, HOUR_IN_SECONDS );
@@ -1526,6 +1557,62 @@ class Content_Gate {
 		// Asked from inside the listing context, which is what switches off the
 		// anonymous bypass and keeps the answer off the article page's memo slot.
 		return (bool) Content_Restriction_Control::is_post_restricted( false, $post->ID, 0 );
+	}
+
+	/**
+	 * Whether a listing may show only a post's teaser. For a block that shows part
+	 * of a post and has no use for the teaser itself; one that does should call
+	 * {@see self::get_teaser_outside_article()}.
+	 *
+	 * @param \WP_Post $post Post object.
+	 * @return bool The same for every reader. See {@see self::is_withheld_outside_article()}.
+	 */
+	public static function is_withheld_in_listings( \WP_Post $post ): bool {
+		if ( Memberships::is_active() ) {
+			return false;
+		}
+		return self::in_listing_context( static fn() => self::is_withheld_outside_article( $post ) );
+	}
+
+	/**
+	 * Whether the gate itself is asking core if a post needs a password. For a
+	 * 'post_password_required' callback that answers from the gate, which has to
+	 * leave this one alone: the answer decides whether the post has a teaser.
+	 *
+	 * @return bool
+	 */
+	public static function is_checking_password(): bool {
+		return self::$is_checking_password;
+	}
+
+	/**
+	 * Whether what is being rendered belongs to a post itself rather than to a
+	 * listing of it: a 'the_content' pass over its body, which the gate answers for,
+	 * or the page of a post the gate has let this reader read. Until the gate has
+	 * decided, the answer is no.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	public static function is_rendering_as_article( int $post_id ): bool {
+		$post = get_post();
+		if (
+			! $post instanceof \WP_Post
+			|| self::is_listing_context()
+			// A listing inside the article can show the article too.
+			|| null !== self::get_withheld_instance_teaser( $post )
+		) {
+			return false;
+		}
+		$depth = self::get_content_filter_depth();
+		if ( $depth > 0 && self::get_content_post( $depth )?->ID === $post_id ) {
+			return true;
+		}
+		// A view counted in the browser is let through here and can be locked there,
+		// but only the body is.
+		return $post->ID === $post_id
+			&& false === self::get_article_restriction( $post_id )
+			&& ! Metering::is_frontend_metering();
 	}
 
 	/**

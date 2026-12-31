@@ -480,6 +480,32 @@ class Test_Content_Gate_Rest extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Footnotes are withheld along with the body they belong to. The block editor
+	 * loads them from the same field, so an edit request still gets them.
+	 */
+	public function test_footnotes_are_withheld_with_the_body_and_kept_for_the_editor() {
+		$notes = wp_json_encode(
+			[
+				[
+					'id'      => 'note',
+					'content' => 'A note.',
+				],
+			]
+		);
+		update_post_meta( $this->gated_post_id, 'footnotes', wp_slash( $notes ) );
+		update_post_meta( $this->open_post_id, 'footnotes', wp_slash( $notes ) );
+
+		wp_set_current_user( 0 );
+		$this->assertSame( '', $this->rest_get( '/wp/v2/posts/' . $this->gated_post_id )['meta']['footnotes'] );
+		$this->assertSame( $notes, $this->rest_get( '/wp/v2/posts/' . $this->open_post_id )['meta']['footnotes'] );
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		add_filter( 'newspack_is_post_restricted', '__return_true', PHP_INT_MAX );
+		$edited = $this->rest_get( '/wp/v2/posts/' . $this->gated_post_id, [ 'context' => 'edit' ] );
+		$this->assertSame( $notes, $edited['meta']['footnotes'], 'Kept even when the gate restricts the editor.' );
+	}
+
+	/**
 	 * The editor's context=edit payload is untouched, even when another
 	 * newspack_is_post_restricted callback forces a restriction that would
 	 * otherwise apply regardless of the requesting user's edit_post
