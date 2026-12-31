@@ -11,7 +11,7 @@ import { useDispatch } from '@wordpress/data';
 import apiFetch from '@wordpress/api-fetch';
 import { filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Action, Field, View } from '@wordpress/dataviews';
-import { Button, Notice, Spinner } from '@wordpress/components';
+import { Button, Notice, Spinner, Tooltip, VisuallyHidden } from '@wordpress/components';
 import { Badge, Stack } from '@wordpress/ui';
 
 /**
@@ -234,7 +234,8 @@ export default function Institutions() {
 				label: __( 'Readers', 'newspack-plugin' ),
 				// How many readers the institution covers through its email domain and
 				// reader data rules, as of the last refresh. IP rules match a visit, not
-				// a reader, so an institution with only those has no count.
+				// a reader, so an institution with only those has no count, and one that
+				// has them next to a counted rule shows its count as a minimum.
 				type: 'integer',
 				filterBy: false,
 				getValue: ( { item }: { item: Institution } ) => item.readers?.count ?? -1,
@@ -252,22 +253,39 @@ export default function Institutions() {
 						formatCount( readers.count )
 					);
 					const url = readers.count > 0 ? readersUrl( item.id ) : null;
+					const hasIpRanges = Boolean( item.meta?.np_institution_ip_range?.trim() );
+					// "At least 0 readers" says nothing, so a count of zero stays plain.
+					const isMinimum = hasIpRanges && readers.count > 0;
+					/* translators: %s: a number of readers, such as "3 readers". */
+					const shownLabel = isMinimum ? sprintf( __( '≥ %s', 'newspack-plugin' ), label ) : label;
+					/* translators: %s: a number of readers, such as "3 readers". */
+					const spokenLabel = isMinimum ? sprintf( __( 'At least %s', 'newspack-plugin' ), label ) : label;
+					const ipNote = __( 'Readers who get access through the IP ranges are not counted.', 'newspack-plugin' );
+					const count = url ? (
+						<a
+							href={ url }
+							aria-label={ sprintf(
+								/* translators: 1: a number of readers, such as "3 readers" or "At least 3 readers". 2: institution name. */
+								__( '%1$s matching %2$s', 'newspack-plugin' ),
+								spokenLabel,
+								item.title.raw
+							) }
+						>
+							{ shownLabel }
+						</a>
+					) : (
+						<span>{ shownLabel }</span>
+					);
 					return (
 						<Stack direction="column" gap="xs" align="flex-end">
-							{ url ? (
-								<a
-									href={ url }
-									aria-label={ sprintf(
-										/* translators: 1: a number of readers, such as "3 readers". 2: institution name. */
-										__( '%1$s matching %2$s', 'newspack-plugin' ),
-										label,
-										item.title.raw
-									) }
-								>
-									{ label }
-								</a>
+							{ hasIpRanges ? (
+								<>
+									<Tooltip text={ ipNote }>{ count }</Tooltip>
+									{ /* The tooltip is for the pointer. This copy is always in the cell for screen readers. */ }
+									<VisuallyHidden>{ ipNote }</VisuallyHidden>
+								</>
 							) : (
-								<span>{ label }</span>
+								count
 							) }
 							{ readers.is_refreshing && (
 								<span className="newspack-institutions__status">{ __( 'Updating…', 'newspack-plugin' ) }</span>
