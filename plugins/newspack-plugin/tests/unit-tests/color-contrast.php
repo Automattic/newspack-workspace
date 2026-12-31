@@ -233,4 +233,56 @@ class Newspack_Test_Color_Contrast extends WP_UnitTestCase {
 
 		$this->assertSame( $expected, get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ) );
 	}
+
+	/**
+	 * Test that colors saved one theme mod at a time, as the Customizer and the
+	 * setup wizard do, update the emails as one change.
+	 */
+	public function test_email_template_color_swap_across_theme_mod_saves() {
+		set_theme_mod( 'primary_color_hex', '#ffcc00' );
+		set_theme_mod( 'secondary_color_hex', '#222222' );
+		Emails::update_queued_email_templates();
+
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'   => Emails::POST_TYPE,
+				'post_status' => 'publish',
+			]
+		);
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<a style="background:#ffcc00;color:black">A</a><a style="background:#222222;color:white">B</a>' );
+
+		set_theme_mod( 'primary_color_hex', '#222222' );
+		set_theme_mod( 'secondary_color_hex', '#ffcc00' );
+		$this->assertNotFalse( has_action( 'shutdown', [ Emails::class, 'update_queued_email_templates' ] ) );
+		Emails::update_queued_email_templates();
+
+		$this->assertSame(
+			'<a style="background:#222222;color:white">A</a><a style="background:#ffcc00;color:black">B</a>',
+			get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true )
+		);
+	}
+
+	/**
+	 * Test that emails showing the default secondary color follow the first one a site saves.
+	 */
+	public function test_email_template_color_swap_from_default_secondary() {
+		$default = function_exists( 'newspack_get_secondary_color' ) ? newspack_get_secondary_color() : '#666666';
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'   => Emails::POST_TYPE,
+				'post_status' => 'publish',
+			]
+		);
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<a style="background:' . $default . '">A</a>' );
+
+		Emails::maybe_update_email_templates(
+			[ 'primary_color_hex' => '#3366cc' ],
+			[
+				'primary_color_hex'   => '#3366cc',
+				'secondary_color_hex' => '#ffcc00',
+			]
+		);
+
+		$this->assertSame( '<a style="background:#ffcc00">A</a>', get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ) );
+	}
 }
