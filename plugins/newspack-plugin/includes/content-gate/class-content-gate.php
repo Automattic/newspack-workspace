@@ -320,6 +320,7 @@ class Content_Gate {
 		include __DIR__ . '/class-institutional-access-prompt.php';
 		include __DIR__ . '/class-comment-restriction.php';
 		include __DIR__ . '/class-paywall-schema.php';
+		include __DIR__ . '/class-verified-crawler.php';
 
 		Site_Meter::init();
 		Content_Gate\Gate_Preview::init();

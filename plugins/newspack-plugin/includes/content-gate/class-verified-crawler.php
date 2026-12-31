@@ -1,0 +1,163 @@
+<?php
+/**
+ * Full text for verified search crawlers.
+ *
+ * @package Newspack
+ */
+
+namespace Newspack;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Lets a verified search crawler read a gated post in full on the post's own
+ * page, so search engines index the whole article while readers still meet
+ * the gate. That page carries the paywall structured data (Paywall_Schema),
+ * which tells Google the difference is a paywall, not cloaking. Every other
+ * view of the post (archives, loops, feeds, REST) stays gated for the crawler
+ * too, because none of them carry that markup.
+ *
+ * PHP cannot tell a real crawler from a request that claims to be one, so the
+ * verification happens before PHP. Edge rules strip the
+ * X-Newspack-Verified-Crawler header (and its underscore spelling, which PHP
+ * reads as the same header) from every request, then set it to a secret token
+ * on requests from Google's common-crawlers.json ranges that carry a Googlebot
+ * User-Agent. Google-InspectionTool is left out, because the public Rich
+ * Results Test fetches with it and shows anyone the HTML. This class trusts
+ * the header only when it matches NEWSPACK_VERIFIED_CRAWLER_TOKEN. Without
+ * that constant the feature is off.
+ *
+ * A crawler's full-text page must never reach a reader, so it is never stored
+ * by Batcache and goes out marked uncacheable for any cache after PHP, and the
+ * edge rules bypass the edge cache for crawler requests. Each crawler visit to
+ * a gated post therefore costs a PHP render. In the other direction, Batcache
+ * answers before plugins load, so the edge rules also set X-WP-Nonce on marked
+ * requests: Batcache skips any request with that header, so a crawler never
+ * gets a reader's cached copy. REST requests are left out of that rule, where
+ * WordPress would reject the nonce.
+ *
+ * Newspack's platform tooling sets up the token and the edge rules per site,
+ * and keeps Google's ranges in the rules current.
+ *
+ * Covers Access Control gates. On sites gating with WooCommerce Memberships,
+ * Memberships restricts the content through its own hooks, and the crawler
+ * still meets that gate.
+ */
+class Verified_Crawler {
+	/**
+	 * `$_SERVER` key of the X-Newspack-Verified-Crawler request header.
+	 */
+	const SERVER_KEY = 'HTTP_X_NEWSPACK_VERIFIED_CRAWLER';
+
+	/**
+	 * Whether this request is from a verified crawler, once worked out.
+	 *
+	 * @var bool|null
+	 */
+	private static ?bool $is_verified = null;
+
+	/**
+	 * Initialize hooks.
+	 */
+	public static function init(): void {
+		// Late, so a gate cannot re-restrict the crawler. Gate_Preview also runs at
+		// PHP_INT_MAX and is registered later, so an editor's preview still wins.
+		add_filter( 'newspack_is_post_restricted', [ __CLASS__, 'filter_is_post_restricted' ], PHP_INT_MAX, 2 );
+		add_action( 'template_redirect', [ __CLASS__, 'keep_out_of_page_cache' ], 10 );
+	}
+
+	/**
+	 * The site's crawler token.
+	 *
+	 * @return string
+	 */
+	protected static function get_token(): string {
+		/**
+		 * Secret the edge rule sends in the X-Newspack-Verified-Crawler header on
+		 * requests from Google's crawler IP ranges. The edge rule must also strip
+		 * that header from every other request, or anyone who learns the token
+		 * reads gated posts. Use letters and digits only: WordPress slashes
+		 * request values, and the comparison is exact.
+		 *
+		 * @constant NEWSPACK_VERIFIED_CRAWLER_TOKEN
+		 * @type     string
+		 * @default  Crawlers meet the gate like readers
+		 * @status   draft
+		 *
+		 * @example define( 'NEWSPACK_VERIFIED_CRAWLER_TOKEN', 'replace-with-a-long-random-string' );
+		 */
+		return defined( 'NEWSPACK_VERIFIED_CRAWLER_TOKEN' ) ? (string) NEWSPACK_VERIFIED_CRAWLER_TOKEN : '';
+	}
+
+	/**
+	 * Whether the current request comes from a verified crawler.
+	 *
+	 * @return bool
+	 */
+	public static function is_verified(): bool {
+		if ( null === self::$is_verified ) {
+			$token = static::get_token();
+			$sent  = isset( $_SERVER[ self::SERVER_KEY ] ) ? (string) $_SERVER[ self::SERVER_KEY ] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Compared as an opaque token, never output.
+
+			/**
+			 * Filters whether the current request comes from a verified crawler.
+			 *
+			 * Returning true lets the request read gated posts in full, so a
+			 * callback must not trust anything the client can forge, such as
+			 * the User-Agent. The edge rules keep the page caches out of the way
+			 * only for requests they mark, so a request this filter alone lets in
+			 * can still get a reader's cached copy.
+			 *
+			 * @param bool $is_verified Whether the marker header carries the site's token.
+			 */
+			self::$is_verified = (bool) apply_filters( 'newspack_is_verified_crawler', '' !== $token && '' !== $sent && hash_equals( $token, $sent ) );
+		}
+		return self::$is_verified;
+	}
+
+	/**
+	 * Forget the answer, for a new request in the same process.
+	 */
+	public static function reset(): void {
+		self::$is_verified = null;
+	}
+
+	/**
+	 * A verified crawler reads the gated post in full on its own page, the one
+	 * view that carries the paywall markup.
+	 *
+	 * @param int|bool $is_restricted Whether, or by which gate, the post is restricted.
+	 * @param int|null $post_id       Post ID.
+	 * @return int|bool
+	 */
+	public static function filter_is_post_restricted( $is_restricted, $post_id = null ) {
+		// Memberships restricts through its own hooks, which this answer would
+		// only knock out of step. A REST dispatch carries no paywall markup.
+		if ( ! $is_restricted || ! self::is_verified() || Memberships::is_active() || Content_Gate::is_dispatching_rest() ) {
+			return $is_restricted;
+		}
+		$gated_post_id = Paywall_Schema::get_gated_post_id();
+		return $gated_post_id && (int) $post_id === $gated_post_id ? false : $is_restricted;
+	}
+
+	/**
+	 * Keep a crawler's full-text page out of every cache, so no reader is
+	 * served it.
+	 *
+	 * Returns whether it acted, because neither side effect is observable
+	 * under PHPUnit; the action discards the value.
+	 *
+	 * @return bool Whether cache prevention was applied.
+	 */
+	public static function keep_out_of_page_cache(): bool {
+		if ( ! self::is_verified() || ! Paywall_Schema::get_gated_post_id() ) {
+			return false;
+		}
+		if ( function_exists( 'batcache_cancel' ) ) {
+			batcache_cancel();
+		}
+		nocache_headers();
+		return true;
+	}
+}
+Verified_Crawler::init();
