@@ -38,7 +38,16 @@ function getUserData( store: NewspackReaderActivationStore, settings: MeteringSe
 	return data;
 }
 
+/**
+ * Marks gated markup a template prints outside `.entry-content`, such as a Collection's
+ * sections. Keep in step with `Metering::METERED_CONTENT_ATTRIBUTE`.
+ */
+const METERED_CONTENT_SELECTOR = '[data-newspack-metered-content]';
+
 function lockContent( ras: NewspackReaderActivation, settings: MeteringSettings ) {
+	// Before the check below: a theme's template can have marked buttons and no `.entry-content`.
+	document.querySelectorAll( METERED_CONTENT_SELECTOR ).forEach( element => element.remove() );
+
 	const content = document.querySelector( '.entry-content' );
 	if ( ! content ) {
 		return;

@@ -7,6 +7,8 @@
 
 namespace Newspack\Collections;
 
+use Newspack\Metering;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -361,6 +363,7 @@ class Template_Helper {
 	 *     @type string $label The label of the CTA.
 	 *     @type string $class The class of the CTA.
 	 *     @type string $type  The type of the CTA (attachment or link).
+	 *     @type bool   $is_metered Optional. Whether the meter removes the CTA when it locks the page.
 	 * }
 	 * @return string The rendered CTA button.
 	 */
@@ -375,6 +378,7 @@ class Template_Helper {
 		 *     @type string $label The label of the CTA.
 		 *     @type string $class The class of the CTA.
 		 *     @type string $type  The type of the CTA (attachment or link).
+		 *     @type bool   $is_metered Optional. Whether the meter removes the CTA when it locks the page.
 		 * }
 		 */
 		$cta = apply_filters( 'newspack_collections_render_cta', $cta );
@@ -386,12 +390,16 @@ class Template_Helper {
 		// Determine if the link should open in a new tab.
 		$target_attributes = self::should_cta_open_in_new_tab( $cta ) ? ' target="_blank" rel="noopener noreferrer"' : '';
 
+		// Marked for the meter to remove when it locks the page.
+		$metered_attribute = empty( $cta['is_metered'] ) ? '' : ' ' . Metering::METERED_CONTENT_ATTRIBUTE;
+
 		$html = sprintf(
-			'<a class="wp-block-button__link %1$s has-dark-gray-color has-light-gray-background-color has-text-color has-background has-link-color wp-element-button" href="%2$s"%4$s>%3$s</a>',
+			'<a class="wp-block-button__link %1$s has-dark-gray-color has-light-gray-background-color has-text-color has-background has-link-color wp-element-button" href="%2$s"%4$s%5$s>%3$s</a>',
 			esc_attr( $cta['class'] ?? '' ),
 			esc_url( $cta['url'] ?? '' ),
 			esc_html( $cta['label'] ?? '' ),
-			$target_attributes
+			$target_attributes,
+			$metered_attribute
 		);
 
 		/**

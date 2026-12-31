@@ -10,6 +10,7 @@
 use Newspack\Collections\Gate_Integration;
 use Newspack\Collections\Query_Helper;
 use Newspack\Collections\Template_Helper;
+use Newspack\Metering;
 
 get_header();
 ?>
@@ -44,6 +45,9 @@ get_header();
 			// A gated Collection shows the gate in place of its sections.
 			$is_gated = Gate_Integration::render_single_gate( $collection_id );
 
+			// Where the browser meters the Collection, it removes the sections once it locks the page.
+			$is_metered = ! $is_gated && Gate_Integration::render_metering_slot( $collection_id );
+
 			// Get posts in this collection organized by sections.
 			$collection_posts = $is_gated ? [] : Query_Helper::get_collection_posts( $collection_id );
 
@@ -70,7 +74,7 @@ get_header();
 					$columns      = $is_cover ? 1 : 2;
 					$type_scale   = $is_cover ? 5 : 3;
 					?>
-					<div class="collection-section <?php echo esc_attr( $is_cover ? 'is-cover-section' : '' ); ?>">
+					<div class="collection-section <?php echo esc_attr( $is_cover ? 'is-cover-section' : '' ); ?>"<?php echo $is_metered ? ' ' . esc_attr( Metering::METERED_CONTENT_ATTRIBUTE ) : ''; ?>>
 						<?php echo wp_kses_post( Template_Helper::render_articles( $post_ids, $section_name, $show_image, $columns, $type_scale ) ); ?>
 					</div>
 					<?php

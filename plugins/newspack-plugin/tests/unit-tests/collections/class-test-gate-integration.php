@@ -16,6 +16,7 @@ use Newspack\Collections\Gate_Integration;
 use Newspack\Collections\Post_Type;
 use Newspack\Collections\Query_Helper;
 use Newspack\Collections\Settings;
+use Newspack\Collections\Template_Helper;
 
 /**
  * Tests for gating single Collection pages and hiding their own buttons.
@@ -473,5 +474,116 @@ class Test_Gate_Integration extends \WP_UnitTestCase {
 		$this->assertFalse( $rendered );
 		$this->assertSame( '', $output );
 		$this->assertContains( self::PDF_LABEL, wp_list_pluck( Query_Helper::get_ctas( $this->collection_id ), 'label' ) );
+	}
+
+	/**
+	 * Let anonymous readers open one gated page a month.
+	 */
+	private function meter_anonymous_readers() {
+		Content_Gate::update_gate_settings(
+			$this->gate_id,
+			[
+				'registration' => [
+					'active'   => true,
+					'metering' => [
+						'enabled' => true,
+						'count'   => 1,
+						'period'  => 'month',
+						'scope'   => Site_Meter::SCOPE_GATE,
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * Run render_metering_slot() and capture what it prints.
+	 *
+	 * @return array{0: bool, 1: string} Whether the browser meters the page, and the output.
+	 */
+	private function render_metering_slot() {
+		ob_start();
+		$metered = Gate_Integration::render_metering_slot( $this->collection_id );
+		return [ $metered, ob_get_clean() ];
+	}
+
+	/**
+	 * The browser meters anonymous readers, so the whole page is served. It has to
+	 * carry a place for the gate, and mark the PDF as something to remove on lock.
+	 * Subscribe is how a reader gets access, so it stays.
+	 */
+	public function test_anonymous_metered_page_can_be_locked() {
+		$this->meter_anonymous_readers();
+		$this->go_to_collection();
+		$this->assertTrue( Metering::is_frontend_metering(), 'Setup: the browser meters this view.' );
+
+		$get_teaser = function () {
+			return Metering::get_metered_excerpt( get_post( $this->collection_id ) );
+		};
+		$this->assertStringContainsString( 'Collection body text.', $get_teaser(), "A theme's own template, which has no slot, keeps the teaser." );
+		$this->assertSame( [ true, '<div class="entry-content"></div>' ], $this->render_metering_slot() );
+		$this->assertSame( '', $get_teaser(), 'The page with the slot never shows the body, so the browser does not get it.' );
+
+		$buttons = [];
+		foreach ( Query_Helper::get_ctas( $this->collection_id ) as $cta ) {
+			$buttons[ $cta['label'] ] = str_contains( wp_kses_post( Template_Helper::render_cta( $cta ) ), Metering::METERED_CONTENT_ATTRIBUTE );
+		}
+		$this->assertSame(
+			[
+				self::PDF_LABEL => true,
+				'Subscribe'     => false,
+			],
+			$buttons
+		);
+	}
+
+	/**
+	 * The template prints the slot above the sections and marks each section, so
+	 * the meter can put the gate in their place.
+	 */
+	public function test_template_marks_sections_when_metered() {
+		$this->meter_anonymous_readers();
+		$article_id = self::factory()->post->create();
+		add_filter(
+			'newspack_collections_posts_by_section',
+			function () use ( $article_id ) {
+				return [ 'news' => [ $article_id ] ];
+			}
+		);
+		$this->go_to( get_permalink( $this->collection_id ) );
+
+		global $post; // The template expects the global scope.
+		ob_start();
+		include dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/collections/single-newspack-collection.php';
+		$output = ob_get_clean();
+
+		$this->assertMatchesRegularExpression(
+			'~<div class="entry-content"></div>\s*<div class="collection-section " data-newspack-metered-content>~',
+			$output
+		);
+	}
+
+	/**
+	 * A page the browser doesn't meter has nothing to lock.
+	 */
+	public function test_unmetered_page_has_no_metering_slot() {
+		$this->go_to_collection();
+
+		$this->assertSame( [ false, '' ], $this->render_metering_slot() );
+	}
+
+	/**
+	 * With no footer hook to print it (block themes), an overlay gate prints with
+	 * the slot, hidden until the meter locks the page.
+	 */
+	public function test_metering_slot_renders_overlay_without_footer_hook() {
+		$this->meter_anonymous_readers();
+		update_post_meta( $this->layout_id, 'style', 'overlay' );
+		remove_action( 'get_footer', [ Content_Gate::class, 'render_overlay_gate' ], 1 );
+		$this->go_to_collection();
+
+		[ , $output ] = $this->render_metering_slot();
+
+		$this->assertStringContainsString( 'newspack-content-gate__overlay-gate', $output );
 	}
 }

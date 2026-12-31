@@ -22,6 +22,13 @@ class Metering {
 	const SETTINGS_ELEMENT_ID = 'newspack-content-gate-metering-settings';
 
 	/**
+	 * Attribute for gated markup a template prints outside `.entry-content`. The meter
+	 * removes every element carrying it when it locks the page. Keep in step with
+	 * `src/content-gate/metering.ts`.
+	 */
+	const METERED_CONTENT_ATTRIBUTE = 'data-newspack-metered-content';
+
+	/**
 	 * Article view activity to be handled by frontend metering.
 	 *
 	 * @var array|null
@@ -620,7 +627,16 @@ class Metering {
 
 		try {
 			$excerpt = Content_Gate::get_restricted_post_excerpt( $metered_post );
-			return Content_Gate::apply_late_content_filters( $excerpt );
+			$excerpt = Content_Gate::apply_late_content_filters( $excerpt );
+
+			/**
+			 * Filters the teaser the browser shows above the gate once an anonymous
+			 * reader's views are spent.
+			 *
+			 * @param string   $excerpt      The teaser HTML.
+			 * @param \WP_Post $metered_post The post being metered.
+			 */
+			return (string) apply_filters( 'newspack_content_gate_metered_excerpt', $excerpt, $metered_post );
 		} finally {
 			$GLOBALS['post'] = $previous_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restoring the global this method displaced.
 			self::end_excerpt_build();
