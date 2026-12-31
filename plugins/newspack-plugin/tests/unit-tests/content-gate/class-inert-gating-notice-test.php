@@ -26,16 +26,6 @@ use Newspack\Inert_Gating_Notice;
 class Inert_Gating_Notice_Test extends WP_UnitTestCase {
 
 	/**
-	 * Gates are flag-gated; the CPT must be registered for gate posts to exist.
-	 */
-	public static function set_up_before_class() {
-		parent::set_up_before_class();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Start each case from a known-empty cache.
 	 */
 	public function set_up() {

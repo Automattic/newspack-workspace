@@ -37,16 +37,6 @@ class Test_Gate_Priority extends \WP_UnitTestCase {
 	private $post_id;
 
 	/**
-	 * Enable the content gating feature flag.
-	 */
-	public static function set_up_before_class() {
-		parent::set_up_before_class();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Start each case from a fresh post and empty request caches.
 	 */
 	public function set_up() {

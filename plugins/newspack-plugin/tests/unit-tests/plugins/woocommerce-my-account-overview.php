@@ -910,9 +910,6 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	 * Overview first and Account settings last.
 	 */
 	public function test_group_manager_menu_order() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		$user_id = $this->sign_in_reader();
 		$group   = $this->make_subscription( $user_id, self::DIGITAL );
 		$group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );

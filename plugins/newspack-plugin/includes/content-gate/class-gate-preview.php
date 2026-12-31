@@ -197,7 +197,6 @@ class Gate_Preview {
 	 */
 	private static function request_targets_preview() {
 		return ! is_admin()
-			&& Content_Gate_Controller::is_newspack_feature_enabled()
 			&& ! Memberships::is_active()
 			&& (bool) self::previewed_layout_id();
 	}

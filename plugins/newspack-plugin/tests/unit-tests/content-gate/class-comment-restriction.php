@@ -47,9 +47,6 @@ class Test_Comment_Restriction extends WP_UnitTestCase {
 	 */
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 	}
 

@@ -34,13 +34,9 @@ final class Group_Subscription_Member_Joined_Email {
 	const NAME_MAX_LENGTH = 60;
 
 	/**
-	 * Register the email and its sending, behind the same Access Control flag as the
-	 * invitation.
+	 * Register the email and its sending.
 	 */
 	public static function init(): void {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_email_config' ] );
 		add_filter( 'newspack_email_preview_substitutions', [ __CLASS__, 'add_preview_substitutions' ], 11, 2 );
 		add_action( 'newspack_group_subscription_member_joined', [ __CLASS__, 'send' ], 10, 2 );

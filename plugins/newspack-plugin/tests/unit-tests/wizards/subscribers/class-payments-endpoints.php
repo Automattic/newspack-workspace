@@ -37,9 +37,6 @@ class Test_Subscribers_Wizard_Payments_Endpoints extends WP_UnitTestCase {
 		require_once dirname( __DIR__, 3 ) . '/mocks/wc-mocks.php';
 		require_once dirname( __DIR__, 3 ) . '/mocks/payment-tokens-mocks.php';
 		require_once dirname( __DIR__, 3 ) . '/mocks/wcs-gifting-mock.php';
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	/**

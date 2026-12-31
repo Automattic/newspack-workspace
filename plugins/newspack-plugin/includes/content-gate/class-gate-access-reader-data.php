@@ -40,12 +40,6 @@ final class Gate_Access_Reader_Data {
 	const GATES_VERSION_OPTION = 'newspack_accessible_gates_version';
 
 	/**
-	 * Reader data attribute nothing writes. The criteria read it while Access
-	 * Control is off, so they match no reader rather than being skipped.
-	 */
-	const INACTIVE_ATTRIBUTE = 'accessible_gates_unavailable';
-
-	/**
 	 * Rule types that grant access by holding a product.
 	 */
 	const PRODUCT_RULES = [ 'subscription', 'one_time_purchase' ];
@@ -80,16 +74,6 @@ final class Gate_Access_Reader_Data {
 		// on both paths).
 		add_action( 'wp_enqueue_scripts', [ __CLASS__, 'maybe_backfill_current_reader' ], 9 );
 		add_filter( 'newspack_session_hydration_response', [ __CLASS__, 'maybe_backfill_hydrated_reader' ], 9, 2 );
-	}
-
-	/**
-	 * Whether Access Control is on. Gates do not restrict anything without it, so
-	 * neither the item nor the criteria mean anything either.
-	 *
-	 * @return bool
-	 */
-	public static function is_enabled(): bool {
-		return Content_Gate::is_newspack_feature_enabled();
 	}
 
 	/**
@@ -277,7 +261,7 @@ final class Gate_Access_Reader_Data {
 	 * @param int $user_id User ID.
 	 */
 	public static function refresh( int $user_id ): void {
-		if ( $user_id <= 0 || ! self::is_enabled() ) {
+		if ( $user_id <= 0 ) {
 			return;
 		}
 		$version = self::get_gates_version();
@@ -430,7 +414,7 @@ final class Gate_Access_Reader_Data {
 	 * @param int $user_id User ID.
 	 */
 	private static function maybe_backfill( int $user_id ): void {
-		if ( $user_id > 0 && self::is_enabled() && ! Reader_Data::is_switched_session() && self::is_stale( $user_id ) ) {
+		if ( $user_id > 0 && ! Reader_Data::is_switched_session() && self::is_stale( $user_id ) ) {
 			self::refresh( $user_id );
 		}
 	}
@@ -461,9 +445,6 @@ final class Gate_Access_Reader_Data {
 	/**
 	 * Register the "Can access" and "Cannot access" Campaigns criteria.
 	 *
-	 * With Access Control off both fail closed: `list__in` against an attribute no
-	 * reader has never matches.
-	 *
 	 * Options are computed in admin only: the segments editor is their sole
 	 * consumer, and a list criterion with options renders there as a checkbox list.
 	 * The editor gets the criteria only when there is a paid gate to offer.
@@ -475,15 +456,9 @@ final class Gate_Access_Reader_Data {
 	 * @return array
 	 */
 	public static function register_criteria( array $criteria ): array {
-		$is_enabled = self::is_enabled();
-		// Campaigns skips a criterion it does not know, so unregistering these with
-		// Access Control off would let a "cannot access" segment match every reader.
-		// They stay registered and read an attribute nothing writes, so neither
-		// matches anyone until Access Control is back on.
-		$attribute = $is_enabled ? self::STORE_KEY : self::INACTIVE_ATTRIBUTE;
 		// Admin-ajax and heartbeat requests are admin too, but never render the editor.
 		$is_editor = is_admin() && ! wp_doing_ajax();
-		$options   = $is_enabled && $is_editor ? self::get_gate_options() : [];
+		$options   = $is_editor ? self::get_gate_options() : [];
 		// The editor renders a list criterion with no options as a free-text field
 		// that can never match, so with no paid gate to pick the criteria stay out of
 		// it, unless a saved segment already uses one: that segment would otherwise
@@ -497,15 +472,15 @@ final class Gate_Access_Reader_Data {
 			'description'        => __( 'Readers with paid access to any selected gate, through a subscription, group subscription, or purchase.', 'newspack-plugin' ),
 			'category'           => 'reader_revenue',
 			'matching_function'  => 'list__in',
-			'matching_attribute' => $attribute,
+			'matching_attribute' => self::STORE_KEY,
 			'options'            => $options,
 		];
 		$criteria['cannot_access_gates'] = [
 			'name'               => __( 'Cannot access content gate(s)', 'newspack-plugin' ),
 			'description'        => __( 'Readers without paid access to any selected gate.', 'newspack-plugin' ),
 			'category'           => 'reader_revenue',
-			'matching_function'  => $is_enabled ? 'list__not_in' : 'list__in',
-			'matching_attribute' => $attribute,
+			'matching_function'  => 'list__not_in',
+			'matching_attribute' => self::STORE_KEY,
 			'options'            => $options,
 		];
 		return $criteria;

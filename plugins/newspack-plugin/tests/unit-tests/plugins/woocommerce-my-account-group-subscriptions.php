@@ -32,9 +32,6 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		$subscriptions_database = [];
 		$products_database      = [];
 		update_option( 'date_format', 'F j, Y' );
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	/**

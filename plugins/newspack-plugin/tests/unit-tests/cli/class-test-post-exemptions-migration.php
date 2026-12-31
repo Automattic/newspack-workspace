@@ -23,15 +23,12 @@ require_once dirname( __DIR__, 3 ) . '/includes/cli/class-membership-gates-migra
 class Test_Post_Exemptions_Migration extends WP_UnitTestCase {
 
 	/**
-	 * Enable content gates and register the exemption meta, so the tests run against the
+	 * Register the exemption meta, so the tests run against the
 	 * registered shape — the default is what stops get_post_meta() telling "no row" from
 	 * "row set falsy".
 	 */
 	public function set_up() {
 		parent::set_up();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		Content_Restriction_Control::register_meta();
 	}
 

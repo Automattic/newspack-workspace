@@ -51,10 +51,6 @@ class Test_Subscriber_Discounts_Display extends \WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-
 		register_post_type( 'product', [ 'public' => true ] );
 
 		delete_option( Subscriber_Discounts::OPTION_NAME );

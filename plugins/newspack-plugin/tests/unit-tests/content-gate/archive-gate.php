@@ -53,16 +53,6 @@ class Test_Archive_Gate extends \WP_UnitTestCase {
 	private $collection_ids = [];
 
 	/**
-	 * Define the Content Gates feature flag for this test class.
-	 */
-	public static function setUpBeforeClass(): void {
-		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Register Collections, offer their archive to gates, and gate it.
 	 */
 	public function set_up() {

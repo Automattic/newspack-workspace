@@ -31,8 +31,7 @@ class Test_Group_Subscription_Seats extends WP_UnitTestCase {
 	/**
 	 * Set up: reset the products and subscriptions databases, recorded notices,
 	 * the is_product() mock, the group member cache, the current user and the
-	 * switch request, and enable the content-gates feature flag the class's
-	 * init() checks.
+	 * switch request.
 	 */
 	public function set_up() {
 		parent::set_up();
@@ -44,9 +43,6 @@ class Test_Group_Subscription_Seats extends WP_UnitTestCase {
 		Group_Subscription::reset_cache();
 		wp_set_current_user( 0 );
 		unset( $_REQUEST['switch-subscription'], $_REQUEST['product_id'], $_REQUEST['variation_id'], $_REQUEST['add-to-cart'] );
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	/**

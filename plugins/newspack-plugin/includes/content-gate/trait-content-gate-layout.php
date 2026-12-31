@@ -156,7 +156,6 @@ trait Content_Gate_Layout {
 				// Memberships gate layout CPT and WCM-active sites get no preview data.
 				'preview'        => (
 					Content_Gate::GATE_LAYOUT_CPT === $post_type
-					&& Content_Gate::is_newspack_feature_enabled()
 					&& ! Memberships::is_active()
 				) ? Content_Gate\Gate_Preview::get_editor_preview_data() : null,
 			]

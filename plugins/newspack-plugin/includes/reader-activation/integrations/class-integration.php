@@ -1822,8 +1822,8 @@ abstract class Integration {
 	 * keys pass through unprefixed. Already-prefixed input passes through
 	 * when enabled or when the catalog doesn't know the name at all (custom
 	 * fields injected by site snippets must keep working); it is dropped
-	 * only when registered but not enabled here — including stale names
-	 * from a feature-flag-on period. Filtering is unconditional, including
+	 * only when registered but not enabled here — including names
+	 * whose class is no longer available. Filtering is unconditional, including
 	 * for `esp`: a saved empty Outbound selection means no metadata fields
 	 * for anyone (NPPD-2107).
 	 *
@@ -1924,7 +1924,7 @@ abstract class Integration {
 	 * "Signup UTM: " family). Distinguishes an unregistered custom key
 	 * (passes through prepare_contact()) from a registered-but-disabled
 	 * field (dropped). Checked against ALL fields, not just available ones,
-	 * so a name whose class lost its feature flag still filters.
+	 * so a name whose class is no longer available still filters.
 	 *
 	 * @param string   $name      ESP field name (unprefixed).
 	 * @param string[] $all_names All catalog names.

@@ -33,21 +33,9 @@ class Test_Content_Gate_Legacy extends WP_UnitTestCase {
 	 */
 	private static $user_id;
 
-	/**
-	 * Define the Content Gates feature flag for this test class only. PHP
-	 * defines cannot be unset, so once defined the flag stays on for the
-	 * rest of the PHPUnit process — meaning any future test in the same
-	 * process that asserts feature-off behavior would be silently
-	 * neutralized. If such a test is added later, it must run in a
-	 * separate process (e.g. @runInSeparateProcess). Defining in the
-	 * bootstrap would have the same leak across the entire suite.
-	 */
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	public function set_up() {
@@ -158,18 +146,6 @@ class Test_Content_Gate_Legacy extends WP_UnitTestCase {
 		$this->assertSame( 'Content Access', $fields['Content_Access'] );
 		$this->assertArrayHasKey( 'Content_Access_Source', $fields );
 		$this->assertArrayHasKey( 'Content_Access_Group', $fields );
-	}
-
-	public function test_is_available_follows_content_gate_feature_flag() {
-		$this->assertTrue(
-			Content_Gate::is_newspack_feature_enabled(),
-			'Sanity: the test enables the Content Gate feature.'
-		);
-		$this->assertSame(
-			Content_Gate::is_newspack_feature_enabled(),
-			Content_Gate_Metadata::is_available(),
-			'Content Gate metadata availability must delegate to the Content Gate feature flag.'
-		);
 	}
 
 	public function test_legacy_schema_exposes_content_access_group_in_field_selector() {

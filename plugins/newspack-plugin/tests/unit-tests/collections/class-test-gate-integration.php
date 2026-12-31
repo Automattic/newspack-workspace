@@ -67,16 +67,6 @@ class Test_Gate_Integration extends \WP_UnitTestCase {
 	private $pdf_url;
 
 	/**
-	 * Turn the Content Gates feature on for this class.
-	 */
-	public static function setUpBeforeClass(): void {
-		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Register Collections, gate them, and give one a PDF button and a Subscribe link.
 	 */
 	public function set_up() {

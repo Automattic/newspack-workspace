@@ -44,10 +44,6 @@ class Test_Subscribers_Wizard_Reactivate_Endpoints extends WP_UnitTestCase {
 		// existing, so a run of this file alone must exercise the same branch a
 		// full-suite run does.
 		require_once dirname( __DIR__, 3 ) . '/mocks/wcs-payment-gateways-mocks.php';
-		// The wizard rides the Access Control feature flag; enable it so its routes register.
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	/**

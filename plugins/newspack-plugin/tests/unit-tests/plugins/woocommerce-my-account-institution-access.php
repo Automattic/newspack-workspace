@@ -58,9 +58,6 @@ class Newspack_Test_My_Account_Institution_Access extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		$this->remote_addr = $this->visitor_ip();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		global $orders_database, $subscriptions_database;
 		$orders_database        = [];
 		$subscriptions_database = [];

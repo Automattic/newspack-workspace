@@ -61,16 +61,6 @@ class Test_Feed_Restriction_Per_Feed extends \WP_UnitTestCase {
 	private $sibling_feed_post_id;
 
 	/**
-	 * Enable the Content Gates feature flag for this class only.
-	 */
-	public static function setUpBeforeClass(): void {
-		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * A published gate restricting all posts, one gated post, and two partner
 	 * feeds inheriting the site-wide mode, consumed as an anonymous reader.
 	 */

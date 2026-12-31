@@ -19,14 +19,6 @@ require_once dirname( __DIR__, 2 ) . '/mocks/newsletters-mocks.php';
  */
 class Test_RAS_Contact_Sync_Options extends WP_UnitTestCase {
 
-	public static function set_up_before_class() {
-		parent::set_up_before_class();
-		// Content Access fields must be available for the resolver to accept them.
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
 	/**
 	 * Invoke the private static parse_sync_options() via reflection.
 	 *

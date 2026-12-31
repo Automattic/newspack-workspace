@@ -23,21 +23,17 @@ class Test_Subscriber_Only_Products_API extends \WP_UnitTestCase {
 	const ROUTE = '/newspack/v1/wizard/newspack-audience-subscriptions/restrictions';
 
 	/**
-	 * Enable the content gates flag and load the WooCommerce mocks, which the
-	 * routes' availability check reads.
+	 * Load the WooCommerce mocks, which the routes' availability check reads.
 	 */
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 	}
 
 	/**
 	 * Build a REST server here rather than reusing whichever one the process
-	 * already has: the routes only register once the flag above is defined, and
-	 * a server built before that would be missing them.
+	 * already has: the routes only register once the WooCommerce mocks are loaded,
+	 * and a server built before that would be missing them.
 	 */
 	public function set_up() {
 		parent::set_up();

@@ -23,16 +23,6 @@ use Newspack\Content_Restriction_Control;
 class Test_Gate_Priority_Hints extends \WP_UnitTestCase {
 
 	/**
-	 * Enable the content gating feature flag.
-	 */
-	public static function set_up_before_class() {
-		parent::set_up_before_class();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Start from an empty term memo, since term IDs repeat across tests.
 	 */
 	public function set_up() {

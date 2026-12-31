@@ -274,7 +274,7 @@ class Inert_Gating_Notice {
 	 * @return bool
 	 */
 	public static function is_inert(): bool {
-		if ( ! Content_Gate::is_newspack_feature_enabled() || Content_Gate::is_gating_active() ) {
+		if ( Content_Gate::is_gating_active() ) {
 			return false;
 		}
 		return self::has_surfaces();
