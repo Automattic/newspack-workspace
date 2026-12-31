@@ -615,9 +615,13 @@ final class GA4_Custom_Dimensions {
 				}
 
 				$existing_params = [];
+				$event_scoped    = [];
 				foreach ( $existing as $dimension ) {
 					if ( isset( $dimension['parameterName'] ) ) {
 						$existing_params[ $dimension['parameterName'] ] = true;
+						if ( isset( $dimension['scope'] ) && 'EVENT' === $dimension['scope'] ) {
+							$event_scoped[] = $dimension['parameterName'];
+						}
 					}
 				}
 
@@ -648,7 +652,7 @@ final class GA4_Custom_Dimensions {
 					}
 				}
 
-				return [ $created, $skipped_exists, $errors, $has_transient_error ];
+				return [ $created, $skipped_exists, $errors, $has_transient_error, $event_scoped ];
 			}
 		);
 
@@ -657,7 +661,7 @@ final class GA4_Custom_Dimensions {
 			return $result;
 		}
 
-		list( $created, $skipped_exists, $errors, $has_transient_error ) = $result;
+		list( $created, $skipped_exists, $errors, $has_transient_error, $listed ) = $result;
 
 		if ( ! empty( $errors ) && ! $has_transient_error ) {
 			Logger::log( 'GA4 dimension create failures are permanent (dimension cap/validation); suspending daily retries until the monthly recheck.', self::LOGGER_HEADER );
@@ -695,6 +699,35 @@ final class GA4_Custom_Dimensions {
 			$summary['created'] = array_values( array_unique( array_merge( $previous['created'], $created ) ) );
 		}
 
+		// When each A/B dimension was first found on this property. GA4 matches
+		// a dimension only on events sent after it exists, so the A/B stats
+		// provider reads this to tell whether a test's whole run can be counted
+		// by its Test ID. A dimension counts as found when GA4 lists it as
+		// event-scoped, the scope reports query, even if a fatal error stopped
+		// the create loop before reaching it. A found dimension's time may be
+		// later than it really appeared, which errs towards counting by prompt.
+		// One created now was missing until now, so its time starts over. A/B
+		// dimensions a run did not look for, as on a site that has since turned
+		// A/B testing off, keep their times. Nothing is written until a run has
+		// looked for one, so a site without A/B testing keeps the record it had.
+		$first_seen = array_intersect_key( self::first_seen_from( $previous, $property_id ), array_flip( self::AB_TESTING_DIMENSIONS ) );
+		$looked_for = array_intersect( array_keys( $dimensions ), self::AB_TESTING_DIMENSIONS );
+		foreach ( $looked_for as $parameter_name ) {
+			if ( in_array( $parameter_name, $created, true ) ) {
+				$first_seen[ $parameter_name ] = $summary['timestamp'];
+			} elseif ( in_array( $parameter_name, $listed, true ) ) {
+				$first_seen[ $parameter_name ] = $first_seen[ $parameter_name ] ?? $summary['timestamp'];
+			} else {
+				unset( $first_seen[ $parameter_name ] );
+			}
+		}
+		// Once written, the key stays, even empty: without it a reader falls back
+		// to the run's time for every dimension the merged created list names.
+		$had_first_seen = is_array( $previous ) && isset( $previous['first_seen'] ) && (string) ( $previous['property_id'] ?? '' ) === $property_id;
+		if ( ! empty( $first_seen ) || ! empty( $looked_for ) || $had_first_seen ) {
+			$summary['first_seen'] = $first_seen;
+		}
+
 		update_option( self::PROVISIONED_OPTION, $summary, false );
 
 		Logger::log(
@@ -709,6 +742,48 @@ final class GA4_Custom_Dimensions {
 		);
 
 		return $summary;
+	}
+
+	/**
+	 * When a dimension was first found on a property, from the provisioning
+	 * record. Runs keep this for the A/B pair only; a record written before
+	 * they did stands in with its run time for any dimension it lists.
+	 *
+	 * @param string $parameter_name The dimension's event parameter.
+	 * @param string $property_id    GA4 property ID.
+	 * @return int|null Unix time, or null when the record does not show the dimension on that property.
+	 */
+	public static function get_first_seen( string $parameter_name, string $property_id ): ?int {
+		$first_seen = self::first_seen_from( get_option( self::PROVISIONED_OPTION, [] ), $property_id );
+		return $first_seen[ $parameter_name ] ?? null;
+	}
+
+	/**
+	 * The first-seen times a provisioning record holds for a property.
+	 *
+	 * A record written before first-seen times were kept has only its run's
+	 * time, which is when that run found its dimensions, so it stands in for
+	 * each of them. A record for another property holds nothing for this one.
+	 *
+	 * @param mixed  $record      The stored provisioning summary.
+	 * @param string $property_id GA4 property ID.
+	 * @return array<string,int> Parameter name => Unix time.
+	 */
+	private static function first_seen_from( mixed $record, string $property_id ): array {
+		if ( ! is_array( $record ) || ! isset( $record['property_id'] ) || (string) $record['property_id'] !== $property_id ) {
+			return [];
+		}
+		if ( isset( $record['first_seen'] ) && is_array( $record['first_seen'] ) ) {
+			return array_map( intval( ... ), $record['first_seen'] );
+		}
+		if ( empty( $record['timestamp'] ) ) {
+			return [];
+		}
+		$found = array_merge(
+			is_array( $record['created'] ?? null ) ? $record['created'] : [],
+			is_array( $record['skipped_exists'] ?? null ) ? $record['skipped_exists'] : []
+		);
+		return array_fill_keys( $found, (int) $record['timestamp'] );
 	}
 
 	/**
