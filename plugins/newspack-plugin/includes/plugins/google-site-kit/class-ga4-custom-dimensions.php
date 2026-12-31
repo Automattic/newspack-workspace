@@ -648,7 +648,7 @@ final class GA4_Custom_Dimensions {
 					}
 				}
 
-				return [ $created, $skipped_exists, $errors, $has_transient_error ];
+				return [ $created, $skipped_exists, $errors, $has_transient_error, array_keys( $existing_params ) ];
 			}
 		);
 
@@ -657,7 +657,7 @@ final class GA4_Custom_Dimensions {
 			return $result;
 		}
 
-		list( $created, $skipped_exists, $errors, $has_transient_error ) = $result;
+		list( $created, $skipped_exists, $errors, $has_transient_error, $listed ) = $result;
 
 		if ( ! empty( $errors ) && ! $has_transient_error ) {
 			Logger::log( 'GA4 dimension create failures are permanent (dimension cap/validation); suspending daily retries until the monthly recheck.', self::LOGGER_HEADER );
@@ -698,20 +698,22 @@ final class GA4_Custom_Dimensions {
 		// When each A/B dimension was first found on this property. GA4 matches
 		// a dimension only on events sent after it exists, so the A/B stats
 		// provider reads this to tell whether a test's whole run can be counted
-		// by its Test ID. A dimension this run found keeps its earlier time, or
-		// takes this run's: it may have been there sooner, which errs towards
-		// counting by prompt. A dimension this run had to create was missing
-		// until now, whatever an earlier time says, so it starts again, and one
-		// it neither found nor created loses its time. A/B dimensions this run
-		// did not look for, as on a site that has since turned A/B testing off,
-		// keep theirs. Nothing is written until a run has found one, so a site
-		// without A/B testing keeps the record it had.
+		// by its Test ID. "Found" means GA4 listed it, not that the create loop
+		// reached it: the loop stops at the first fatal error, before the A/B
+		// pair. A listed dimension keeps its earlier time, or takes this run's:
+		// it may have been there sooner, which errs towards counting by prompt.
+		// One this run created was missing until now, whatever an earlier time
+		// says, so it starts again, and one neither listed nor created loses its
+		// time. A/B dimensions this run did not look for, as on a site that has
+		// since turned A/B testing off, keep theirs. Nothing is written until a
+		// run has looked for one, so a site without A/B testing keeps the record
+		// it had.
 		$first_seen = array_intersect_key( self::first_seen_from( $previous, $property_id ), array_flip( self::AB_TESTING_DIMENSIONS ) );
 		$looked_for = array_intersect( array_keys( $dimensions ), self::AB_TESTING_DIMENSIONS );
 		foreach ( $looked_for as $parameter_name ) {
 			if ( in_array( $parameter_name, $created, true ) ) {
 				$first_seen[ $parameter_name ] = $summary['timestamp'];
-			} elseif ( in_array( $parameter_name, $skipped_exists, true ) ) {
+			} elseif ( in_array( $parameter_name, $listed, true ) ) {
 				$first_seen[ $parameter_name ] = $first_seen[ $parameter_name ] ?? $summary['timestamp'];
 			} else {
 				unset( $first_seen[ $parameter_name ] );
@@ -719,7 +721,8 @@ final class GA4_Custom_Dimensions {
 		}
 		// Once written, the key stays, even empty: without it a reader falls back
 		// to the run's time for every dimension the merged created list names.
-		if ( ! empty( $first_seen ) || ! empty( $looked_for ) || ( is_array( $previous ) && isset( $previous['first_seen'] ) && (string) ( $previous['property_id'] ?? '' ) === $property_id ) ) {
+		$had_first_seen = is_array( $previous ) && isset( $previous['first_seen'] ) && (string) ( $previous['property_id'] ?? '' ) === $property_id;
+		if ( ! empty( $first_seen ) || ! empty( $looked_for ) || $had_first_seen ) {
 			$summary['first_seen'] = $first_seen;
 		}
 
@@ -762,7 +765,7 @@ final class GA4_Custom_Dimensions {
 	 *
 	 * @param mixed  $record      The stored provisioning summary.
 	 * @param string $property_id GA4 property ID.
-	 * @return int[] Parameter name => Unix time.
+	 * @return array<string,int> Parameter name => Unix time.
 	 */
 	private static function first_seen_from( mixed $record, string $property_id ): array {
 		if ( ! is_array( $record ) || ! isset( $record['property_id'] ) || (string) $record['property_id'] !== $property_id ) {

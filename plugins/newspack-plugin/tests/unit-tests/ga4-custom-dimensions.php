@@ -963,6 +963,82 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A run that stops at a fatal error before reaching the A/B pair keeps the
+	 * times of the ones GA4 listed.
+	 */
+	public function test_provision_stopped_early_keeps_listed_first_seen_times() {
+		add_filter( 'newspack_ga4_dimensions_ab_testing_enabled', '__return_true' );
+		$this->connect_property( 'PROP-CAP' );
+		$this->configure_newspack_oauth( true );
+		$earlier = time() - WEEK_IN_SECONDS;
+		update_option(
+			GA4_Custom_Dimensions::PROVISIONED_OPTION,
+			[
+				'property_id'    => 'PROP-CAP',
+				'timestamp'      => $earlier,
+				'created'        => [ 'ab_test_id', 'ab_variant' ],
+				'skipped_exists' => [],
+				'errors'         => [],
+				'first_seen'     => [
+					'ab_test_id' => $earlier,
+					'ab_variant' => $earlier,
+				],
+			]
+		);
+		$this->mock_admin_api( 'PROP-CAP', [ 'ab_test_id', 'ab_variant' ], 400, 'The maximum number of custom dimensions has been exceeded.' );
+
+		$summary = GA4_Custom_Dimensions::provision();
+		$this->assertNotContains( 'ab_test_id', $summary['skipped_exists'], 'The run stopped before the A/B pair.' );
+		$this->assertSame(
+			[
+				'ab_test_id' => $earlier,
+				'ab_variant' => $earlier,
+			],
+			$summary['first_seen']
+		);
+	}
+
+	/**
+	 * A dimension GA4 already lists, with no earlier time, is first seen now.
+	 */
+	public function test_provision_listed_dimension_without_a_time_is_first_seen_now() {
+		add_filter( 'newspack_ga4_dimensions_ab_testing_enabled', '__return_true' );
+		$this->connect_property( 'PROP-NEW' );
+		$this->configure_newspack_oauth( true );
+		delete_option( GA4_Custom_Dimensions::PROVISIONED_OPTION );
+		$this->mock_admin_api( 'PROP-NEW', [ 'ab_test_id' ] );
+
+		$summary = GA4_Custom_Dimensions::provision();
+		$this->assertSame( $summary['timestamp'], GA4_Custom_Dimensions::get_first_seen( 'ab_test_id', 'PROP-NEW' ) );
+	}
+
+	/**
+	 * Once a record has kept first-seen times, a later run keeps the key even
+	 * when it is empty and the run looked for no A/B dimension, so no stand-in
+	 * time comes back.
+	 */
+	public function test_provision_without_ab_testing_keeps_an_empty_first_seen_key() {
+		add_filter( 'newspack_ga4_dimensions_ab_testing_enabled', '__return_false' );
+		$this->connect_property( 'PROP-EMPTY' );
+		$this->configure_newspack_oauth( true );
+		update_option(
+			GA4_Custom_Dimensions::PROVISIONED_OPTION,
+			[
+				'property_id'    => 'PROP-EMPTY',
+				'timestamp'      => time() - WEEK_IN_SECONDS,
+				'created'        => [ 'ab_test_id' ],
+				'skipped_exists' => [],
+				'errors'         => [],
+				'first_seen'     => [],
+			]
+		);
+		$this->mock_admin_api( 'PROP-EMPTY', [] );
+
+		GA4_Custom_Dimensions::provision();
+		$this->assertNull( GA4_Custom_Dimensions::get_first_seen( 'ab_test_id', 'PROP-EMPTY' ) );
+	}
+
+	/**
 	 * A run on a site that has turned A/B testing off keeps the times it had.
 	 */
 	public function test_provision_without_ab_testing_keeps_existing_first_seen_times() {

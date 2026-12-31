@@ -171,7 +171,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * include readers from outside the test. A report GA4 rejects for naming
 	 * the Test ID gets the same treatment, once.
 	 *
-	 * @param array  $test  Test, with `variants` keyed by letter, each carrying a prompt `id`, and `started_at`.
+	 * @param array  $test  Test, with `test_id`, `started_at`, and `variants` keyed by letter, each carrying a prompt `id`.
 	 * @param string $goal  Conversion goal.
 	 * @param string $start Window start, Y-m-d.
 	 * @param string $end   Window end, Y-m-d.
