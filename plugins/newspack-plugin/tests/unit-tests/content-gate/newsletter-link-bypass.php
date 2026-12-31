@@ -47,6 +47,7 @@ class Test_Newsletter_Link_Bypass extends \WP_UnitTestCase {
 			define( 'NEWSPACK_CONTENT_GATES', true );
 		}
 		require_once dirname( __DIR__, 2 ) . '/mocks/newsletters-namespaced-mocks.php';
+		require_once dirname( __DIR__, 2 ) . '/mocks/newsletters-mocks.php';
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 		if ( ! post_type_exists( Subscription_Lists::CPT ) ) {
 			register_post_type( Subscription_Lists::CPT );
@@ -289,6 +290,60 @@ class Test_Newsletter_Link_Bypass extends \WP_UnitTestCase {
 
 		$this->assertFalse( Content_Gate::is_post_restricted( $registration_story ) );
 		$this->assertSame( ! $is_premium, Content_Gate::is_post_restricted( $paid_story ) );
+	}
+
+	/**
+	 * What the publisher marked as sent to paying readers, and which sends that covers.
+	 *
+	 * @return array[]
+	 */
+	public function paid_audiences() {
+		return [
+			'the segment itself'                     => [ [ 'mailchimp', 'audience', 'segment' ], 'audience', 'segment', true ],
+			'the rest of the segment\'s audience'    => [ [ 'mailchimp', 'audience', 'segment' ], 'audience', '', false ],
+			'another segment of the audience'        => [ [ 'mailchimp', 'audience', 'segment' ], 'audience', 'other', false ],
+			'the same segment ID, other audience'    => [ [ 'mailchimp', 'audience', 'segment' ], 'free-list', 'segment', false ],
+			'a whole audience'                       => [ [ 'mailchimp', 'audience', '' ], 'audience', '', true ],
+			'a segment of a whole marked audience'   => [ [ 'mailchimp', 'audience', '' ], 'audience', 'segment', false ],
+			'a segment that belongs to no one list'  => [ [ 'mailchimp', '', 'segment' ], 'free-list', 'segment', true ],
+			'a provider the site no longer sends by' => [ [ 'active_campaign', 'audience', 'segment' ], 'audience', 'segment', false ],
+			'a premium list nobody marked'           => [ [ 'mailchimp', 'audience', 'segment' ], 'premium-list', '', true ],
+			'no audience stored on the newsletter'   => [ [ 'mailchimp', '', 'segment' ], '', 'segment', false ],
+		];
+	}
+
+	/**
+	 * A newsletter sent to an audience the publisher marked as paying opens a paywalled
+	 * story, though no list for it is behind paid access. The mark covers exactly that
+	 * audience, and newsletters sent before it was made.
+	 *
+	 * @dataProvider paid_audiences
+	 *
+	 * @param string[] $marked     Provider, list and sublist of the marked audience.
+	 * @param string   $list_id    ESP list the newsletter was sent to.
+	 * @param string   $sublist_id ESP sublist it was narrowed to.
+	 * @param bool     $opens      Whether its link opens a paywalled story.
+	 */
+	public function test_a_newsletter_to_a_marked_audience_opens_a_paywalled_story( $marked, $list_id, $sublist_id, $opens ) {
+		update_option( 'newspack_newsletters_service_provider', 'mailchimp' );
+		$paid_story = $this->create_story( $this->paid_category );
+		$newsletter = $this->send_newsletter( [ $paid_story ], $list_id, $sublist_id );
+		Content_Gate_Advanced_Settings::update_settings(
+			[
+				'newsletter_link_paid_audiences' => [
+					[
+						'provider'   => $marked[0],
+						'list_id'    => $marked[1],
+						'sublist_id' => $marked[2],
+						'label'      => 'Members',
+					],
+				],
+			]
+		);
+
+		$this->click( $newsletter, $paid_story );
+
+		$this->assertSame( ! $opens, Content_Gate::is_post_restricted( $paid_story ) );
 	}
 
 	/**

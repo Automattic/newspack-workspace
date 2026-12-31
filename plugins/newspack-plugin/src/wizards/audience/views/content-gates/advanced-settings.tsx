@@ -27,6 +27,7 @@ import { useWizardData } from '../../../../../packages/components/src/wizard/sto
 import { WIZARD_STORE_NAMESPACE } from '../../../../../packages/components/src/wizard/store';
 import { useWizardApiFetch } from '../../../hooks/use-wizard-api-fetch';
 import { AUDIENCE_CONTENT_GATES_WIZARD_SLUG } from './consts';
+import PaidAudiencesField from './paid-audiences-field';
 
 // Modes come from PHP, where the same list backs the REST schema's enum and the
 // storage sanitizer. Its labels are a fallback for a mode this screen has no short label for.
@@ -245,7 +246,7 @@ const AdvancedSettings = ( { closeModal, showModal }: { closeModal: () => void; 
 							__nextHasNoMarginBottom
 							label={ __( 'Bypass restrictions for newsletter links', 'newspack-plugin' ) }
 							help={ __(
-								'A link in a newsletter sent in the past 30 days opens the article it points to for one hour. Articles behind paid access open only from premium newsletters.',
+								'A link in a newsletter sent in the past 30 days opens the article it points to for one hour. Articles behind paid access open only from premium newsletters and newsletters for paying readers.',
 								'newspack-plugin'
 							) }
 							checked={ config?.newsletter_link_bypass_enabled }
@@ -255,6 +256,12 @@ const AdvancedSettings = ( { closeModal, showModal }: { closeModal: () => void; 
 									newsletter_link_bypass_enabled: value,
 								} )
 							}
+						/>
+					) }
+					{ wizardData?.config?.has_newsletters && config?.newsletter_link_bypass_enabled && (
+						<PaidAudiencesField
+							audiences={ config?.newsletter_link_paid_audiences || [] }
+							onChange={ value => setConfig( { ...config, newsletter_link_paid_audiences: value } ) }
 						/>
 					) }
 					<Stack direction="row" gap="sm" justify="end">
