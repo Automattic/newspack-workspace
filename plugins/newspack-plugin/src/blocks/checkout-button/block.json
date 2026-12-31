@@ -88,7 +88,9 @@
 				"fontSize": true
 			}
 		},
-		"shadow": true,
+		"shadow": {
+			"__experimentalSkipSerialization": true
+		},
 		"spacing": {
 			"__experimentalSkipSerialization": true,
 			"padding": [
