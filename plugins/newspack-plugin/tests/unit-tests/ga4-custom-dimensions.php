@@ -866,6 +866,52 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Each A/B dimension keeps the time it was first found on a property: a
+	 * later run on the same property leaves it alone, and a record from before
+	 * the times were kept counts from its own run.
+	 */
+	public function test_provision_keeps_first_seen_times_for_ab_dimensions() {
+		add_filter( 'newspack_ga4_dimensions_ab_testing_enabled', '__return_true' );
+		$this->connect_property( 'PROP-SEEN' );
+		$this->configure_newspack_oauth( true );
+		$this->mock_admin_api( 'PROP-SEEN', [ 'ab_test_id' ] );
+		$earlier = time() - WEEK_IN_SECONDS;
+		update_option(
+			GA4_Custom_Dimensions::PROVISIONED_OPTION,
+			[
+				'property_id'    => 'PROP-SEEN',
+				'timestamp'      => $earlier,
+				'created'        => [ 'ab_test_id', 'author' ],
+				'skipped_exists' => [],
+				'errors'         => [],
+			]
+		);
+
+		$summary = GA4_Custom_Dimensions::provision();
+		$this->assertSame( [ 'ab_test_id', 'ab_variant' ], array_keys( $summary['first_seen'] ), 'Only the A/B pair is kept.' );
+		$this->assertSame( $earlier, GA4_Custom_Dimensions::get_first_seen( 'ab_test_id', 'PROP-SEEN' ), 'A record without first-seen times stands in with its run time.' );
+		$this->assertSame( $summary['timestamp'], GA4_Custom_Dimensions::get_first_seen( 'ab_variant', 'PROP-SEEN' ), 'A dimension this run created is first seen now.' );
+		$this->assertNull( GA4_Custom_Dimensions::get_first_seen( 'ab_test_id', 'PROP-OTHER' ), 'The record says nothing about another property.' );
+
+		$this->mock_admin_api( 'PROP-SEEN', array_keys( GA4_Custom_Dimensions::get_dimensions() ) );
+		$again = GA4_Custom_Dimensions::provision();
+		$this->assertSame( $summary['first_seen'], $again['first_seen'], 'A later run on the same property keeps the times.' );
+	}
+
+	/**
+	 * Without A/B testing the provisioning record gains no first-seen times.
+	 */
+	public function test_provision_without_ab_testing_records_no_first_seen_times() {
+		add_filter( 'newspack_ga4_dimensions_ab_testing_enabled', '__return_false' );
+		$this->connect_property( 'PROP-NOAB' );
+		$this->configure_newspack_oauth( true );
+		$this->mock_admin_api( 'PROP-NOAB', [] );
+
+		$summary = GA4_Custom_Dimensions::provision();
+		$this->assertArrayNotHasKey( 'first_seen', $summary );
+	}
+
+	/**
 	 * A run with transient create failures (5xx) must not record the schema
 	 * fingerprint, so the daily-throttled recheck path reschedules provisioning
 	 * instead of treating the property as current.

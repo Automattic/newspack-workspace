@@ -6,10 +6,10 @@
  * computes rates and confidence itself. This provider answers from the GA4
  * Data API, using the events Newspack already sends and the custom
  * dimensions it registers, so a site needs nothing beyond a Site Kit
- * Analytics connection while those dimensions are in place. Every report
- * matches the Test ID dimension, which is provisioned near the end, so a
- * property with no custom-dimension slot left when Newspack creates the Test
- * ID dimension has no results and gets GA4's error instead.
+ * Analytics connection while those dimensions are in place. A test is
+ * counted by its Test ID when that dimension was on the property before the
+ * test started, and by its prompts otherwise, with a note that the first and
+ * last day may include readers from outside the test.
  *
  * @package Newspack
  */
@@ -53,7 +53,8 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * on a dimension the property lacks fails with the API's own message.
 	 */
 	const DIM_PROMPT      = 'customEvent:newspack_popup_id';
-	const DIM_TEST        = 'customEvent:ab_test_id';
+	const PARAM_TEST      = 'ab_test_id';
+	const DIM_TEST        = 'customEvent:' . self::PARAM_TEST;
 	const DIM_LOGGED_IN   = 'customEvent:logged_in';
 	const DIM_ACTION      = 'customEvent:action';
 	const DIM_ACTION_TYPE = 'customEvent:action_type';
@@ -161,7 +162,17 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * in the property's timezone, so it is widened by a day on each side, and
 	 * the Test ID does the trimming.
 	 *
-	 * @param array  $test  Test, with `variants` keyed by letter, each carrying a prompt `id`.
+	 * GA4 matches a custom dimension only on events sent after the dimension
+	 * exists, and a property already at its limit of custom dimensions never
+	 * gets the Test ID. Matching on it then would drop part of the test's run
+	 * without saying so, or fail every report. So unless the provisioning
+	 * record shows the dimension on this property before the test started, the
+	 * reports match the test's prompts over the unwidened window, as they did
+	 * before reports matched the Test ID, and the note says the edge days may
+	 * include readers from outside the test. A report GA4 rejects for naming the Test
+	 * ID gets the same treatment, once.
+	 *
+	 * @param array  $test  Test, with `variants` keyed by letter, each carrying a prompt `id`, and `started_at`.
 	 * @param string $goal  Conversion goal.
 	 * @param string $start Window start, Y-m-d.
 	 * @param string $end   Window end, Y-m-d.
@@ -194,15 +205,72 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 			'note'     => __( 'Google Analytics updates these counts once a day.', 'newspack' ),
 			'variants' => [],
 		];
-		// Every test the dashboard lists has an ID. Counting one without it would
-		// bring back the traffic from outside the test that the ID keeps out.
+		// Every test the dashboard lists has an ID. A test without one has no
+		// record of its own run to count from.
 		$test_id = (string) ( $test['test_id'] ?? '' );
 		if ( empty( $letters ) || '' === $test_id ) {
 			return $result;
 		}
-		[ $start, $end ] = self::widen_window( $start, $end );
 
-		$counted = $this->with_reports(
+		$by_test = self::test_id_covers( $test, $property_id );
+		$counted = $by_test
+			? $this->run_counts( $property_id, $test_id, $letters, $variants, $goal, ...self::widen_window( $start, $end ) )
+			: null;
+		if ( $by_test && is_wp_error( $counted ) && str_contains( $counted->get_error_message(), self::PARAM_TEST ) ) {
+			Logger::log( 'GA4 rejected the Test ID dimension; counting by prompt: ' . $counted->get_error_message(), self::LOGGER_HEADER );
+			$by_test = false;
+		}
+		if ( ! $by_test ) {
+			$counted = $this->run_counts( $property_id, '', $letters, $variants, $goal, ...self::prompt_window( $start, $end ) );
+		}
+		if ( is_wp_error( $counted ) ) {
+			return $counted;
+		}
+		$result['unit'] = $counted['unit'];
+		if ( $counted['flagged'] ) {
+			$result['note'] = __( 'Google Analytics updates these counts once a day, and may have left out some low-traffic counts for this test.', 'newspack' );
+		}
+		if ( ! $by_test ) {
+			$result['note'] .= ' ' . __( 'The first and last day may include readers who saw these prompts outside the test.', 'newspack' );
+		}
+		if ( $counted['seen'] ) {
+			$result['variants'] = $counted['variants'];
+		}
+		return $result;
+	}
+
+	/**
+	 * Whether the Test ID dimension covers a test's whole run: the provisioning
+	 * record shows it on this property no later than the test started.
+	 *
+	 * @param array  $test        Test, with `started_at` in ISO 8601.
+	 * @param string $property_id GA4 property ID.
+	 * @return bool
+	 */
+	private static function test_id_covers( array $test, string $property_id ): bool {
+		$started_at = strtotime( (string) ( $test['started_at'] ?? '' ) );
+		if ( ! $started_at ) {
+			return false;
+		}
+		$first_seen = GA4_Custom_Dimensions::get_first_seen( self::PARAM_TEST, $property_id );
+		return null !== $first_seen && $first_seen <= $started_at;
+	}
+
+	/**
+	 * Every counting pass a test needs: readers first, then events instead when
+	 * GA4 withholds rows.
+	 *
+	 * @param string $property_id GA4 property ID.
+	 * @param string $test_id     Test ID to match, or empty to match the prompts alone.
+	 * @param array  $letters     Prompt ID => variant letter.
+	 * @param array  $variants    Zero-filled counts per letter.
+	 * @param string $goal        Conversion goal.
+	 * @param string $start       Window start, Y-m-d.
+	 * @param string $end         Window end, Y-m-d, or `today`.
+	 * @return array|WP_Error `variants`, `flagged` and `seen` as `count()` returns them, plus `unit`.
+	 */
+	private function run_counts( string $property_id, string $test_id, array $letters, array $variants, string $goal, string $start, string $end ): array|WP_Error {
+		return $this->with_reports(
 			function ( callable $run ) use ( $property_id, $test_id, $letters, $variants, $goal, $start, $end ) {
 				$counted = $this->count( $run, $property_id, $test_id, $letters, $variants, $goal, $start, $end, self::METRIC_READERS, true );
 				$unit    = 'readers';
@@ -217,17 +285,6 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 				return $counted;
 			}
 		);
-		if ( is_wp_error( $counted ) ) {
-			return $counted;
-		}
-		$result['unit'] = $counted['unit'];
-		if ( $counted['flagged'] ) {
-			$result['note'] = __( 'Google Analytics updates these counts once a day, and may have left out some low-traffic counts for this test.', 'newspack' );
-		}
-		if ( $counted['seen'] ) {
-			$result['variants'] = $counted['variants'];
-		}
-		return $result;
 	}
 
 	/**
@@ -236,7 +293,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 *
 	 * @param callable $run         Runs one report, as the runner does.
 	 * @param string   $property_id GA4 property ID.
-	 * @param string   $test_id     Test ID.
+	 * @param string   $test_id     Test ID to match, or empty to match the prompts alone.
 	 * @param array    $letters     Prompt ID => variant letter.
 	 * @param array    $variants    Zero-filled counts per letter.
 	 * @param string   $goal        Conversion goal.
@@ -288,7 +345,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * The readers report: distinct users who saw one of the prompts while the
 	 * test ran, per prompt.
 	 *
-	 * @param string $test_id         Test ID.
+	 * @param string $test_id         Test ID to match, or empty to match the prompts alone.
 	 * @param array  $prompt_ids      Prompt post IDs.
 	 * @param string $start           Window start, Y-m-d.
 	 * @param string $end             Window end, Y-m-d, or `today`.
@@ -301,18 +358,15 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 		if ( $split_logged_in ) {
 			$dimensions[] = self::DIM_LOGGED_IN;
 		}
-		return self::build_request(
-			$dimensions,
-			$metric,
-			$start,
-			$end,
-			[
-				self::exact( 'eventName', self::EVENT_PROMPT ),
-				self::exact( self::DIM_ACTION, 'seen' ),
-				self::in_list( self::DIM_PROMPT, $prompt_ids ),
-				self::exact( self::DIM_TEST, $test_id ),
-			]
-		);
+		$filters = [
+			self::exact( 'eventName', self::EVENT_PROMPT ),
+			self::exact( self::DIM_ACTION, 'seen' ),
+			self::in_list( self::DIM_PROMPT, $prompt_ids ),
+		];
+		if ( '' !== $test_id ) {
+			$filters[] = self::exact( self::DIM_TEST, $test_id );
+		}
+		return self::build_request( $dimensions, $metric, $start, $end, $filters );
 	}
 
 	/**
@@ -324,7 +378,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * share a report, and the checkout form has its own.
 	 *
 	 * @param string $goal       Conversion goal.
-	 * @param string $test_id    Test ID.
+	 * @param string $test_id    Test ID to match, or empty to match the prompts alone.
 	 * @param array  $prompt_ids Prompt post IDs.
 	 * @param string $start      Window start, Y-m-d.
 	 * @param string $end        Window end, Y-m-d, or `today`.
@@ -370,8 +424,10 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 		}
 		$requests = [];
 		foreach ( $clauses as $filters ) {
-			$filters[]  = self::in_list( self::DIM_PROMPT, $prompt_ids );
-			$filters[]  = self::exact( self::DIM_TEST, $test_id );
+			$filters[] = self::in_list( self::DIM_PROMPT, $prompt_ids );
+			if ( '' !== $test_id ) {
+				$filters[] = self::exact( self::DIM_TEST, $test_id );
+			}
 			$requests[] = self::build_request( [ self::DIM_PROMPT ], $metric, $start, $end, $filters );
 		}
 		return $requests;
@@ -595,6 +651,19 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	public static function widen_window( string $start, string $end ): array {
 		$start = gmdate( 'Y-m-d', strtotime( $start . ' -1 day' ) );
 		$end   = gmdate( 'Y-m-d', strtotime( $end . ' +1 day' ) );
+		return [ $start, $end >= gmdate( 'Y-m-d' ) ? 'today' : $end ];
+	}
+
+	/**
+	 * The window to ask GA4 for when counting by prompt: the UTC dates as they
+	 * are, since nothing trims a wider window, with an end of UTC today or
+	 * later read as `today`, as `widen_window()` does.
+	 *
+	 * @param string $start Window start, Y-m-d, UTC.
+	 * @param string $end   Window end, Y-m-d, UTC.
+	 * @return string[] `[ start, end ]`, as GA4 accepts them.
+	 */
+	public static function prompt_window( string $start, string $end ): array {
 		return [ $start, $end >= gmdate( 'Y-m-d' ) ? 'today' : $end ];
 	}
 
