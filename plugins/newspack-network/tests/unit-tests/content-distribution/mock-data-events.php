@@ -35,6 +35,11 @@ if ( ! class_exists( 'Newspack\Data_Events' ) ) {
 		public static $dispatched = [];
 
 		/**
+		 * Mock execute_queued_dispatches.
+		 */
+		public static function execute_queued_dispatches() {}
+
+		/**
 		 * Mock dispatch.
 		 *
 		 * @param string $action_name   Action name.

@@ -17,6 +17,8 @@ if ( class_exists( 'Newspack\Group_Subscription' ) ) {
  * Stand-in for Newspack\Group_Subscription.
  */
 class Group_Subscription {
+	const SEATLESS_OWNER_META_KEY = '_newspack_group_subscription_seatless_owner';
+
 	/**
 	 * The user meta key holding when a member joined a subscription.
 	 *

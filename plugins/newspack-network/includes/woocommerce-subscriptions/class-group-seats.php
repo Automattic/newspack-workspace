@@ -8,6 +8,8 @@
 namespace Newspack_Network\Woocommerce_Subscriptions;
 
 use Newspack\Data_Events;
+use Newspack_Network\Content_Gate\Access;
+use Newspack_Network\Site_Role;
 use Newspack_Network\Woocommerce\Events as Woo_Events;
 
 /**
@@ -47,6 +49,21 @@ class Group_Seats {
 	const MEMBER_META_KEY = '_newspack_group_subscription';
 
 	/**
+	 * Background action that finds the groups a product turned on or off.
+	 */
+	const PRODUCT_GROUPS_HOOK = 'newspack_network_product_groups_changed';
+
+	/**
+	 * Background action that reports the seats of one of those groups.
+	 */
+	const PRODUCT_GROUP_SEATS_HOOK = 'newspack_network_product_group_seats';
+
+	/**
+	 * Groups one run of the first action looks at before leaving the rest to the next run.
+	 */
+	const GROUPS_PER_RUN = 50;
+
+	/**
 	 * Seats that changed this request: user ID => [ subscription ID => true ].
 	 *
 	 * @var array
@@ -78,6 +95,9 @@ class Group_Seats {
 		add_action( 'delete_user_meta', [ __CLASS__, 'queue_from_meta_ids' ], 10, 3 );
 		add_action( 'woocommerce_subscription_status_changed', [ __CLASS__, 'queue_subscription_members' ] );
 		add_action( 'newspack_group_subscription_settings_updated', [ __CLASS__, 'queue_from_settings' ], 10, 2 );
+		add_action( 'newspack_group_subscription_product_toggled', [ __CLASS__, 'schedule_product_groups' ] );
+		add_action( self::PRODUCT_GROUPS_HOOK, [ __CLASS__, 'schedule_product_group_seats' ], 10, 2 );
+		add_action( self::PRODUCT_GROUP_SEATS_HOOK, [ __CLASS__, 'report_product_group_seats' ], 10, 2 );
 		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'queue_readers' ], 10, 2 );
 		add_action( 'set_user_role', [ __CLASS__, 'queue_user_seats' ] );
 		add_action( 'add_user_role', [ __CLASS__, 'queue_user_seats' ] );
@@ -168,6 +188,91 @@ class Group_Seats {
 			return;
 		}
 		self::queue_subscription_members( is_object( $subscription ) ? $subscription->get_id() : $subscription );
+	}
+
+	/**
+	 * Schedule a background look at the groups a product turned on or off. A product can
+	 * have many, so the request that saves it loads none.
+	 *
+	 * @param int $product_id Product or variation ID.
+	 */
+	public static function schedule_product_groups( $product_id ) {
+		if ( function_exists( 'as_enqueue_async_action' ) && Site_Role::has_role() && get_current_blog_id() === self::$site_id ) {
+			as_enqueue_async_action( self::PRODUCT_GROUPS_HOOK, [ (int) $product_id, 0 ], 'newspack' );
+		}
+	}
+
+	/**
+	 * Schedule a report for each group that follows a product's group setting, so that one
+	 * that fails costs no other group its report. A group with a setting of its own is
+	 * left alone.
+	 *
+	 * Only groups whose subscription is active are covered: any other status gives no
+	 * access on the other sites, and becoming active reports every seat anyway.
+	 *
+	 * @param int $product_id Product or variation ID.
+	 * @param int $after_id   Subscription ID the previous run stopped at.
+	 */
+	public static function schedule_product_group_seats( $product_id, $after_id = 0 ) {
+		if ( ! function_exists( 'wcs_get_subscription' ) || ! method_exists( 'Newspack\Group_Subscription_Settings', 'get_subscription_ids_with_members' ) ) {
+			return;
+		}
+		$subscription_ids = \Newspack\Group_Subscription_Settings::get_subscription_ids_with_members( (int) $after_id, self::GROUPS_PER_RUN );
+		// Queued before the batch, so a batch that dies doesn't take the later ones with it.
+		if ( count( $subscription_ids ) === self::GROUPS_PER_RUN ) {
+			as_enqueue_async_action( self::PRODUCT_GROUPS_HOOK, [ (int) $product_id, end( $subscription_ids ) ], 'newspack' );
+		}
+		foreach ( $subscription_ids as $subscription_id ) {
+			$subscription = wcs_get_subscription( $subscription_id );
+			if (
+				$subscription
+				&& in_array( $subscription->get_status(), Access::ACTIVE_STATUSES, true )
+				&& \Newspack\Group_Subscription_Settings::inherits_toggle_from( $subscription, (int) $product_id )
+			) {
+				as_enqueue_async_action( self::PRODUCT_GROUP_SEATS_HOOK, [ (int) $product_id, $subscription_id ], 'newspack' );
+			}
+		}
+	}
+
+	/**
+	 * Report every seat on a group whose product turned it on or off, and its owner if
+	 * they gave up their seat.
+	 *
+	 * @param int $product_id      Product or variation ID.
+	 * @param int $subscription_id Subscription ID.
+	 */
+	public static function report_product_group_seats( $product_id, $subscription_id ) {
+		self::forget_cached( [ $product_id, $subscription_id ] );
+		$subscription = function_exists( 'wcs_get_subscription' ) ? wcs_get_subscription( $subscription_id ) : false;
+		if ( ! $subscription || ! class_exists( 'Newspack\Data_Events' ) ) {
+			return;
+		}
+		self::queue_subscription_members( $subscription_id );
+		self::dispatch_queued();
+		Woo_Events::push_seatless_owner( $subscription );
+		// The events are already in the hub's log, or in a node's webhook queue. This passes them
+		// to any other handlers a group at a time, as one worker can run many of these actions.
+		Data_Events::execute_queued_dispatches();
+	}
+
+	/**
+	 * Drop this process's copies of products and subscriptions. A queue worker runs many
+	 * actions, and Action Scheduler can't clear its memory between them with every object
+	 * cache drop-in, so it could report a setting or a status that has changed since.
+	 *
+	 * @param int[] $ids Product and subscription IDs.
+	 */
+	private static function forget_cached( $ids ) {
+		foreach ( $ids as $id ) {
+			clean_post_cache( $id );
+			if ( class_exists( 'WC_Cache_Helper' ) ) {
+				\WC_Cache_Helper::invalidate_cache_group( 'object_' . $id );
+			}
+			// With HPOS, subscriptions are in WooCommerce's order cache instead.
+			if ( class_exists( 'Automattic\WooCommerce\Caches\OrderCache' ) ) {
+				wc_get_container()->get( \Automattic\WooCommerce\Caches\OrderCache::class )->remove( $id );
+			}
+		}
 	}
 
 	/**
