@@ -235,6 +235,19 @@ final class Reader_Data_Trust {
 	}
 
 	/**
+	 * Whether the server can work out the key's value for a reader who has none
+	 * stored. Such a reader can match a rule on the key, so "has a stored value"
+	 * does not find every reader the rule covers.
+	 *
+	 * @param string $key Reader data key.
+	 *
+	 * @return bool
+	 */
+	public static function is_derived_key( string $key ): bool {
+		return null !== self::get_derived_value_resolver( $key );
+	}
+
+	/**
 	 * The stored value of a trusted key, if the server wrote it.
 	 *
 	 * For a key with a derived-value resolver, an unset or unmarked value is

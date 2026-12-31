@@ -558,6 +558,62 @@ describe( 'the newsletters filter', () => {
 } );
 
 /**
+ * The Institution filter and column. The Institutions list links each reader
+ * count here with `?institution=<id>` on the route.
+ */
+describe( 'SubscriberList Institution filter', () => {
+	beforeEach( () => {
+		mockDataViewsProps = null;
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( { items: [ subscriber( 1 ) ], total: 1, pages: 1 } );
+	} );
+
+	afterEach( () => {
+		delete window.newspackSubscribers;
+		window.location.hash = '';
+	} );
+
+	/** Mount the list on a site with the given institutions, and return the Institution field DataViews gets. */
+	const mountWithInstitutions = async institutions => {
+		window.newspackSubscribers = { institutions, institutionsUrl: 'https://example.test/wp-admin/admin.php?page=access#/institutions' };
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		return mockDataViewsProps.fields.find( field => 'institutions' === field.id );
+	};
+
+	it( 'starts filtered to the linked institution, with its column first', async () => {
+		window.location.hash = '#/?institution=84';
+		const field = await mountWithInstitutions( [ { id: 84, title: 'Small College' } ] );
+
+		expect( field.elements ).toEqual( [ { value: '84', label: 'Small College' } ] );
+		expect( mockDataViewsProps.view.filters ).toEqual( [ { field: 'institutions', operator: 'isAny', value: [ '84' ] } ] );
+		expect( mockDataViewsProps.view.fields[ 0 ] ).toBe( 'institutions' );
+		// The filter reads a daily record, and says so while it is on.
+		expect( screen.getByText( /updates once a day/ ) ).toBeInTheDocument();
+	} );
+
+	it( 'has no filter and no column on a site with no institution that counts readers', async () => {
+		window.location.hash = '#/?institution=84';
+		const field = await mountWithInstitutions( [] );
+
+		expect( field ).toBeUndefined();
+		expect( mockDataViewsProps.view.filters ).toEqual( [] );
+	} );
+
+	it( 'names each institution of a reader over the rule that covers them', async () => {
+		const field = await mountWithInstitutions( [ { id: 84, title: 'Small College' } ] );
+		render( field.render( { item: { institutions: [ { id: 84, title: 'Small College', rule: 'reader_data' } ] } } ) );
+
+		expect( screen.getByRole( 'link', { name: 'Small College' } ) ).toHaveAttribute(
+			'href',
+			'https://example.test/wp-admin/admin.php?page=access#/institutions/84'
+		);
+		expect( screen.getByText( 'Reader data' ) ).toBeInTheDocument();
+	} );
+} );
+
+/**
  * Subscriptions other network sites manage sit in the list beside the local ones.
  * The site that manages each one is named after the plan rather than inside its
  * link, and the Managed on filter narrows the list by it.

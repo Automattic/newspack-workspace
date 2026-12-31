@@ -11,13 +11,13 @@ import { useDispatch } from '@wordpress/data';
 import apiFetch from '@wordpress/api-fetch';
 import { filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Action, Field, View } from '@wordpress/dataviews';
-import { Button, Spinner } from '@wordpress/components';
+import { Button, Notice, Spinner, Tooltip, VisuallyHidden } from '@wordpress/components';
 import { Badge, Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
  */
-import { DataViews, Router } from '../../../../../../packages/components/src';
+import { DataViews, Router, formatCount, formatSiteDateTime } from '../../../../../../packages/components/src';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../../packages/components/src/wizard/store';
 import { INSTITUTION_RULE_SLUG, invalidateAccessRuleOptions } from '../../../../../content-gate/access-rule-option-sources';
 import { hasNoInstitutionRules } from '../../../../../content-gate/utils/institution-rules';
@@ -47,13 +47,29 @@ const withBreakOpportunities = ( value: string, separator: ',' | ';' ) =>
 		</Fragment>
 	) );
 
+// How often the list asks again while a reader count is being refreshed, and
+// how many times, so a count that never arrives does not keep the page asking.
+const REFRESH_POLL_MS = 5000;
+const REFRESH_POLL_LIMIT = 120;
+
+/**
+ * The Readers list, filtered to one institution.
+ *
+ * @param id The institution's ID.
+ * @return The URL, or null when the page does not know where the Readers list is.
+ */
+const readersUrl = ( id: number ): string | null => {
+	const base = window.newspackAudience?.readers_url;
+	return base ? `${ base }#/?institution=${ id }` : null;
+};
+
 const DEFAULT_VIEW: View = {
 	type: 'table',
 	page: 1,
 	perPage: 25,
 	sort: { field: 'title', direction: 'asc' },
 	search: '',
-	fields: [ 'email_domain', 'ip_range', 'reader_data' ],
+	fields: [ 'email_domain', 'ip_range', 'reader_data', 'readers' ],
 	filters: [],
 	layout: {},
 	titleField: 'title',
@@ -92,31 +108,67 @@ export default function Institutions() {
 		} );
 	}, [ setHeaderData, data, isLoading ] );
 
-	const fetchData = useCallback( () => {
-		setIsLoading( true );
-		// The table paginates, sorts and searches client-side, so it needs the whole
-		// collection. `per_page=-1` is apiFetch's unbounded form — fetchAllMiddleware walks
-		// the `Link: rel="next"` headers and resolves to every page merged. A fixed page
-		// size put the institutions past it out of reach entirely: not listed, and so not
-		// editable. The value is apiFetch's, not the REST API's: the posts controller caps
-		// `per_page` at 100 and would reject -1 outright.
-		apiFetch< Institution[] >( { path: `${ API_PATH }?per_page=-1&context=edit` } )
-			.then( institutions => {
-				setData( institutions );
-			} )
-			.catch( () => {
-				addNotice( {
-					message: __( 'Failed to load institutions. Please refresh the page.', 'newspack-plugin' ),
-					type: 'error',
-					id: 'institutions-fetch-error',
-				} );
-			} )
-			.finally( () => setIsLoading( false ) );
-	}, [ addNotice ] );
+	const fetchData = useCallback(
+		( { isQuiet = false } = {} ) => {
+			// A quiet fetch updates the reader counts under a list that stays in place.
+			if ( ! isQuiet ) {
+				setIsLoading( true );
+			}
+			// The table paginates, sorts and searches client-side, so it needs the whole
+			// collection. `per_page=-1` is apiFetch's unbounded form — fetchAllMiddleware walks
+			// the `Link: rel="next"` headers and resolves to every page merged. A fixed page
+			// size put the institutions past it out of reach entirely: not listed, and so not
+			// editable. The value is apiFetch's, not the REST API's: the posts controller caps
+			// `per_page` at 100 and would reject -1 outright.
+			return apiFetch< Institution[] >( { path: `${ API_PATH }?per_page=-1&context=edit` } )
+				.then( institutions => {
+					setData( institutions );
+				} )
+				.catch( () => {
+					if ( isQuiet ) {
+						return;
+					}
+					addNotice( {
+						message: __( 'Failed to load institutions. Please refresh the page.', 'newspack-plugin' ),
+						type: 'error',
+						id: 'institutions-fetch-error',
+					} );
+				} )
+				.finally( () => setIsLoading( false ) );
+		},
+		[ addNotice ]
+	);
 
 	useEffect( () => {
 		fetchData();
 	}, [ fetchData ] );
+
+	// A count is refreshed in the background, so the list asks again until none
+	// is still being refreshed. The next wait starts when an answer is in, so two
+	// requests never overlap.
+	const isRefreshing = data.some( item => item.readers?.is_refreshing );
+	const [ pollsLeft, setPollsLeft ] = useState( REFRESH_POLL_LIMIT );
+	useEffect( () => {
+		if ( ! isRefreshing || pollsLeft <= 0 ) {
+			return;
+		}
+		const timer = setTimeout( () => {
+			fetchData( { isQuiet: true } ).finally( () => setPollsLeft( left => left - 1 ) );
+		}, REFRESH_POLL_MS );
+		return () => clearTimeout( timer );
+	}, [ isRefreshing, pollsLeft, fetchData ] );
+	// Each refresh gets its own allowance of polls.
+	useEffect( () => {
+		if ( ! isRefreshing ) {
+			setPollsLeft( REFRESH_POLL_LIMIT );
+		}
+	}, [ isRefreshing ] );
+
+	// The oldest count on the list, so the note never claims a count is newer than it is.
+	const countedAt = useMemo( () => {
+		const times = data.map( item => item.readers?.counted_at ).filter( ( time ): time is number => Boolean( time ) );
+		return times.length ? Math.min( ...times ) : null;
+	}, [ data ] );
 
 	const fields: Field< Institution >[] = useMemo(
 		() => [
@@ -175,6 +227,71 @@ export default function Institutions() {
 				render: ( { item }: { item: Institution } ) => {
 					const val = item.meta?.np_institution_reader_data;
 					return val ? <span>{ withBreakOpportunities( val, ';' ) }</span> : <span className="newspack-institutions__empty">&mdash;</span>;
+				},
+			},
+			{
+				id: 'readers',
+				label: __( 'Readers', 'newspack-plugin' ),
+				// How many readers the institution covers through its email domain and
+				// reader data rules, as of the last refresh. IP rules match a visit, not
+				// a reader, so an institution with only those has no count, and one that
+				// has them next to a counted rule shows its count as a minimum.
+				type: 'integer',
+				filterBy: false,
+				getValue: ( { item }: { item: Institution } ) => item.readers?.count ?? -1,
+				render: ( { item }: { item: Institution } ) => {
+					const { readers } = item;
+					if ( ! readers ) {
+						return <span className="newspack-institutions__empty">&mdash;</span>;
+					}
+					if ( null === readers.count ) {
+						return <span className="newspack-institutions__status">{ __( 'Counting…', 'newspack-plugin' ) }</span>;
+					}
+					const label = sprintf(
+						/* translators: %s: number of readers. */
+						_n( '%s reader', '%s readers', readers.count, 'newspack-plugin' ),
+						formatCount( readers.count )
+					);
+					const url = readers.count > 0 ? readersUrl( item.id ) : null;
+					const hasIpRanges = Boolean( item.meta?.np_institution_ip_range?.trim() );
+					// "At least 0 readers" says nothing, so a count of zero stays plain.
+					const isMinimum = hasIpRanges && readers.count > 0;
+					/* translators: %s: a number of readers, such as "3 readers". */
+					const shownLabel = isMinimum ? sprintf( __( '≥ %s', 'newspack-plugin' ), label ) : label;
+					/* translators: %s: a number of readers, such as "3 readers". */
+					const spokenLabel = isMinimum ? sprintf( __( 'At least %s', 'newspack-plugin' ), label ) : label;
+					const ipNote = __( 'Readers who get access through the IP ranges are not counted.', 'newspack-plugin' );
+					const count = url ? (
+						<a
+							href={ url }
+							aria-label={ sprintf(
+								/* translators: 1: a number of readers, such as "3 readers" or "At least 3 readers". 2: institution name. */
+								__( '%1$s matching %2$s', 'newspack-plugin' ),
+								spokenLabel,
+								item.title.raw
+							) }
+						>
+							{ shownLabel }
+						</a>
+					) : (
+						<span>{ shownLabel }</span>
+					);
+					return (
+						<Stack direction="column" gap="xs" align="flex-end">
+							{ hasIpRanges ? (
+								<>
+									<Tooltip text={ ipNote }>{ count }</Tooltip>
+									{ /* The tooltip is for the pointer. This copy is always in the cell for screen readers. */ }
+									<VisuallyHidden>{ ipNote }</VisuallyHidden>
+								</>
+							) : (
+								count
+							) }
+							{ readers.is_refreshing && (
+								<span className="newspack-institutions__status">{ __( 'Updating…', 'newspack-plugin' ) }</span>
+							) }
+						</Stack>
+					);
 				},
 			},
 		],
@@ -284,6 +401,21 @@ export default function Institutions() {
 
 	return (
 		<>
+			{ /* Standing state, so it is not announced on each visit. */ }
+			{ data.some( item => item.readers ) && (
+				<Notice className="newspack-institutions__readers-note" status="info" isDismissible={ false } spokenMessage="">
+					{ __(
+						'Reader counts are not live. They update once a day and when an institution is saved, and leave out IP range rules.',
+						'newspack-plugin'
+					) }{ ' ' }
+					{ countedAt &&
+						sprintf(
+							/* translators: %s: date and time. */
+							__( 'Last updated: %s.', 'newspack-plugin' ),
+							formatSiteDateTime( countedAt )
+						) }
+				</Notice>
+			) }
 			<DataViews
 				countLabel={ ( count, formatted ) =>
 					sprintf(

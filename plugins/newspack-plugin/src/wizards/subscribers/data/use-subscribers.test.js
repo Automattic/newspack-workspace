@@ -83,6 +83,14 @@ describe( 'viewToParams', () => {
 		);
 	} );
 
+	it( "sends the Institution filter as the endpoint's `institution` param", () => {
+		const params = viewToParams( { ...baseView, filters: [ { field: 'institutions', operator: 'isAny', value: [ '84', '86' ] } ] } );
+		expect( params.institution ).toEqual( [ '84', '86' ] );
+		expect( viewToParams( { ...baseView, filters: [ { field: 'institutions', operator: 'isAny', value: [] } ] } ) ).not.toHaveProperty(
+			'institution'
+		);
+	} );
+
 	it( "sends the Newsletters filter as the endpoint's `newsletter` param", () => {
 		const params = viewToParams( {
 			...baseView,

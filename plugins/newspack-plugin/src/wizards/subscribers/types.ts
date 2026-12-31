@@ -366,6 +366,8 @@ export interface SubscriberRow {
 	lastSeen?: string;
 	tags?: string[];
 	newsletters?: Array< { id: string | number; title: string | null } >;
+	// The institutions that cover the reader through their email domain and reader data rules.
+	institutions?: Array< { id: number; title: string; rule: 'email_domain' | 'reader_data' | null } >;
 	groups?: GroupMembershipRef[];
 	subscriptions?: SubscriptionRef[];
 }
@@ -415,6 +417,7 @@ export interface ListQueryParams {
 	access?: string[];
 	managed_on?: string[];
 	newsletter?: string[];
+	institution?: string[];
 	product?: string[];
 }
 

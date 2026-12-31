@@ -512,14 +512,14 @@ class Subscribers_Wizard extends Wizard {
 		}
 
 		return $filter_args + [
-			'page'       => [
+			'page'        => [
 				'type'              => 'integer',
 				'default'           => 1,
 				'minimum'           => 1,
 				'sanitize_callback' => 'absint',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'per_page'   => [
+			'per_page'    => [
 				'type'              => 'integer',
 				'default'           => 20,
 				'minimum'           => 1,
@@ -527,24 +527,24 @@ class Subscribers_Wizard extends Wizard {
 				'sanitize_callback' => 'absint',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'search'     => [
+			'search'      => [
 				'type'              => 'string',
 				'sanitize_callback' => 'sanitize_text_field',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'orderby'    => [
+			'orderby'     => [
 				'type'              => 'string',
 				'enum'              => [ 'name', 'memberSince' ],
 				'default'           => 'memberSince',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'order'      => [
+			'order'       => [
 				'type'              => 'string',
 				'enum'              => [ 'asc', 'desc' ],
 				'default'           => 'desc',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'status'     => [
+			'status'      => [
 				'type'              => 'array',
 				'items'             => [
 					'type' => 'string',
@@ -553,7 +553,7 @@ class Subscribers_Wizard extends Wizard {
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'access'     => [
+			'access'      => [
 				'type'              => 'array',
 				'items'             => [
 					'type' => 'string',
@@ -562,7 +562,7 @@ class Subscribers_Wizard extends Wizard {
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'plan'       => [
+			'plan'        => [
 				'type'              => 'array',
 				'items'             => [ 'type' => 'string' ],
 				// Each name costs an unindexed post_title lookup plus a
@@ -577,16 +577,24 @@ class Subscribers_Wizard extends Wizard {
 			],
 			// Newsletter list IDs, as the Newsletters column reports them, and
 			// NO_NEWSLETTERS. See Subscribers_Filters::filter_by_newsletter().
-			'newsletter' => [
+			'newsletter'  => [
 				'type'              => 'array',
 				'items'             => [ 'type' => 'string' ],
 				'maxItems'          => 100,
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
+			// Institution post IDs. See Institution_Readers::filter_user_query().
+			'institution' => [
+				'type'              => 'array',
+				'items'             => [ 'type' => 'integer' ],
+				'maxItems'          => 100,
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
 			// Where a reader's subscriptions are managed: this site, or other
 			// network sites by name.
-			'managed_on' => [
+			'managed_on'  => [
 				'type'              => 'array',
 				'items'             => [ 'type' => 'string' ],
 				'maxItems'          => 100,
@@ -1748,6 +1756,7 @@ class Subscribers_Wizard extends Wizard {
 			'groups'         => $groups,
 			'tags'           => $this->reader_tags( $user_id ),
 			'newsletters'    => $this->reader_newsletters( $user_id ),
+			'institutions'   => $this->reader_institutions( $user_id ),
 			// The saved-card list is profile-only: a list row never renders it, and
 			// resolving tokens per row would cost a query on every row of every page.
 			'paymentMethods' => $detailed ? Subscribers_Payments::payment_methods_for_user( $user_id ) : [],
@@ -2589,6 +2598,34 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
+	 * The institutions that cover a reader through their email domain and reader
+	 * data rules, each as its ID, its name and the rule that covers the reader, by
+	 * name.
+	 *
+	 * Read from the record Institution_Readers keeps, which is what the
+	 * Institution filter matches on, so a row always names the institution it was
+	 * filtered by. The record is refreshed daily, so it can trail the reader.
+	 *
+	 * @param int $user_id The reader user ID.
+	 *
+	 * @return array<array{id:int,title:string,rule:?string}>
+	 */
+	private function reader_institutions( int $user_id ): array {
+		$institutions = [];
+		foreach ( Institution_Readers::get_institution_ids( $user_id ) as $institution_id ) {
+			if ( Institution_Readers::counts_readers( $institution_id ) ) {
+				$institutions[] = [
+					'id'    => $institution_id,
+					'title' => Institution::get_decoded_name( $institution_id ),
+					'rule'  => Institution_Readers::get_covering_rule( $institution_id, $user_id ),
+				];
+			}
+		}
+		usort( $institutions, fn( $a, $b ) => strnatcasecmp( $a['title'], $b['title'] ) );
+		return $institutions;
+	}
+
+	/**
 	 * The lists the Newsletters filter offers: the site's subscription lists, in
 	 * the order the site keeps them.
 	 *
@@ -2735,6 +2772,9 @@ class Subscribers_Wizard extends Wizard {
 			'tracksDonations'         => Donations::is_platform_wc() && function_exists( 'wc_get_orders' ),
 			'hasPlans'                => $this->has_plans(),
 			'newsletterLists'         => $this->newsletter_filter_options(),
+			'institutions'            => Institution_Readers::get_filter_options(),
+			// Where the Institution column links each institution's name.
+			'institutionsUrl'         => Wizards::get_url( 'audience-content-gates' ) . '#/institutions',
 		];
 
 		// Only a user who may export needs the settings, and only they get a nonce.
