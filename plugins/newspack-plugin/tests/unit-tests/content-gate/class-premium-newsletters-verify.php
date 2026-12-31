@@ -1061,7 +1061,7 @@ class Test_Premium_Newsletters_Verify extends \WP_UnitTestCase {
 		foreach ( self::REAL_CONTACT_NOT_FOUND_CODES as $code => $relative_path ) {
 			$this->assert_code_is_shipped( $code, $relative_path );
 			$this->assertTrue(
-				$this->invoke_private_static( 'is_contact_not_found_error', [ new \WP_Error( $code, 'Contact not found' ) ] ),
+				\Newspack\Premium_Newsletters::is_contact_not_found_error( new \WP_Error( $code, 'Contact not found' ) ),
 				"is_contact_not_found_error() should recognise $relative_path's real not-found code ($code)."
 			);
 		}
@@ -1083,7 +1083,7 @@ class Test_Premium_Newsletters_Verify extends \WP_UnitTestCase {
 		foreach ( self::REAL_NON_NOT_FOUND_CODES as $code => $relative_path ) {
 			$this->assert_code_is_shipped( $code, $relative_path );
 			$this->assertFalse(
-				$this->invoke_private_static( 'is_contact_not_found_error', [ new \WP_Error( $code, 'Some real failure' ) ] ),
+				\Newspack\Premium_Newsletters::is_contact_not_found_error( new \WP_Error( $code, 'Some real failure' ) ),
 				"is_contact_not_found_error() should not treat $relative_path's real failure code ($code) as a contact-not-found miss."
 			);
 		}

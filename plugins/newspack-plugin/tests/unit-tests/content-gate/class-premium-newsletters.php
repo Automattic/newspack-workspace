@@ -913,6 +913,318 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Every change to the queue holds a database lock, so two requests that queue
+	 * a reader at the same moment take turns instead of overwriting each other.
+	 */
+	public function test_queue_changes_hold_a_database_lock() {
+		// No public path gives the lock's name, and the test has to ask the database
+		// about the same lock the class takes.
+		$lock_name = new \ReflectionMethod( Premium_Newsletters::class, 'get_queue_lock_name' );
+		$lock_name->setAccessible( true );
+		$lock_name          = $lock_name->invoke( null );
+		$another_request    = new \wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+		$locked_during_save = [];
+		$record_lock        = function ( $queue ) use ( $another_request, $lock_name, &$locked_during_save ) {
+			$locked_during_save[] = '0' === (string) $another_request->get_var( $another_request->prepare( 'SELECT IS_FREE_LOCK( %s )', $lock_name ) );
+			return $queue;
+		};
+		add_filter( 'pre_update_option_' . Premium_Newsletters::QUEUE_OPTION, $record_lock );
+
+		$reader_id = $this->factory->user->create();
+		Premium_Newsletters::maybe_enqueue_access_check( time(), [ 'user_id' => $reader_id ], null );
+		Premium_Newsletters::process_access_check_queue();
+
+		remove_filter( 'pre_update_option_' . Premium_Newsletters::QUEUE_OPTION, $record_lock );
+		$is_free_after = (string) $another_request->get_var( $another_request->prepare( 'SELECT IS_FREE_LOCK( %s )', $lock_name ) );
+		$another_request->close();
+
+		$this->assertSame( [ true, true ], $locked_during_save, 'Queueing a check and taking it off the queue each hold the lock.' );
+		$this->assertSame( '1', $is_free_after, 'The lock is released once the queue is saved.' );
+	}
+
+	/**
+	 * Queue a check for a reader who has no access to a premium list they are on
+	 * at the ESP.
+	 *
+	 * @return array{0:int,1:string,2:string} The reader's user ID and email, and the list's public ID.
+	 */
+	private function queue_reader_who_lost_access(): array {
+		$reader_id        = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$email            = get_userdata( $reader_id )->user_email;
+		$list_post_id     = $this->factory->post->create( [ 'post_type' => \Newspack\Newsletters\Subscription_Lists::CPT ] );
+		$this->post_ids[] = $list_post_id;
+		$this->create_newsletter_gate( [ 200 ], [ $list_post_id ] );
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [ 'newspack-' . $list_post_id ];
+		Premium_Newsletters::maybe_enqueue_access_check( time(), [ 'user_id' => $reader_id ], null );
+		return [ $reader_id, $email, 'newspack-' . $list_post_id ];
+	}
+
+	/**
+	 * Collect the failures the access check reports to the Newspack log.
+	 *
+	 * @param array $messages Filled with each reported message.
+	 *
+	 * @return void
+	 */
+	private function collect_access_check_failures( array &$messages ): void {
+		add_action(
+			'newspack_log',
+			function ( $code, $message ) use ( &$messages ) {
+				if ( 'newspack_premium_newsletters_access_check' === $code ) {
+					$messages[] = $message;
+				}
+			},
+			10,
+			2
+		);
+	}
+
+	/**
+	 * A removal the ESP rejects stays queued, is tried once per run, and goes
+	 * through on the first run after the ESP recovers.
+	 */
+	public function test_failed_removal_is_retried_by_the_next_run() {
+		[ $reader_id, , $list_public_id ] = $this->queue_reader_who_lost_access();
+		$failures                         = [];
+		$this->collect_access_check_failures( $failures );
+
+		\Newspack_Newsletters_Contacts::$next_return = new \WP_Error( 'esp_failure', 'Service unavailable.' );
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertSame( [ $reader_id ], $this->get_queued_user_ids(), 'The failed check waits for the next run.' );
+		$this->assertCount( 1, \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls, 'A run tries a failing check once.' );
+		$this->assertCount( 1, $failures );
+		$this->assertStringContainsString( 'Service unavailable.', $failures[0] );
+
+		\Newspack_Newsletters_Contacts::$next_return = null;
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertSame( [ $list_public_id ], \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls[1]['lists_to_remove'] );
+		$this->assertSame( [], $this->get_queued_user_ids() );
+	}
+
+	/**
+	 * A failed lookup of the reader's lists is retried rather than read as "on no
+	 * lists". A reader the ESP has no contact for has nothing to remove.
+	 */
+	public function test_failed_list_lookup_is_retried_and_a_missing_contact_is_not() {
+		[ $reader_id, $email ] = $this->queue_reader_who_lost_access();
+		// A second reader, whose contact lookup answers "not found".
+		$this->queue_reader_who_lost_access();
+		// Providers answer a failed lookup and a missing contact with the same empty list.
+		\Newspack_Newsletters_Subscription::$contact_lists = [];
+		\Newspack_Newsletters_Subscription::$contact_data  = [ $email => new \WP_Error( 'http_request_failed', 'Service unavailable.' ) ];
+		$failures = [];
+		$this->collect_access_check_failures( $failures );
+
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertSame( [ $reader_id ], $this->get_queued_user_ids() );
+		$this->assertCount( 1, $failures );
+		$this->assertEmpty( \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls );
+	}
+
+	/**
+	 * A check that fails on every run is dropped after its fifth attempt, and the
+	 * log says the reader was given up on.
+	 */
+	public function test_check_that_keeps_failing_is_dropped_after_five_attempts() {
+		[ $reader_id ] = $this->queue_reader_who_lost_access();
+		$failures      = [];
+		$this->collect_access_check_failures( $failures );
+		\Newspack_Newsletters_Contacts::$next_return = new \WP_Error( 'esp_failure', 'Service unavailable.' );
+
+		for ( $run = 1; $run <= 4; $run++ ) {
+			Premium_Newsletters::process_access_check_queue();
+		}
+		$this->assertSame( [ $reader_id ], $this->get_queued_user_ids(), 'Four failures leave one attempt.' );
+
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertSame( [], $this->get_queued_user_ids() );
+		$this->assertCount( 5, \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls );
+		$this->assertCount( 5, $failures );
+		$this->assertStringContainsString( 'will not run again', end( $failures ) );
+	}
+
+	/**
+	 * A failed check that can add lists goes back on the queue even when a
+	 * remove-only check was queued for the reader while it ran.
+	 */
+	public function test_failed_check_is_not_replaced_by_a_weaker_one_queued_meanwhile() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$this->create_gated_list();
+		$reader_id = $this->create_reader( true );
+		$this->set_queue(
+			[
+				[
+					'user_id' => $reader_id,
+					'source'  => Premium_Newsletters::SOURCE_SUBSCRIPTION_CHANGED,
+				],
+			]
+		);
+		// The check reads this meta before it calls the ESP.
+		$queue_remove_only_check = function ( $value, $user_id, $meta_key ) use ( &$queue_remove_only_check ) {
+			if ( Premium_Newsletters::AUTO_ADDED_LISTS_META_KEY === $meta_key ) {
+				remove_filter( 'get_user_metadata', $queue_remove_only_check, 10 );
+				Premium_Newsletters::handle_readers_changed( [ $user_id ], wcs_create_subscription( [ 'customer_id' => 0 ] ) );
+			}
+			return $value;
+		};
+		add_filter( 'get_user_metadata', $queue_remove_only_check, 10, 3 );
+		\Newspack_Newsletters_Contacts::$next_return = new \WP_Error( 'esp_failure', 'Service unavailable.' );
+
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertSame(
+			[
+				[
+					'user_id' => $reader_id,
+					'source'  => Premium_Newsletters::SOURCE_SUBSCRIPTION_CHANGED,
+				],
+			],
+			get_option( Premium_Newsletters::QUEUE_OPTION ),
+			'The newer event starts the count of attempts again.'
+		);
+	}
+
+	/**
+	 * The five attempts belong to one event. A new event for a reader whose check
+	 * has been failing gets five of its own.
+	 */
+	public function test_new_event_restarts_the_attempts_of_a_failing_check() {
+		[ $reader_id ] = $this->queue_reader_who_lost_access();
+		\Newspack_Newsletters_Contacts::$next_return = new \WP_Error( 'esp_failure', 'Service unavailable.' );
+		for ( $run = 1; $run <= 4; $run++ ) {
+			Premium_Newsletters::process_access_check_queue();
+		}
+
+		Premium_Newsletters::handle_readers_changed( [ $reader_id ], wcs_create_subscription( [ 'customer_id' => 0 ] ) );
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertSame( [ $reader_id ], $this->get_queued_user_ids(), 'A fifth failure in a row would have dropped the check.' );
+	}
+
+	/**
+	 * A check on its last attempt still passes what it could do to a weaker check
+	 * queued for the reader meanwhile, instead of being dropped.
+	 */
+	public function test_last_failed_attempt_still_outranks_a_weaker_check_queued_meanwhile() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$this->create_gated_list();
+		$reader_id = $this->create_reader( true );
+		$this->set_queue(
+			[
+				[
+					'user_id'  => $reader_id,
+					'source'   => Premium_Newsletters::SOURCE_RENEWAL,
+					'attempts' => 4,
+				],
+			]
+		);
+		// The check reads this meta before it calls the ESP.
+		$queue_remove_only_check = function ( $value, $user_id, $meta_key ) use ( &$queue_remove_only_check ) {
+			if ( Premium_Newsletters::AUTO_ADDED_LISTS_META_KEY === $meta_key ) {
+				remove_filter( 'get_user_metadata', $queue_remove_only_check, 10 );
+				Premium_Newsletters::handle_readers_changed( [ $user_id ], wcs_create_subscription( [ 'customer_id' => 0 ] ) );
+				throw new \RuntimeException( 'The check fails.' );
+			}
+			return $value;
+		};
+		add_filter( 'get_user_metadata', $queue_remove_only_check, 10, 3 );
+
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertSame( Premium_Newsletters::SOURCE_RENEWAL, $this->get_queued_source( $reader_id ) );
+	}
+
+	/**
+	 * A renewal check adds the lists its entry carries, which the renewal
+	 * snapshot cannot name. A failed one keeps them for its retry, and hands them
+	 * to a renewal queued for the reader meanwhile.
+	 *
+	 * @param bool  $is_renewal_queued_meanwhile Whether another renewal is queued during the check.
+	 * @param array $expected_entry              The reader's queue entry after the failed check, less the user ID.
+	 *
+	 * @dataProvider data_failed_renewal_with_gained_lists
+	 */
+	public function test_failed_check_keeps_the_lists_its_entry_carried( bool $is_renewal_queued_meanwhile, array $expected_entry ) {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$this->create_gated_list();
+		$reader_id = $this->create_reader( true );
+		$this->set_queue(
+			[
+				[
+					'user_id' => $reader_id,
+					'source'  => Premium_Newsletters::SOURCE_RENEWAL,
+					'lists'   => [ 77 ],
+				],
+			]
+		);
+		// The check reads this meta before it calls the ESP.
+		$fail_the_check = function ( $value, $user_id, $meta_key ) use ( &$fail_the_check, $is_renewal_queued_meanwhile ) {
+			if ( Premium_Newsletters::AUTO_ADDED_LISTS_META_KEY === $meta_key ) {
+				remove_filter( 'get_user_metadata', $fail_the_check, 10 );
+				if ( $is_renewal_queued_meanwhile ) {
+					Premium_Newsletters::maybe_enqueue_access_check( time(), [ 'user_id' => $user_id ], null, Premium_Newsletters::SOURCE_RENEWAL );
+				}
+				throw new \RuntimeException( 'The check fails.' );
+			}
+			return $value;
+		};
+		add_filter( 'get_user_metadata', $fail_the_check, 10, 3 );
+
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertSame( [ [ 'user_id' => $reader_id ] + $expected_entry ], get_option( Premium_Newsletters::QUEUE_OPTION ) );
+	}
+
+	/**
+	 * A failed renewal check, alone and with another renewal queued during it.
+	 *
+	 * @return array[]
+	 */
+	public function data_failed_renewal_with_gained_lists(): array {
+		return [
+			'no other check queued'    => [
+				false,
+				[
+					'source'   => Premium_Newsletters::SOURCE_RENEWAL,
+					'lists'    => [ 77 ],
+					'attempts' => 1,
+				],
+			],
+			'renewal queued meanwhile' => [
+				true,
+				[
+					'source' => Premium_Newsletters::SOURCE_RENEWAL,
+					'lists'  => [ 77 ],
+				],
+			],
+		];
+	}
+
+	/**
+	 * With a provider that can't change a contact's lists, nothing reaches the
+	 * ESP: the sign-up is not recorded as done, and the check is not retried.
+	 */
+	public function test_provider_without_list_management_records_no_sign_up_and_no_retry() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$this->create_gated_list();
+		$reader_id = $this->create_reader( true );
+		\Newspack_Newsletters_Subscription::$has_subscription_management = false;
+		$failures = [];
+		$this->collect_access_check_failures( $failures );
+		$this->set_queue( [ $reader_id ] );
+
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertEmpty( get_user_meta( $reader_id, Premium_Newsletters::AUTO_ADDED_LISTS_META_KEY, true ), 'A sign-up that never happened must stay open for a provider that can do it.' );
+		$this->assertSame( [], $this->get_queued_user_ids() );
+		$this->assertSame( [], $failures );
+	}
+
+	/**
 	 * Test that process_access_check_queue() is a no-op when the queue is empty.
 	 */
 	public function test_process_queue_is_noop_when_empty() {
@@ -1395,8 +1707,8 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		$this->assertContains( get_userdata( $user_a )->user_email, $emails );
 		$this->assertContains( get_userdata( $user_b )->user_email, $emails );
 
-		// Queue is cleared after the loop so we don't loop forever on a permanently-bad user.
-		$this->assertEmpty( $this->get_queued_user_ids(), 'Queue must be cleared after processing, even when an entry throws.' );
+		// The check that threw waits for a later run; its attempts are capped.
+		$this->assertSame( [ $user_a ], $this->get_queued_user_ids() );
 	}
 
 	/**
