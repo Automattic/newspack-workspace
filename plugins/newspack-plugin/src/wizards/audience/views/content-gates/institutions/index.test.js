@@ -21,9 +21,10 @@ jest.mock( '@wordpress/api-fetch', () => ( { __esModule: true, default: ( ...arg
 
 // One object for the life of the suite: the list's fetch callback closes over these, and
 // a fresh object per render would re-run the fetch effect on every render.
+const mockSetHeaderData = jest.fn();
 jest.mock( '@wordpress/data', () => {
 	const dispatch = {
-		setHeaderData: jest.fn(),
+		setHeaderData: ( ...args ) => mockSetHeaderData( ...args ),
 		addNotice: jest.fn(),
 	};
 	return { useDispatch: () => dispatch };
@@ -59,6 +60,7 @@ jest.mock( '../../../../../../packages/components/src', () => {
 		},
 		Router: { useHistory: () => ( { push: jest.fn() } ) },
 		formatCount: count => count.toLocaleString( 'en-US' ),
+		formatSiteDate: seconds => new Date( seconds * 1000 ).toISOString().slice( 0, 10 ),
 		formatSiteDateTime: seconds => new Date( seconds * 1000 ).toISOString(),
 	};
 } );
@@ -156,7 +158,7 @@ describe( 'Institutions list — readers', () => {
 		meta: { np_institution_email_domain: 'library.org', np_institution_ip_range: ipRange },
 		readers,
 	} );
-	const IP_NOTE = 'Readers who get access through the IP ranges are not counted.';
+	const IP_NOTE = 'Readers who get access through the IP ranges are not counted here. Usage shows their pageviews.';
 
 	beforeEach( () => {
 		window.newspackAudience = { readers_url: 'https://example.test/wp-admin/admin.php?page=readers' };
@@ -235,5 +237,63 @@ describe( 'Institutions list — readers', () => {
 			jest.advanceTimersByTime( 60000 );
 		} );
 		expect( mockApiFetch ).toHaveBeenCalledTimes( 2 );
+	} );
+} );
+
+describe( 'Institutions list — usage', () => {
+	const NOW = Date.UTC( 2027, 0, 31 );
+	const DAY = 86400;
+	const usage = ( pageviews, startedDaysAgo ) => ( {
+		pageviews,
+		updated_at: NOW / 1000,
+		started_at: NOW / 1000 - startedDaysAgo * DAY,
+	} );
+	const institution = ( id, ipUsage ) => ( { id, title: { raw: 'City Library' }, meta: {}, readers: null, ip_usage: ipUsage } );
+
+	beforeEach( () => {
+		jest.spyOn( Date, 'now' ).mockReturnValue( NOW );
+		window.newspackAudience = { institution_usage_url: 'https://example.test/usage.csv' };
+		mockSetHeaderData.mockClear();
+	} );
+
+	afterEach( () => {
+		jest.restoreAllMocks();
+		delete window.newspackAudience;
+	} );
+
+	const renderList = async institutions => {
+		mockApiFetch.mockReset();
+		mockApiFetch.mockResolvedValue( institutions );
+		render( <Institutions /> );
+		await screen.findByText( 'DataViews' );
+	};
+	const headerLinks = () => mockSetHeaderData.mock.lastCall[ 0 ].actions.map( ( { href } ) => href );
+
+	it( 'shows pageviews for an institution with IP ranges, and a dash for one without', async () => {
+		await renderList( [ institution( 1, usage( 1200, 90 ) ), institution( 2, null ) ] );
+		const { render: renderUsage } = mockDataViewsProps.current.fields.find( ( { id } ) => id === 'usage' );
+
+		expect( render( renderUsage( { item: institution( 1, usage( 1200, 90 ) ) } ) ).container.textContent ).toBe( '1,200 pageviews' );
+		expect( render( renderUsage( { item: institution( 2, null ) } ) ).container.textContent ).toBe( '—' );
+	} );
+
+	it( 'says when the numbers were updated, and when counting started until it covers the 30 days', async () => {
+		await renderList( [ institution( 1, usage( 0, 3 ) ) ] );
+		expect( screen.getByText( /Usage is the number of pageviews/ ) ).toHaveTextContent(
+			'Last updated: 2027-01-31T00:00:00.000Z. Counting started on 2027-01-28.'
+		);
+	} );
+
+	it( 'leaves the start out once counting covers the 30 days', async () => {
+		await renderList( [ institution( 1, usage( 0, 31 ) ) ] );
+		expect( screen.getByText( /Usage is the number of pageviews/ ) ).not.toHaveTextContent( 'Counting started' );
+	} );
+
+	it( 'offers the CSV only when an institution has usage to report', async () => {
+		await renderList( [ institution( 1, usage( 5, 90 ) ) ] );
+		expect( headerLinks() ).toContain( 'https://example.test/usage.csv' );
+
+		await renderList( [ institution( 1, null ) ] );
+		expect( headerLinks() ).not.toContain( 'https://example.test/usage.csv' );
 	} );
 } );

@@ -77,6 +77,8 @@ declare global {
 			institutional_access_url?: string;
 			// The Readers list's admin URL.
 			readers_url?: string;
+			// Downloads the monthly pageviews of each institution as a CSV.
+			institution_usage_url?: string;
 			content_banner?: {
 				supports_theme_style: boolean;
 				uses_site_theme: boolean;
