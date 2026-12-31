@@ -445,9 +445,9 @@ class Subscribe_Block_Response_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The non-JSON path redirects instead of emitting JSON, and is unchanged by
-	 * this work. Asserting it here means a future edit to the filter that
-	 * accidentally reaches the redirect branch fails a test.
+	 * The non-JSON path redirects instead of emitting JSON. Asserting it here
+	 * means a future edit to the filter that accidentally reaches the redirect
+	 * branch fails a test.
 	 *
 	 * Intercepts via the `wp_redirect` filter rather than catching whatever
 	 * `wp_safe_redirect()` happens to throw: the filter fires before
