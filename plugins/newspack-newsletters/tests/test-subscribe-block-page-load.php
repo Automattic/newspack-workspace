@@ -59,7 +59,7 @@ class Subscribe_Block_Page_Load_Test extends WP_UnitTestCase {
 				$_SERVER[ $key ] = $value;
 			}
 		}
-		unset( $_REQUEST[ FORM_ACTION ], $_REQUEST['npe'], $_REQUEST['lists'], $_REQUEST['message'], $_REQUEST['newspack_newsletters_subscribed'] );
+		unset( $_REQUEST[ FORM_ACTION ], $_REQUEST['npe'], $_REQUEST['email'], $_REQUEST['lists'], $_REQUEST['message'], $_REQUEST['newspack_newsletters_subscribed'], $_POST['email'] );
 		parent::tear_down();
 	}
 
@@ -186,6 +186,53 @@ class Subscribe_Block_Page_Load_Test extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( '/newsletters/?newspack_newsletters_subscribed=0&message=invalid_email', $location );
+	}
+
+	/**
+	 * Where the `email` a request carries can come from.
+	 *
+	 * @return array
+	 */
+	public function honeypot_provider() {
+		$treated_as_bot = 'newspack_newsletters_subscribed=1';
+		return [
+			'POST, only in the page URL' => [ 'POST', false, 'newspack_newsletters_subscribed=0&message=invalid_email' ],
+			'POST, filled in the form'   => [ 'POST', true, $treated_as_bot ],
+			'GET, filled in the form'    => [ 'GET', false, $treated_as_bot ],
+		];
+	}
+
+	/**
+	 * Only a honeypot the form itself sent marks a bot, which gets a fake success
+	 * whatever it typed there.
+	 *
+	 * The form posts to the URL of the page it is on. A link that adds `email` to
+	 * that URL must not show a reader a success for a signup that never happened.
+	 *
+	 * @dataProvider honeypot_provider
+	 *
+	 * @param string $method  Request method.
+	 * @param bool   $in_body Whether `email` is in the request body.
+	 * @param string $outcome Query the redirect must end with.
+	 */
+	public function test_only_the_forms_own_honeypot_marks_a_bot( $method, $in_body, $outcome ) {
+		$_SERVER['REQUEST_METHOD'] = $method;
+		$_SERVER['REQUEST_URI']    = '/newsletters/?email=not-an-address';
+		$_REQUEST[ FORM_ACTION ]   = '1';
+		$_REQUEST['npe']           = 'reader@example';
+		$_REQUEST['lists']         = [ 'list-1' ];
+		$_REQUEST['email']         = 'not-an-address';
+		if ( $in_body ) {
+			$_POST['email'] = 'not-an-address';
+		}
+
+		$location = $this->capture_redirect(
+			function () {
+				process_form();
+			}
+		);
+
+		$this->assertSame( '/newsletters/?' . $outcome, $location );
 	}
 
 	/**

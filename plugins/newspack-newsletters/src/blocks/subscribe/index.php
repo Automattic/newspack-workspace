@@ -795,9 +795,12 @@ function process_form() {
 		return;
 	}
 
-	// Honeypot trap.
-	if ( ! empty( $_REQUEST['email'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		return send_form_response( [ 'email' => \sanitize_email( $_REQUEST['email'] ) ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	// Honeypot trap. The form posts to the URL of the page it is on, and a link can
+	// add `email` to that URL, so on a POST only the request body counts.
+	$is_post = isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'];
+	$fields  = $is_post ? $_POST : $_REQUEST; // phpcs:ignore WordPress.Security.NonceVerification
+	if ( ! empty( $fields['email'] ) ) {
+		return send_form_response( [ 'email' => \sanitize_email( $fields['email'] ) ] );
 	}
 
 	// reCAPTCHA test.
