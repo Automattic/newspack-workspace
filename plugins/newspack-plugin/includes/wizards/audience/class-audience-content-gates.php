@@ -142,6 +142,7 @@ class Audience_Content_Gates extends Wizard {
 				'institutional_access_url' => home_url( Content_Gate\IP_Access_Rule::ENDPOINT ),
 				// The Readers list, which the Institutions list links each reader count to.
 				'readers_url'              => Wizards::get_url( 'newspack-subscribers' ),
+				'institution_usage_url'    => Institution_Usage::get_download_url(),
 				'content_gifting'          => [
 					'can_use_gifting' => Content_Gifting::can_use_gifting(),
 				],

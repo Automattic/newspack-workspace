@@ -329,6 +329,7 @@ class Content_Gate {
 		include __DIR__ . '/class-institution-rest-controller.php';
 		include __DIR__ . '/class-institution.php';
 		include __DIR__ . '/class-institution-readers.php';
+		include __DIR__ . '/class-institution-usage.php';
 		include __DIR__ . '/class-newsletters-access.php';
 		include __DIR__ . '/class-user-gate-access.php';
 		include __DIR__ . '/class-premium-newsletters.php';
@@ -622,6 +623,22 @@ class Content_Gate {
 			return false;
 		}
 		return true;
+	}
+
+	/**
+	 * Whether a post would be restricted for the current reader if no gate were
+	 * metered. Asking does not use up one of the reader's metered views.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	public static function is_restricted_without_metering( int $post_id ): bool {
+		add_filter( 'newspack_content_gate_metering_short_circuit', '__return_true', PHP_INT_MAX );
+		try {
+			return self::should_restrict_post( get_post( $post_id ) );
+		} finally {
+			remove_filter( 'newspack_content_gate_metering_short_circuit', '__return_true', PHP_INT_MAX );
+		}
 	}
 
 	/**

@@ -17,7 +17,7 @@ import { Badge, Stack } from '@wordpress/ui';
 /**
  * Internal dependencies
  */
-import { DataViews, Router, formatCount, formatSiteDateTime } from '../../../../../../packages/components/src';
+import { DataViews, Router, formatCount, formatSiteDate, formatSiteDateTime } from '../../../../../../packages/components/src';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../../packages/components/src/wizard/store';
 import { INSTITUTION_RULE_SLUG, invalidateAccessRuleOptions } from '../../../../../content-gate/access-rule-option-sources';
 import { hasNoInstitutionRules } from '../../../../../content-gate/utils/institution-rules';
@@ -52,6 +52,13 @@ const withBreakOpportunities = ( value: string, separator: ',' | ';' ) =>
 const REFRESH_POLL_MS = 5000;
 const REFRESH_POLL_LIMIT = 120;
 
+// The days the Usage column covers. Until counting has run that long, the note
+// above the list says when it started, so a low count does not read as a broken
+// IP range.
+const USAGE_DAYS = 30;
+
+const FIT_COLUMNS = [ 'readers', 'usage' ];
+
 /**
  * The Readers list, filtered to one institution.
  *
@@ -69,7 +76,7 @@ const DEFAULT_VIEW: View = {
 	perPage: 25,
 	sort: { field: 'title', direction: 'asc' },
 	search: '',
-	fields: [ 'email_domain', 'ip_range', 'reader_data', 'readers' ],
+	fields: [ 'email_domain', 'ip_range', 'reader_data', 'readers', 'usage' ],
 	filters: [],
 	layout: {},
 	titleField: 'title',
@@ -93,6 +100,14 @@ export default function Institutions() {
 				mobileIcon: 'plus',
 				href: '#/institutions/new',
 			} );
+			const usageUrl = window.newspackAudience?.institution_usage_url;
+			if ( usageUrl && data.some( item => item.ip_usage ) ) {
+				actions.push( {
+					type: 'more',
+					label: __( 'Download monthly pageviews (CSV)', 'newspack-plugin' ),
+					href: usageUrl,
+				} );
+			}
 			actions.push( {
 				type: 'more',
 				label: __( 'Advanced Settings', 'newspack-plugin' ),
@@ -169,6 +184,10 @@ export default function Institutions() {
 		const times = data.map( item => item.readers?.counted_at ).filter( ( time ): time is number => Boolean( time ) );
 		return times.length ? Math.min( ...times ) : null;
 	}, [ data ] );
+
+	// Every institution carries the same times, so any one of them will do.
+	const usage = data.find( item => item.ip_usage )?.ip_usage;
+	const isUsagePartial = usage && Date.now() / 1000 - usage.started_at < USAGE_DAYS * 86400;
 
 	const fields: Field< Institution >[] = useMemo(
 		() => [
@@ -260,7 +279,10 @@ export default function Institutions() {
 					const shownLabel = isMinimum ? sprintf( __( '≥ %s', 'newspack-plugin' ), label ) : label;
 					/* translators: %s: a number of readers, such as "3 readers". */
 					const spokenLabel = isMinimum ? sprintf( __( 'At least %s', 'newspack-plugin' ), label ) : label;
-					const ipNote = __( 'Readers who get access through the IP ranges are not counted.', 'newspack-plugin' );
+					const ipNote = __(
+						'Readers who get access through the IP ranges are not counted here. Usage shows their pageviews.',
+						'newspack-plugin'
+					);
 					const count = url ? (
 						<a
 							href={ url }
@@ -293,6 +315,26 @@ export default function Institutions() {
 						</Stack>
 					);
 				},
+			},
+			{
+				id: 'usage',
+				label: __( 'Usage', 'newspack-plugin' ),
+				// Pageviews the IP ranges opened. An institution without IP ranges has none to count.
+				type: 'integer',
+				filterBy: false,
+				getValue: ( { item }: { item: Institution } ) => item.ip_usage?.pageviews ?? -1,
+				render: ( { item }: { item: Institution } ) =>
+					item.ip_usage ? (
+						<span>
+							{ sprintf(
+								/* translators: %s: number of pageviews. */
+								_n( '%s pageview', '%s pageviews', item.ip_usage.pageviews, 'newspack-plugin' ),
+								formatCount( item.ip_usage.pageviews )
+							) }
+						</span>
+					) : (
+						<span className="newspack-institutions__empty">&mdash;</span>
+					),
 			},
 		],
 		[]
@@ -402,18 +444,41 @@ export default function Institutions() {
 	return (
 		<>
 			{ /* Standing state, so it is not announced on each visit. */ }
-			{ data.some( item => item.readers ) && (
-				<Notice className="newspack-institutions__readers-note" status="info" isDismissible={ false } spokenMessage="">
-					{ __(
-						'Reader counts are not live. They update once a day and when an institution is saved, and leave out IP range rules.',
-						'newspack-plugin'
-					) }{ ' ' }
-					{ countedAt &&
-						sprintf(
-							/* translators: %s: date and time. */
-							__( 'Last updated: %s.', 'newspack-plugin' ),
-							formatSiteDateTime( countedAt )
-						) }
+			{ ( data.some( item => item.readers ) || usage ) && (
+				<Notice className="newspack-institutions__note" status="info" isDismissible={ false } spokenMessage="">
+					{ data.some( item => item.readers ) && (
+						<p>
+							{ __(
+								'Reader counts are not live. They update once a day and when an institution is saved, and leave out IP range rules.',
+								'newspack-plugin'
+							) }{ ' ' }
+							{ countedAt &&
+								sprintf(
+									/* translators: %s: date and time. */
+									__( 'Last updated: %s.', 'newspack-plugin' ),
+									formatSiteDateTime( countedAt )
+								) }
+						</p>
+					) }
+					{ usage && (
+						<p>
+							{ __(
+								'Usage is the number of pageviews in the last 30 days that were gated and opened only because of an IP range. It is not live.',
+								'newspack-plugin'
+							) }{ ' ' }
+							{ sprintf(
+								/* translators: %s: date and time. */
+								__( 'Last updated: %s.', 'newspack-plugin' ),
+								formatSiteDateTime( usage.updated_at )
+							) }{ ' ' }
+							{ isUsagePartial &&
+								sprintf(
+									/* translators: %s: date. */
+									__( 'Counting started on %s.', 'newspack-plugin' ),
+									formatSiteDate( usage.started_at )
+								) }
+						</p>
+					) }
 				</Notice>
 			) }
 			<DataViews
@@ -427,6 +492,7 @@ export default function Institutions() {
 				className="newspack-institutions"
 				data={ processedData }
 				fields={ fields }
+				fitColumns={ FIT_COLUMNS }
 				view={ view }
 				onChangeView={ setView }
 				actions={ actions }
