@@ -180,10 +180,12 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 		$this->assertSame( [ '2026-09-30', '2026-10-29' ], GA4_AB_Stats_Provider::widen_window( self::START, self::END ) );
 		$this->assertSame( [ '2024-12-31', '2026-01-01' ], GA4_AB_Stats_Provider::widen_window( '2025-01-01', '2025-12-31' ) );
 
-		$today     = gmdate( 'Y-m-d' );
-		$yesterday = gmdate( 'Y-m-d', strtotime( '-1 day' ) );
+		$today        = gmdate( 'Y-m-d' );
+		$yesterday    = gmdate( 'Y-m-d', strtotime( '-1 day' ) );
+		$two_days_ago = gmdate( 'Y-m-d', strtotime( '-2 days' ) );
 		$this->assertSame( 'today', GA4_AB_Stats_Provider::widen_window( self::START, $today )[1] );
-		$this->assertSame( $today, GA4_AB_Stats_Provider::widen_window( self::START, $yesterday )[1] );
+		$this->assertSame( 'today', GA4_AB_Stats_Provider::widen_window( self::START, $yesterday )[1] );
+		$this->assertSame( $yesterday, GA4_AB_Stats_Provider::widen_window( self::START, $two_days_ago )[1] );
 	}
 
 	/**

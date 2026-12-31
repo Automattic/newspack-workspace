@@ -5,8 +5,10 @@
  * Newspack Campaigns asks one stats provider for raw per-variant counts and
  * computes rates and confidence itself. This provider answers from the GA4
  * Data API, using the events Newspack already sends and the custom
- * dimensions it already registers, so a site needs nothing beyond a Site Kit
- * Analytics connection.
+ * dimensions it registers, so a site needs nothing beyond a Site Kit
+ * Analytics connection while those dimensions are in place. Every report
+ * matches the A/B dimensions, which are provisioned last, so a property at
+ * GA4's custom-dimension cap has no results and gets GA4's error instead.
  *
  * @package Newspack
  */
@@ -238,7 +240,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * @param array    $variants    Zero-filled counts per letter.
 	 * @param string   $goal        Conversion goal.
 	 * @param string   $start       Window start, Y-m-d.
-	 * @param string   $end         Window end, Y-m-d.
+	 * @param string   $end         Window end, Y-m-d, or `today`.
 	 * @param string   $metric      METRIC_READERS or METRIC_EVENTS.
 	 * @param bool     $stop        Stop at the first report flagged as thresholded and return null.
 	 * @return array|WP_Error|null `variants` (counts per letter), `flagged` (any report was subject to thresholding) and `seen` (any report returned a row for one of the prompts).
@@ -288,7 +290,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * @param string $test_id         Test ID.
 	 * @param array  $prompt_ids      Prompt post IDs.
 	 * @param string $start           Window start, Y-m-d.
-	 * @param string $end             Window end, Y-m-d.
+	 * @param string $end             Window end, Y-m-d, or `today`.
 	 * @param string $metric          METRIC_READERS or METRIC_EVENTS.
 	 * @param bool   $split_logged_in Add the `logged_in` dimension.
 	 * @return array
@@ -324,7 +326,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * @param string $test_id    Test ID.
 	 * @param array  $prompt_ids Prompt post IDs.
 	 * @param string $start      Window start, Y-m-d.
-	 * @param string $end        Window end, Y-m-d.
+	 * @param string $end        Window end, Y-m-d, or `today`.
 	 * @param string $metric     METRIC_READERS or METRIC_EVENTS.
 	 * @return array[] Zero or more requests.
 	 */
@@ -559,7 +561,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * @param string[] $dimensions Dimension names.
 	 * @param string   $metric     Metric name.
 	 * @param string   $start      Window start, Y-m-d.
-	 * @param string   $end        Window end, Y-m-d.
+	 * @param string   $end        Window end, Y-m-d, or `today`.
 	 * @param array[]  $filters    Filter expressions, ANDed.
 	 * @return array
 	 */
@@ -580,9 +582,10 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 
 	/**
 	 * The window to ask GA4 for: a day either side of the UTC dates, so that it
-	 * covers the test's run in any property timezone. An end that would pass
-	 * today becomes `today`, which GA4 reads in the property's timezone, where
-	 * today can be a day ahead of UTC.
+	 * covers the test's run in any property timezone. An end of today or later
+	 * in UTC becomes `today`, which GA4 reads in the property's timezone, so
+	 * the end never falls after the property's today, and nothing is lost:
+	 * no event is dated later than that.
 	 *
 	 * @param string $start Window start, Y-m-d, UTC.
 	 * @param string $end   Window end, Y-m-d, UTC.
@@ -591,7 +594,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	public static function widen_window( string $start, string $end ): array {
 		$start = gmdate( 'Y-m-d', strtotime( $start . ' -1 day' ) );
 		$end   = gmdate( 'Y-m-d', strtotime( $end . ' +1 day' ) );
-		return [ $start, $end > gmdate( 'Y-m-d' ) ? 'today' : $end ];
+		return [ $start, $end >= gmdate( 'Y-m-d' ) ? 'today' : $end ];
 	}
 
 	/**
