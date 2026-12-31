@@ -287,6 +287,79 @@ class Newspack_Test_Color_Contrast extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that emails showing the Newspack theme's default colors follow the first
+	 * primary and secondary colors a site saves, one theme mod at a time.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_email_template_color_swap_from_default_colors() {
+		require_once __DIR__ . '/../mocks/newspack-theme-colors-mock.php';
+		remove_theme_mods();
+		set_theme_mod( 'header_solid_background', true );
+		Emails::update_queued_email_templates();
+
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'   => Emails::POST_TYPE,
+				'post_status' => 'publish',
+			]
+		);
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<a style="background:#003da5">A</a><a style="background:#555555">B</a>' );
+
+		set_theme_mod( 'theme_colors', 'custom' );
+		set_theme_mod( 'primary_color_hex', '#cc0000' );
+		set_theme_mod( 'secondary_color_hex', '#00aa00' );
+		Emails::update_queued_email_templates();
+
+		$this->assertSame(
+			'<a style="background:#cc0000">A</a><a style="background:#00aa00">B</a>',
+			get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true )
+		);
+	}
+
+	/**
+	 * Test that emails follow the first primary color a site saves when it has no
+	 * theme mods yet, so WordPress adds the option instead of updating it.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_email_template_color_swap_when_theme_mods_are_added() {
+		require_once __DIR__ . '/../mocks/newspack-theme-colors-mock.php';
+		remove_theme_mods();
+
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'   => Emails::POST_TYPE,
+				'post_status' => 'publish',
+			]
+		);
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<a style="background:#003da5">A</a>' );
+
+		set_theme_mod( 'primary_color_hex', '#cc0000' );
+		Emails::update_queued_email_templates();
+
+		$this->assertSame( '<a style="background:#cc0000">A</a>', get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ) );
+	}
+
+	/**
+	 * Test that theme mods saved on a theme without default brand colors queue no
+	 * update of the emails.
+	 */
+	public function test_email_templates_update_not_queued_without_default_colors() {
+		if ( function_exists( 'newspack_get_primary_color' ) ) {
+			$this->markTestSkipped( 'The Newspack theme is loaded.' );
+		}
+		remove_theme_mods();
+
+		set_theme_mod( 'header_textcolor', '000000' );
+		set_theme_mod( 'header_textcolor', 'ffffff' );
+
+		$this->assertFalse( has_action( 'shutdown', [ Emails::class, 'update_queued_email_templates' ] ) );
+	}
+
+	/**
 	 * Test that the queued update keeps the permissions of the user who saved the colors.
 	 *
 	 * A scheduled Customizer changeset only acts as that user while it saves each setting.
