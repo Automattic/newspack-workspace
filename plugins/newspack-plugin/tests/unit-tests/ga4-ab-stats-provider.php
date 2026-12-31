@@ -6,6 +6,7 @@
  */
 
 use Newspack\GA4_AB_Stats_Provider;
+use Newspack\GA4_Custom_Dimensions;
 use Newspack\GoogleSiteKit;
 
 require_once __DIR__ . '/../mocks/newspack-popups-ab-stats-provider-mock.php';
@@ -19,15 +20,89 @@ require_once dirname( __DIR__, 2 ) . '/includes/plugins/google-site-kit/class-ga
  */
 class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 
-	const START = '2026-10-01';
-	const END   = '2026-10-28';
+	const START      = '2026-10-01';
+	const END        = '2026-10-28';
+	const STARTED_AT = '2026-10-01T09:00:00Z';
 
 	/**
-	 * Set up.
+	 * Set up. The Test ID dimension is on the property from before the fixture
+	 * test started, so reports match the Test ID unless a test says otherwise.
 	 */
 	public function set_up() {
 		parent::set_up();
 		update_option( 'googlesitekit_analytics-4_settings', [ 'propertyID' => '123456' ] );
+		$this->record_test_id_dimension( '123456', strtotime( '2026-09-15' ) );
+	}
+
+	/**
+	 * Tear down.
+	 */
+	public function tear_down() {
+		delete_option( GA4_Custom_Dimensions::PROVISIONED_OPTION );
+		parent::tear_down();
+	}
+
+	/**
+	 * Record the Test ID dimension as first found on a property at a time.
+	 *
+	 * @param string $property_id GA4 property ID.
+	 * @param int    $first_seen  Unix time.
+	 */
+	private function record_test_id_dimension( string $property_id, int $first_seen ) {
+		update_option(
+			GA4_Custom_Dimensions::PROVISIONED_OPTION,
+			[
+				'property_id'    => $property_id,
+				'timestamp'      => $first_seen,
+				'created'        => [ 'ab_test_id' ],
+				'skipped_exists' => [],
+				'errors'         => [],
+				'first_seen'     => [ 'ab_test_id' => $first_seen ],
+			]
+		);
+	}
+
+	/**
+	 * The requests get_counts runs for a test, each answered with one row for prompt 12.
+	 *
+	 * @param array $test Test.
+	 * @return array[] `[ requests, counts ]`.
+	 */
+	private function run_fixture( array $test ) {
+		$requests = [];
+		$provider = new GA4_AB_Stats_Provider(
+			function ( $property_id, $request ) use ( &$requests ) {
+				$requests[] = $request;
+				return $this->response( [ [ 12, 3 ] ] );
+			}
+		);
+		$counts = $provider->get_counts( $test, 'form_submission', self::START, self::END );
+		return [ $requests, $counts ];
+	}
+
+	/**
+	 * Assert every request counts by prompt over the widened window.
+	 *
+	 * @param array[] $requests Requests.
+	 * @param array   $counts   Counts.
+	 */
+	private function assert_counted_by_prompt( array $requests, array $counts ) {
+		$this->assertCount( 4, $requests );
+		foreach ( $requests as $request ) {
+			$this->assertNotContains( 'customEvent:ab_test_id', array_column( $this->clauses( $request ), 0 ) );
+			$this->assertContains( [ 'customEvent:newspack_popup_id', 'in', [ '12', '13' ] ], $this->clauses( $request ) );
+			$this->assertSame(
+				[
+					[
+						'startDate' => '2026-09-30',
+						'endDate'   => '2026-10-29',
+					],
+				],
+				$request['dateRanges']
+			);
+		}
+		$this->assertSame( 'Google Analytics updates these counts once a day. The days at each end may include readers who saw these prompts outside the test.', $counts['note'] );
+		$this->assertSame( 3, $counts['variants']['a']['readers'] );
 	}
 
 	/**
@@ -58,9 +133,10 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 	 */
 	private function fixture_test() {
 		return [
-			'test_id'  => 't',
-			'goal'     => 'link_click',
-			'variants' => [
+			'test_id'    => 't',
+			'goal'       => 'link_click',
+			'started_at' => self::STARTED_AT,
+			'variants'   => [
 				'a' => [
 					'id'     => 12,
 					'title'  => 'A',
@@ -301,6 +377,110 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 				$request['dateRanges']
 			);
 		}
+	}
+
+	/**
+	 * With no record of the Test ID dimension on the property, reports count by
+	 * prompt and the note says the edge days may include outside readers.
+	 */
+	public function test_no_dimension_record_counts_by_prompt() {
+		delete_option( GA4_Custom_Dimensions::PROVISIONED_OPTION );
+		$this->assert_counted_by_prompt( ...$this->run_fixture( $this->fixture_test() ) );
+	}
+
+	/**
+	 * A dimension first found after the test started can't cover its early days.
+	 */
+	public function test_dimension_found_after_the_start_counts_by_prompt() {
+		$this->record_test_id_dimension( '123456', strtotime( self::STARTED_AT ) + 1 );
+		$this->assert_counted_by_prompt( ...$this->run_fixture( $this->fixture_test() ) );
+	}
+
+	/**
+	 * A dimension found the moment the test started covers it.
+	 */
+	public function test_dimension_found_at_the_start_counts_by_test_id() {
+		$this->record_test_id_dimension( '123456', strtotime( self::STARTED_AT ) );
+		[ $requests ] = $this->run_fixture( $this->fixture_test() );
+		$this->assertContains( [ 'customEvent:ab_test_id', 'EXACT', 't' ], $this->clauses( $requests[0] ) );
+	}
+
+	/**
+	 * A record for another property says nothing about this one.
+	 */
+	public function test_dimension_on_another_property_counts_by_prompt() {
+		$this->record_test_id_dimension( '999999', strtotime( '2026-09-15' ) );
+		$this->assert_counted_by_prompt( ...$this->run_fixture( $this->fixture_test() ) );
+	}
+
+	/**
+	 * A test with no start time can't be shown to fall after the dimension.
+	 */
+	public function test_a_test_without_a_start_counts_by_prompt() {
+		$test = $this->fixture_test();
+		unset( $test['started_at'] );
+		$this->assert_counted_by_prompt( ...$this->run_fixture( $test ) );
+	}
+
+	/**
+	 * A record from before first-seen times were kept counts from its run's time.
+	 */
+	public function test_a_record_without_first_seen_times_uses_its_run_time() {
+		$record = get_option( GA4_Custom_Dimensions::PROVISIONED_OPTION );
+		unset( $record['first_seen'] );
+		update_option( GA4_Custom_Dimensions::PROVISIONED_OPTION, $record );
+		[ $requests ] = $this->run_fixture( $this->fixture_test() );
+		$this->assertContains( [ 'customEvent:ab_test_id', 'EXACT', 't' ], $this->clauses( $requests[0] ) );
+
+		$record['timestamp'] = strtotime( self::STARTED_AT ) + 1;
+		update_option( GA4_Custom_Dimensions::PROVISIONED_OPTION, $record );
+		$this->assert_counted_by_prompt( ...$this->run_fixture( $this->fixture_test() ) );
+	}
+
+	/**
+	 * When GA4 rejects a report for naming the Test ID, the test is counted
+	 * again by prompt, once.
+	 */
+	public function test_a_rejected_test_id_dimension_recounts_by_prompt() {
+		$requests = [];
+		$provider = new GA4_AB_Stats_Provider(
+			function ( $property_id, $request ) use ( &$requests ) {
+				$requests[] = $request;
+				if ( in_array( 'customEvent:ab_test_id', array_column( $this->clauses( $request ), 0 ), true ) ) {
+					return new WP_Error( 'newspack_ga4_ab_stats', 'Field customEvent:ab_test_id is not a valid dimension.' );
+				}
+				return $this->response( [ [ 12, 3 ] ] );
+			}
+		);
+		$counts = $provider->get_counts( $this->fixture_test(), 'form_submission', self::START, self::END );
+		$this->assertCount( 1, array_filter( $requests, fn( $r ) => in_array( 'customEvent:ab_test_id', array_column( $this->clauses( $r ), 0 ), true ) ), 'The first rejected report ends the Test ID pass.' );
+		$this->assert_counted_by_prompt( array_slice( $requests, 1 ), $counts );
+	}
+
+	/**
+	 * Withheld rows and counting by prompt each get their sentence in one note.
+	 */
+	public function test_flagged_counts_by_prompt_carry_both_cautions() {
+		delete_option( GA4_Custom_Dimensions::PROVISIONED_OPTION );
+		$provider = new GA4_AB_Stats_Provider( fn() => $this->response( [ [ 12, 3 ] ], true ) );
+		$counts   = $provider->get_counts( $this->fixture_test(), 'link_click', self::START, self::END );
+		$this->assertSame( 'Google Analytics updates these counts once a day, and may have left out some low-traffic counts for this test. The days at each end may include readers who saw these prompts outside the test.', $counts['note'] );
+	}
+
+	/**
+	 * Any other report error is returned as it is, with no second pass.
+	 */
+	public function test_other_report_errors_are_not_recounted() {
+		$calls    = 0;
+		$provider = new GA4_AB_Stats_Provider(
+			function () use ( &$calls ) {
+				++$calls;
+				return new WP_Error( 'newspack_ga4_ab_stats', 'Quota exceeded.' );
+			}
+		);
+		$counts = $provider->get_counts( $this->fixture_test(), 'form_submission', self::START, self::END );
+		$this->assertSame( 1, $calls );
+		$this->assertSame( 'Quota exceeded.', $counts->get_error_message() );
 	}
 
 	/**
