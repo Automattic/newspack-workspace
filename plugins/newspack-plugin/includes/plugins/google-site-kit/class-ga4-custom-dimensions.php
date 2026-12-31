@@ -698,18 +698,28 @@ final class GA4_Custom_Dimensions {
 		// When each A/B dimension was first found on this property. GA4 matches
 		// a dimension only on events sent after it exists, so the A/B stats
 		// provider reads this to tell whether a test's whole run can be counted
-		// by its Test ID. A dimension that was already there is recorded at the
-		// run that found it, which may be later than it really appeared; that
-		// errs towards counting by prompt, never towards a short count. Only
-		// the A/B pair is kept, and only once a run has found one, so a site
+		// by its Test ID. A dimension this run found keeps its earlier time, or
+		// takes this run's: it may have been there sooner, which errs towards
+		// counting by prompt. A dimension this run had to create was missing
+		// until now, whatever an earlier time says, so it starts again, and one
+		// it neither found nor created loses its time. A/B dimensions this run
+		// did not look for, as on a site that has since turned A/B testing off,
+		// keep theirs. Nothing is written until a run has found one, so a site
 		// without A/B testing keeps the record it had.
 		$first_seen = array_intersect_key( self::first_seen_from( $previous, $property_id ), array_flip( self::AB_TESTING_DIMENSIONS ) );
-		foreach ( array_intersect( array_merge( $created, $skipped_exists ), self::AB_TESTING_DIMENSIONS ) as $parameter_name ) {
-			if ( ! isset( $first_seen[ $parameter_name ] ) ) {
+		$looked_for = array_intersect( array_keys( $dimensions ), self::AB_TESTING_DIMENSIONS );
+		foreach ( $looked_for as $parameter_name ) {
+			if ( in_array( $parameter_name, $created, true ) ) {
 				$first_seen[ $parameter_name ] = $summary['timestamp'];
+			} elseif ( in_array( $parameter_name, $skipped_exists, true ) ) {
+				$first_seen[ $parameter_name ] = $first_seen[ $parameter_name ] ?? $summary['timestamp'];
+			} else {
+				unset( $first_seen[ $parameter_name ] );
 			}
 		}
-		if ( ! empty( $first_seen ) ) {
+		// Once written, the key stays, even empty: without it a reader falls back
+		// to the run's time for every dimension the merged created list names.
+		if ( ! empty( $first_seen ) || ! empty( $looked_for ) || ( is_array( $previous ) && isset( $previous['first_seen'] ) && (string) ( $previous['property_id'] ?? '' ) === $property_id ) ) {
 			$summary['first_seen'] = $first_seen;
 		}
 
@@ -754,12 +764,12 @@ final class GA4_Custom_Dimensions {
 	 * @param string $property_id GA4 property ID.
 	 * @return int[] Parameter name => Unix time.
 	 */
-	private static function first_seen_from( $record, string $property_id ): array {
+	private static function first_seen_from( mixed $record, string $property_id ): array {
 		if ( ! is_array( $record ) || ! isset( $record['property_id'] ) || (string) $record['property_id'] !== $property_id ) {
 			return [];
 		}
 		if ( isset( $record['first_seen'] ) && is_array( $record['first_seen'] ) ) {
-			return array_map( 'intval', $record['first_seen'] );
+			return array_map( intval( ... ), $record['first_seen'] );
 		}
 		if ( empty( $record['timestamp'] ) ) {
 			return [];

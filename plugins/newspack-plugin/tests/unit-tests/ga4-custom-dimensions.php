@@ -893,9 +893,98 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 		$this->assertSame( $summary['timestamp'], GA4_Custom_Dimensions::get_first_seen( 'ab_variant', 'PROP-SEEN' ), 'A dimension this run created is first seen now.' );
 		$this->assertNull( GA4_Custom_Dimensions::get_first_seen( 'ab_test_id', 'PROP-OTHER' ), 'The record says nothing about another property.' );
 
+		// Backdate both, so a later run that overwrote either would show.
+		$summary['first_seen'] = [
+			'ab_test_id' => $earlier,
+			'ab_variant' => $earlier + 1,
+		];
+		update_option( GA4_Custom_Dimensions::PROVISIONED_OPTION, $summary );
 		$this->mock_admin_api( 'PROP-SEEN', array_keys( GA4_Custom_Dimensions::get_dimensions() ) );
 		$again = GA4_Custom_Dimensions::provision();
-		$this->assertSame( $summary['first_seen'], $again['first_seen'], 'A later run on the same property keeps the times.' );
+		$this->assertSame( $summary['first_seen'], $again['first_seen'], 'A later run that finds both keeps their times.' );
+	}
+
+	/**
+	 * A dimension a run has to create again was missing until then, so its
+	 * first-seen time starts over; one the run could not create loses its time.
+	 */
+	public function test_provision_restarts_first_seen_for_a_recreated_dimension() {
+		add_filter( 'newspack_ga4_dimensions_ab_testing_enabled', '__return_true' );
+		$this->connect_property( 'PROP-GONE' );
+		$this->configure_newspack_oauth( true );
+		$earlier = time() - WEEK_IN_SECONDS;
+		$record  = [
+			'property_id'    => 'PROP-GONE',
+			'timestamp'      => $earlier,
+			'created'        => [ 'ab_test_id', 'ab_variant' ],
+			'skipped_exists' => [],
+			'errors'         => [],
+			'first_seen'     => [
+				'ab_test_id' => $earlier,
+				'ab_variant' => $earlier,
+			],
+		];
+		update_option( GA4_Custom_Dimensions::PROVISIONED_OPTION, $record );
+		$this->mock_admin_api( 'PROP-GONE', [] );
+
+		$summary = GA4_Custom_Dimensions::provision();
+		$this->assertContains( 'ab_test_id', $summary['created'] );
+		$this->assertSame( $summary['timestamp'], GA4_Custom_Dimensions::get_first_seen( 'ab_test_id', 'PROP-GONE' ) );
+
+		update_option( GA4_Custom_Dimensions::PROVISIONED_OPTION, $record );
+		$this->mock_admin_api( 'PROP-GONE', [], 400, 'The maximum number of custom dimensions has been exceeded.' );
+		$failed = GA4_Custom_Dimensions::provision();
+		$this->assertSame( [], $failed['first_seen'], 'The key stays, empty, so no stand-in time comes back.' );
+		$this->assertNull( GA4_Custom_Dimensions::get_first_seen( 'ab_test_id', 'PROP-GONE' ) );
+	}
+
+	/**
+	 * A run that cannot create the Test ID dimension, on a record from before
+	 * first-seen times were kept, leaves no stand-in time behind.
+	 */
+	public function test_provision_failing_on_an_old_record_leaves_no_first_seen_time() {
+		add_filter( 'newspack_ga4_dimensions_ab_testing_enabled', '__return_true' );
+		$this->connect_property( 'PROP-OLD' );
+		$this->configure_newspack_oauth( true );
+		update_option(
+			GA4_Custom_Dimensions::PROVISIONED_OPTION,
+			[
+				'property_id'    => 'PROP-OLD',
+				'timestamp'      => time() - WEEK_IN_SECONDS,
+				'created'        => [ 'ab_test_id' ],
+				'skipped_exists' => [],
+				'errors'         => [],
+			]
+		);
+		$this->mock_admin_api( 'PROP-OLD', [], 400, 'The maximum number of custom dimensions has been exceeded.' );
+
+		GA4_Custom_Dimensions::provision();
+		$this->assertNull( GA4_Custom_Dimensions::get_first_seen( 'ab_test_id', 'PROP-OLD' ) );
+	}
+
+	/**
+	 * A run on a site that has turned A/B testing off keeps the times it had.
+	 */
+	public function test_provision_without_ab_testing_keeps_existing_first_seen_times() {
+		add_filter( 'newspack_ga4_dimensions_ab_testing_enabled', '__return_false' );
+		$this->connect_property( 'PROP-OFF' );
+		$this->configure_newspack_oauth( true );
+		$this->mock_admin_api( 'PROP-OFF', [] );
+		$earlier = time() - WEEK_IN_SECONDS;
+		update_option(
+			GA4_Custom_Dimensions::PROVISIONED_OPTION,
+			[
+				'property_id'    => 'PROP-OFF',
+				'timestamp'      => $earlier,
+				'created'        => [ 'ab_test_id' ],
+				'skipped_exists' => [],
+				'errors'         => [],
+				'first_seen'     => [ 'ab_test_id' => $earlier ],
+			]
+		);
+
+		GA4_Custom_Dimensions::provision();
+		$this->assertSame( $earlier, GA4_Custom_Dimensions::get_first_seen( 'ab_test_id', 'PROP-OFF' ) );
 	}
 
 	/**
