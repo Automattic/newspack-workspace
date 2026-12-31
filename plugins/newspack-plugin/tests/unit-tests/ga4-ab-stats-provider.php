@@ -174,7 +174,7 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The window gains a day on each side, and an end past today becomes GA4's `today`.
+	 * The window gains a day on each side, and a window ending yesterday or later ends at GA4's `today`.
 	 */
 	public function test_window_is_widened_a_day_each_side() {
 		$this->assertSame( [ '2026-09-30', '2026-10-29' ], GA4_AB_Stats_Provider::widen_window( self::START, self::END ) );
