@@ -8,8 +8,8 @@
  * dimensions it registers, so a site needs nothing beyond a Site Kit
  * Analytics connection while those dimensions are in place. A test is
  * counted by its Test ID when that dimension was on the property before the
- * test started, and by its prompts otherwise, with a note that the first and
- * last day may include readers from outside the test.
+ * test started, and by its prompts otherwise, with a note that the days at
+ * each end may include readers from outside the test.
  *
  * @package Newspack
  */
@@ -155,22 +155,21 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * says it may be short; an error here would hide complete counts on a
 	 * property that flags every report.
 	 *
-	 * Every report also matches the Test ID, which a prompt's events carry
-	 * only while its test runs. That keeps out a prompt's traffic from before
-	 * the test began and the kept version's traffic after it ended, which a
-	 * window of whole days can't. The window is in UTC dates and GA4 reads it
-	 * in the property's timezone, so it is widened by a day on each side, and
-	 * the Test ID does the trimming.
+	 * The window is in UTC dates and GA4 reads it in the property's timezone,
+	 * so it is widened by a day on each side to take in the whole run.
 	 *
-	 * GA4 matches a custom dimension only on events sent after the dimension
-	 * exists, and a property already at its limit of custom dimensions never
-	 * gets the Test ID. Matching on it then would drop part of the test's run
-	 * without saying so, or fail every report. So unless the provisioning
-	 * record shows the dimension on this property before the test started, the
-	 * reports match the test's prompts over the unwidened window, as they did
-	 * before reports matched the Test ID, and the note says the edge days may
-	 * include readers from outside the test. A report GA4 rejects for naming the Test
-	 * ID gets the same treatment, once.
+	 * Where it can, every report also matches the Test ID, which a prompt's
+	 * events carry only while its test runs. That keeps out a prompt's traffic
+	 * from before the test began and the kept version's traffic after it
+	 * ended, which a window of whole days can't. But GA4 matches a custom
+	 * dimension only on events sent after the dimension exists, and a property
+	 * already at its limit of custom dimensions never gets the Test ID.
+	 * Matching on it then would drop part of the test's run without saying
+	 * so, or fail every report. So unless the provisioning record shows the
+	 * dimension on this property before the test started, the reports match
+	 * the test's prompts alone, and the note says the days at each end may
+	 * include readers from outside the test. A report GA4 rejects for naming
+	 * the Test ID gets the same treatment, once.
 	 *
 	 * @param array  $test  Test, with `variants` keyed by letter, each carrying a prompt `id`, and `started_at`.
 	 * @param string $goal  Conversion goal.
@@ -212,26 +211,26 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 			return $result;
 		}
 
-		$by_test = self::test_id_covers( $test, $property_id );
-		$counted = $by_test
-			? $this->run_counts( $property_id, $test_id, $letters, $variants, $goal, ...self::widen_window( $start, $end ) )
-			: null;
+		[ $start, $end ] = self::widen_window( $start, $end );
+		$by_test         = self::test_id_covers( $test, $property_id );
+		$counted         = $by_test ? $this->run_counts( $property_id, $test_id, $letters, $variants, $goal, $start, $end ) : null;
 		if ( $by_test && is_wp_error( $counted ) && str_contains( $counted->get_error_message(), self::PARAM_TEST ) ) {
 			Logger::log( 'GA4 rejected the Test ID dimension; counting by prompt: ' . $counted->get_error_message(), self::LOGGER_HEADER );
 			$by_test = false;
 		}
 		if ( ! $by_test ) {
-			$counted = $this->run_counts( $property_id, '', $letters, $variants, $goal, ...self::prompt_window( $start, $end ) );
+			$counted = $this->run_counts( $property_id, '', $letters, $variants, $goal, $start, $end );
 		}
 		if ( is_wp_error( $counted ) ) {
 			return $counted;
 		}
 		$result['unit'] = $counted['unit'];
-		if ( $counted['flagged'] ) {
+		if ( $counted['flagged'] && $by_test ) {
 			$result['note'] = __( 'Google Analytics updates these counts once a day, and may have left out some low-traffic counts for this test.', 'newspack' );
-		}
-		if ( ! $by_test ) {
-			$result['note'] .= ' ' . __( 'The first and last day may include readers who saw these prompts outside the test.', 'newspack' );
+		} elseif ( $counted['flagged'] ) {
+			$result['note'] = __( 'Google Analytics updates these counts once a day, and may have left out some low-traffic counts for this test. The days at each end may include readers who saw these prompts outside the test.', 'newspack' );
+		} elseif ( ! $by_test ) {
+			$result['note'] = __( 'Google Analytics updates these counts once a day. The days at each end may include readers who saw these prompts outside the test.', 'newspack' );
 		}
 		if ( $counted['seen'] ) {
 			$result['variants'] = $counted['variants'];
@@ -651,19 +650,6 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	public static function widen_window( string $start, string $end ): array {
 		$start = gmdate( 'Y-m-d', strtotime( $start . ' -1 day' ) );
 		$end   = gmdate( 'Y-m-d', strtotime( $end . ' +1 day' ) );
-		return [ $start, $end >= gmdate( 'Y-m-d' ) ? 'today' : $end ];
-	}
-
-	/**
-	 * The window to ask GA4 for when counting by prompt: the UTC dates as they
-	 * are, since nothing trims a wider window, with an end of UTC today or
-	 * later read as `today`, as `widen_window()` does.
-	 *
-	 * @param string $start Window start, Y-m-d, UTC.
-	 * @param string $end   Window end, Y-m-d, UTC.
-	 * @return string[] `[ start, end ]`, as GA4 accepts them.
-	 */
-	public static function prompt_window( string $start, string $end ): array {
 		return [ $start, $end >= gmdate( 'Y-m-d' ) ? 'today' : $end ];
 	}
 

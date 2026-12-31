@@ -63,7 +63,7 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The requests get_counts runs for the fixture test, answered with no rows.
+	 * The requests get_counts runs for a test, each answered with one row for prompt 12.
 	 *
 	 * @param array $test Test.
 	 * @return array[] `[ requests, counts ]`.
@@ -81,7 +81,7 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Assert every request counts by prompt over the unwidened window.
+	 * Assert every request counts by prompt over the widened window.
 	 *
 	 * @param array[] $requests Requests.
 	 * @param array   $counts   Counts.
@@ -94,14 +94,14 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 			$this->assertSame(
 				[
 					[
-						'startDate' => self::START,
-						'endDate'   => self::END,
+						'startDate' => '2026-09-30',
+						'endDate'   => '2026-10-29',
 					],
 				],
 				$request['dateRanges']
 			);
 		}
-		$this->assertSame( 'Google Analytics updates these counts once a day. The first and last day may include readers who saw these prompts outside the test.', $counts['note'] );
+		$this->assertSame( 'Google Analytics updates these counts once a day. The days at each end may include readers who saw these prompts outside the test.', $counts['note'] );
 		$this->assertSame( 3, $counts['variants']['a']['readers'] );
 	}
 
@@ -455,6 +455,16 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 		$counts = $provider->get_counts( $this->fixture_test(), 'form_submission', self::START, self::END );
 		$this->assertCount( 1, array_filter( $requests, fn( $r ) => in_array( 'customEvent:ab_test_id', array_column( $this->clauses( $r ), 0 ), true ) ), 'The first rejected report ends the Test ID pass.' );
 		$this->assert_counted_by_prompt( array_slice( $requests, 1 ), $counts );
+	}
+
+	/**
+	 * Withheld rows and counting by prompt each get their sentence in one note.
+	 */
+	public function test_flagged_counts_by_prompt_carry_both_cautions() {
+		delete_option( GA4_Custom_Dimensions::PROVISIONED_OPTION );
+		$provider = new GA4_AB_Stats_Provider( fn() => $this->response( [ [ 12, 3 ] ], true ) );
+		$counts   = $provider->get_counts( $this->fixture_test(), 'link_click', self::START, self::END );
+		$this->assertSame( 'Google Analytics updates these counts once a day, and may have left out some low-traffic counts for this test. The days at each end may include readers who saw these prompts outside the test.', $counts['note'] );
 	}
 
 	/**
