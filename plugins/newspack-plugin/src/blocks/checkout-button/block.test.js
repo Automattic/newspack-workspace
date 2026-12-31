@@ -11,7 +11,8 @@ import deprecated from './deprecated';
 import Edit from './edit';
 
 // The block editor package can't load in this suite, so these stand in for the
-// parts the editor view uses. The shadow helper returns what core's returns.
+// parts the editor view uses. The shadow helper returns what core's returns for
+// a custom shadow.
 jest.mock( '@wordpress/block-editor', () => ( {
 	InspectorControls: () => null,
 	RichText: ( { style, value } ) => <button style={ style }>{ value }</button>,
@@ -43,7 +44,6 @@ describe( 'Checkout Button shadow support', () => {
 	// deprecation must still put it there, or that content fails validation.
 	it( 'keeps the shadow on the wrapper for content saved with the old markup', () => {
 		const [ v1 ] = deprecated;
-		expect( v1.supports.shadow ).toBe( true );
-		expect( v1.supports.color ).toEqual( metadata.supports.color );
+		expect( v1.supports ).toEqual( { ...metadata.supports, shadow: true } );
 	} );
 } );
