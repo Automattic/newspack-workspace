@@ -9,27 +9,12 @@
  *     couple this test class to suite ordering with any future code
  *     that branches on `class_exists( 'WC_Emails' )`.
  *
- *   - Hook detach: `Emails::queue_email_templates_update` is hooked on
- *     `update_option_theme_mods_{theme}` and calls into a
- *     Newspack_Newsletters method that isn't present here, so
- *     `set_theme_mod( 'primary_color_hex', ... )` would explode.
- *     set_up() detaches the handler; tear_down() explicitly re-attaches
- *     it to keep this test class from leaking the detach into any
- *     subsequent test in the same PHPUnit process.
- *
  * @package Newspack\Tests
  */
 
 use Newspack\WooCommerce_Email_Style_Sync;
 
 class Newspack_Test_WooCommerce_Email_Style_Sync extends WP_UnitTestCase {
-
-	/**
-	 * The action hook that fires when theme mods change.
-	 *
-	 * @var string
-	 */
-	private $theme_mods_hook;
 
 	private function create_fake_logo_attachment_id(): int {
 		return self::factory()->attachment->create_object(
@@ -57,18 +42,12 @@ class Newspack_Test_WooCommerce_Email_Style_Sync extends WP_UnitTestCase {
 
 		// Enable the WC-presence gate without shimming a global class.
 		add_filter( 'newspack_wc_emails_available', '__return_true' );
-
-		// Detach Emails::queue_email_templates_update so set_theme_mod
-		// doesn't trip an unrelated Newspack_Newsletters call. See file
-		// docblock for context; tear_down() re-attaches.
-		$this->theme_mods_hook = 'update_option_theme_mods_' . ( wp_get_theme()->parent() ? get_stylesheet() : get_template() );
-		remove_action( $this->theme_mods_hook, [ \Newspack\Emails::class, 'queue_email_templates_update' ], 10 );
 	}
 
 	/**
 	 * Explicit teardown — restore both option/theme-mod state AND the
-	 * hook + filter we touched in set_up(), so nothing leaks to later
-	 * tests in the same PHPUnit process.
+	 * filter we touched in set_up(), so nothing leaks to later tests in
+	 * the same PHPUnit process.
 	 */
 	public function tear_down() {
 		delete_option( WooCommerce_Email_Style_Sync::FIRST_RUN_DONE_OPTION );
@@ -83,10 +62,6 @@ class Newspack_Test_WooCommerce_Email_Style_Sync extends WP_UnitTestCase {
 		// registration on the same hook.
 		remove_filter( 'newspack_wc_email_style_sync_enabled', '__return_false' );
 		remove_filter( 'newspack_wc_emails_available', '__return_true' );
-
-		// Restore the hook we removed in set_up() so subsequent tests
-		// run against the same hook table as the rest of the suite.
-		add_action( $this->theme_mods_hook, [ \Newspack\Emails::class, 'queue_email_templates_update' ], 10, 2 );
 
 		parent::tear_down();
 	}

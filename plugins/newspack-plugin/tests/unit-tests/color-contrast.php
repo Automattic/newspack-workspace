@@ -285,4 +285,33 @@ class Newspack_Test_Color_Contrast extends WP_UnitTestCase {
 
 		$this->assertSame( '<a style="background:#ffcc00">A</a>', get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ) );
 	}
+
+	/**
+	 * Test that the queued update keeps the permissions of the user who saved the colors.
+	 *
+	 * A scheduled Customizer changeset only acts as that user while it saves each setting.
+	 */
+	public function test_queued_email_template_update_runs_as_saving_user() {
+		$content = '<!-- wp:html --><style>a{color:red}</style><!-- /wp:html -->';
+		$admin   = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		if ( is_multisite() ) {
+			grant_super_admin( $admin );
+		}
+		wp_set_current_user( $admin );
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'    => Emails::POST_TYPE,
+				'post_status'  => 'publish',
+				'post_content' => $content,
+			]
+		);
+		set_theme_mod( 'primary_color_hex', '#ffcc00' );
+		set_theme_mod( 'primary_color_hex', '#222222' );
+
+		wp_set_current_user( 0 );
+		Emails::update_queued_email_templates();
+
+		$this->assertSame( $content, get_post( $post_id )->post_content );
+		$this->assertSame( 0, get_current_user_id() );
+	}
 }

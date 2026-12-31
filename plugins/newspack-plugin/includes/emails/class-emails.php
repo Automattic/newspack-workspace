@@ -24,9 +24,9 @@ class Emails {
 	private static $email_configs_cache = null;
 
 	/**
-	 * Theme mods before and after the changes made during the request.
+	 * Theme mods before and after the changes made during the request, and who made them.
 	 *
-	 * @var array{previous?: array, updated?: array}
+	 * @var array{previous?: array, updated?: array, user_id?: int}
 	 */
 	private static $queued_theme_mods = [];
 
@@ -1464,10 +1464,14 @@ class Emails {
 			add_action( 'shutdown', $callback );
 		}
 		self::$queued_theme_mods['updated'] = $updated_value;
+		self::$queued_theme_mods['user_id'] = get_current_user_id();
 	}
 
 	/**
 	 * Update the email templates with the color changes queued during the request.
+	 *
+	 * Runs as the user who saved the colors. A scheduled Customizer changeset has no
+	 * user by now, and saving the emails without one would strip markup from them.
 	 *
 	 * @return void
 	 */
@@ -1475,7 +1479,10 @@ class Emails {
 		$queued                  = self::$queued_theme_mods;
 		self::$queued_theme_mods = [];
 		if ( $queued ) {
+			$current_user_id = get_current_user_id();
+			wp_set_current_user( $queued['user_id'] );
 			self::maybe_update_email_templates( $queued['previous'], $queued['updated'] );
+			wp_set_current_user( $current_user_id );
 		}
 	}
 
