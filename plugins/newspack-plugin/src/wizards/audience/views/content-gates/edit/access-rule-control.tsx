@@ -8,29 +8,56 @@ import { TextControl } from '@wordpress/components';
  * Internal dependencies
  */
 import { FormTokenField } from '../../../../../../packages/components/src';
-import {
-	type TokenItem,
-	getAccessRuleOptionSuggestions,
-	hasSelectableAccessRuleOptions,
-	getAccessRuleOptionTokens,
-	MAX_OPTION_SUGGESTIONS,
-	getAccessRuleTokenFieldMessages,
-	getMissingOptionLabel,
-	getOptionsGrantingNobodyNotice,
-	isAccessRuleOptionInput,
-	resolveAccessRuleOptionTokens,
-} from '../../../../../content-gate/access-rule-options';
+import { getOptionsGrantingNobodyNotice } from '../../../../../content-gate/access-rule-options';
 import { isOptionBackedAccessRule } from '../../../../../content-gate/access-rule-option-sources';
+import AccessRuleOptionsNotices from '../../../../../content-gate/components/access-rule-options-notices';
 import AccessRuleValueNotice from '../../../../../content-gate/components/access-rule-value-notice';
 import OneTimePurchaseRuleControl from '../../../../../content-gate/components/one-time-purchase-rule-control';
 import RangeRuleControl from '../../../../../content-gate/components/range-rule-control';
-import UnlistedValuesNotice from '../../../../../content-gate/components/unlisted-values-notice';
+import { useAccessRuleOptionPicker } from '../../../../../content-gate/use-access-rule-option-picker';
 import { getAccessRuleValueNotice, getFreeTextAccessRuleHelp, getUntrustedAccessRuleNotice, isAccessRulePickerInert } from '../utils';
-import { useAccessRuleOptions } from '../use-access-rule-options';
+
+/**
+ * The picker for a rule whose value is a list of options.
+ */
+function OptionsRuleControl( { slug, rule, value, onChange }: GateRuleControlProps & { rule: AccessRule } ) {
+	const selected = Array.isArray( value ) ? value : [];
+	const picker = useAccessRuleOptionPicker( {
+		slug,
+		value: selected,
+		onChange,
+		isRemote: Boolean( rule.has_remote_options ),
+		localOptions: rule.options ?? [],
+	} );
+	// Both the caution and the inert state come from the shared module, so this picker
+	// and the block editor's reach the same verdict on one stored value.
+	const valueNotice = getAccessRuleValueNotice( rule, value, picker.hasOptions );
+	const notice = valueNotice ?? getOptionsGrantingNobodyNotice( picker.options, selected );
+	return (
+		<>
+			<AccessRuleValueNotice label={ rule.name } notice={ notice }>
+				<FormTokenField
+					hideLabelFromVision
+					label={ rule.name }
+					disabled={ isAccessRulePickerInert( rule, value, picker.hasOptions ) }
+					// The line under a list cut short on focus says the same, so it stands in.
+					description={
+						valueNotice || ( picker.hasMore && ! picker.isSearch ) ? undefined : __( 'Search by name or ID.', 'newspack-plugin' )
+					}
+					{ ...picker.fieldProps }
+					__next40pxDefaultSize
+				/>
+			</AccessRuleValueNotice>
+			{ /* A value of the wrong shape is named above; these name stored IDs the rule
+			     cannot describe or marks as ineligible, which is a different state and can
+			     coexist with none of the others. */ }
+			<AccessRuleOptionsNotices slug={ slug } picker={ picker } value={ selected } />
+		</>
+	);
+}
 
 export default function AccessRuleControl( { slug, value, onChange }: GateRuleControlProps ) {
 	const rule = window.newspackAudienceContentGates.available_access_rules[ slug ];
-	const options = useAccessRuleOptions()[ slug ] ?? [];
 
 	if ( ! rule ) {
 		return null;
@@ -41,45 +68,13 @@ export default function AccessRuleControl( { slug, value, onChange }: GateRuleCo
 		return untrustedNotice ? <p className="newspack-access-rule-values-notice">{ untrustedNotice }</p> : null;
 	}
 	if ( 'one_time_purchase' === slug ) {
-		return <OneTimePurchaseRuleControl value={ value } onChange={ onChange } options={ options } TokenField={ FormTokenField } />;
+		return <OneTimePurchaseRuleControl value={ value } onChange={ onChange } TokenField={ FormTokenField } />;
 	}
 	if ( rule.is_range ) {
 		return <RangeRuleControl config={ rule } value={ value } onChange={ onChange } />;
 	}
-	if ( isOptionBackedAccessRule( slug, rule.options ?? [], rule.has_options ) ) {
-		const selected = Array.isArray( value ) ? value : [];
-		const hasOptions = hasSelectableAccessRuleOptions( options );
-		// Both the caution and the inert state come from the shared module, so this picker
-		// and the block editor's reach the same verdict on one stored value.
-		const valueNotice = getAccessRuleValueNotice( rule, value, hasOptions );
-		const notice = valueNotice ?? getOptionsGrantingNobodyNotice( options, selected );
-		return (
-			<>
-				<AccessRuleValueNotice label={ rule.name } notice={ notice }>
-					<FormTokenField
-						hideLabelFromVision
-						label={ rule.name }
-						disabled={ isAccessRulePickerInert( rule, value, hasOptions ) }
-						description={ valueNotice ? undefined : __( 'Search by name or ID.', 'newspack-plugin' ) }
-						value={ getAccessRuleOptionTokens( options, selected, getMissingOptionLabel( slug ) ) }
-						onChange={ ( tokens: ( string | TokenItem )[] ) =>
-							onChange( resolveAccessRuleOptionTokens( tokens, options, { slug, stored: selected } ) )
-						}
-						suggestions={ getAccessRuleOptionSuggestions( options ) }
-						maxSuggestions={ MAX_OPTION_SUGGESTIONS }
-						messages={ getAccessRuleTokenFieldMessages( slug ) }
-						__experimentalValidateInput={ ( input: string ) => isAccessRuleOptionInput( input, options, slug ) }
-						__experimentalAutoSelectFirstMatch
-						__experimentalExpandOnFocus
-						__next40pxDefaultSize
-					/>
-				</AccessRuleValueNotice>
-				{ /* A value of the wrong shape is named above; this names stored IDs the
-				     list cannot describe or marks as ineligible, which is a different state
-				     and can coexist with none of the others. */ }
-				<UnlistedValuesNotice slug={ slug } options={ options } value={ selected } />
-			</>
-		);
+	if ( isOptionBackedAccessRule( rule.options ?? [], rule.has_options ) ) {
+		return <OptionsRuleControl slug={ slug } rule={ rule } value={ value } onChange={ onChange } />;
 	}
 	// Only the untrusted-key verdict applies here; the help text already covers an empty value.
 	const valueNotice = getUntrustedAccessRuleNotice( rule, value );

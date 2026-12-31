@@ -16,7 +16,6 @@ import {
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
 } from '@wordpress/components';
-import { useState, useEffect } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 /**
@@ -26,18 +25,16 @@ import './block-visibility.scss';
 import {
 	type TokenItem,
 	formatAccessRuleOptionLabel,
-	getAccessRuleOptionSuggestions,
-	hasSelectableAccessRuleOptions,
 	getAccessRuleOptionTokens,
 	MAX_OPTION_SUGGESTIONS,
 	getAccessRuleTokenFieldMessages,
-	getAccessRuleOptionsFetchFailedNotice,
 	getMissingOptionLabel,
 	getOptionsGrantingNobodyNotice,
 	isAccessRuleOptionInput,
 	resolveAccessRuleOptionTokens,
 } from '../access-rule-options';
-import { getAccessRuleOptionSource, isOptionBackedAccessRule } from '../access-rule-option-sources';
+import { isOptionBackedAccessRule } from '../access-rule-option-sources';
+import { useAccessRuleOptionPicker } from '../use-access-rule-option-picker';
 import {
 	getAccessRuleValueNotice,
 	getUntrustedAccessRuleNotice,
@@ -47,7 +44,7 @@ import {
 import AccessRuleValueNotice from '../components/access-rule-value-notice';
 import OneTimePurchaseRuleControl from '../components/one-time-purchase-rule-control';
 import RangeRuleControl from '../components/range-rule-control';
-import UnlistedValuesNotice from '../components/unlisted-values-notice';
+import AccessRuleOptionsNotices from '../components/access-rule-options-notices';
 
 /**
  * Target block types that receive access control attributes.
@@ -179,10 +176,9 @@ const GateControls = ( { gateIds, onChange }: { gateIds: number[]; onChange: ( i
 };
 
 /**
- * Value control for a single access rule.
- * Renders FormTokenField for rules with options, TextControl for free-text rules.
+ * The picker for a rule whose value is a list of options.
  */
-export const AccessRuleValueControl = ( {
+const OptionsRuleControl = ( {
 	slug,
 	config,
 	value,
@@ -193,77 +189,58 @@ export const AccessRuleValueControl = ( {
 	value: ActiveRule[ 'value' ];
 	onChange: ( value: ActiveRule[ 'value' ] ) => void;
 } ) => {
-	const staticOptions: AccessRuleOption[] = config.options ?? [];
+	const selected = Array.isArray( value ) ? value : [];
+	const picker = useAccessRuleOptionPicker( {
+		slug,
+		value: selected,
+		onChange,
+		isRemote: Boolean( config.has_remote_options ),
+		localOptions: config.options ?? [],
+	} );
+	// Both the caution and the inert state come from the shared module, so this picker
+	// and the Audience wizard's reach the same verdict on one stored value.
+	const valueNotice = getAccessRuleValueNotice( config, value, picker.hasOptions ) ?? getOptionsGrantingNobodyNotice( picker.options, selected );
+	return (
+		<>
+			<AccessRuleValueNotice label={ config.name } notice={ valueNotice }>
+				<FormTokenField
+					label={ config.name }
+					disabled={ isAccessRulePickerInert( config, value, picker.hasOptions ) }
+					{ ...picker.fieldProps }
+					__next40pxDefaultSize
+					__nextHasNoMarginBottom
+				/>
+			</AccessRuleValueNotice>
+			{ /* A different state from the ones above, and it can stand alongside a
+			     value the picker holds tokens for: these are stored IDs the rule cannot
+			     describe, or that it marks as ineligible. */ }
+			<AccessRuleOptionsNotices slug={ slug } picker={ picker } value={ selected } />
+		</>
+	);
+};
 
-	const [ options, setOptions ] = useState< AccessRuleOption[] >( staticOptions );
-	const [ didFetchFail, setDidFetchFail ] = useState( false );
-
-	useEffect( () => {
-		const source = getAccessRuleOptionSource( slug );
-		if ( ! source ) {
-			return;
-		}
-		let cancelled = false;
-		source()
-			.then( fetched => {
-				if ( ! cancelled ) {
-					// Including an empty list: the site really does have no institutions
-					// left, and keeping the page-load snapshot would leave deleted ones
-					// selectable. An options-backed rule keeps its picker either way.
-					setOptions( fetched );
-				}
-			} )
-			.catch( () => {
-				if ( ! cancelled ) {
-					setDidFetchFail( true );
-				}
-			} );
-		return () => {
-			cancelled = true;
-		};
-	}, [ slug ] );
-
-	// Rendered alongside whichever control the rule gets, since the list the publisher is
-	// editing against is the stale one wherever the fetch failed.
-	const fetchFailedNotice = didFetchFail && <p className="newspack-access-rule-values-notice">{ getAccessRuleOptionsFetchFailedNotice() }</p>;
-
+/**
+ * Value control for a single access rule.
+ * Renders FormTokenField for rules with options, TextControl for free-text rules.
+ */
+const AccessRuleValueControl = ( {
+	slug,
+	config,
+	value,
+	onChange,
+}: {
+	slug: string;
+	config: AccessRuleConfig;
+	value: ActiveRule[ 'value' ];
+	onChange: ( value: ActiveRule[ 'value' ] ) => void;
+} ) => {
 	let control;
 	if ( 'one_time_purchase' === slug ) {
-		control = <OneTimePurchaseRuleControl value={ value } onChange={ onChange } options={ options } productsLabel={ config.name } />;
+		control = <OneTimePurchaseRuleControl value={ value } onChange={ onChange } productsLabel={ config.name } />;
 	} else if ( config.is_range ) {
 		control = <RangeRuleControl config={ config } value={ value } onChange={ onChange } />;
-	} else if ( isOptionBackedAccessRule( slug, staticOptions, config.has_options ) ) {
-		const selected = Array.isArray( value ) ? value : [];
-		const hasOptions = hasSelectableAccessRuleOptions( options );
-		// Both the caution and the inert state come from the shared module, so this picker
-		// and the Audience wizard's reach the same verdict on one stored value.
-		const valueNotice = getAccessRuleValueNotice( config, value, hasOptions ) ?? getOptionsGrantingNobodyNotice( options, selected );
-		control = (
-			<>
-				<AccessRuleValueNotice label={ config.name } notice={ valueNotice }>
-					<FormTokenField
-						label={ config.name }
-						disabled={ isAccessRulePickerInert( config, value, hasOptions ) }
-						value={ getAccessRuleOptionTokens( options, selected, getMissingOptionLabel( slug ) ) }
-						suggestions={ getAccessRuleOptionSuggestions( options ) }
-						maxSuggestions={ MAX_OPTION_SUGGESTIONS }
-						onChange={ ( tokens: ( string | TokenItem )[] ) =>
-							onChange( resolveAccessRuleOptionTokens( tokens, options, { slug, stored: selected } ) )
-						}
-						messages={ getAccessRuleTokenFieldMessages( slug ) }
-						__experimentalValidateInput={ ( input: string ) => isAccessRuleOptionInput( input, options, slug ) }
-						__experimentalAutoSelectFirstMatch
-						__experimentalExpandOnFocus
-						__next40pxDefaultSize
-						__nextHasNoMarginBottom
-					/>
-				</AccessRuleValueNotice>
-				{ /* A different state from the ones above, and it can stand alongside a
-				     value the picker holds tokens for: these are stored IDs no option
-				     describes, or that it marks as ineligible. */ }
-				<UnlistedValuesNotice slug={ slug } options={ options } value={ selected } />
-			</>
-		);
+	} else if ( isOptionBackedAccessRule( config.options ?? [], config.has_options ) ) {
+		control = <OptionsRuleControl slug={ slug } config={ config } value={ value } onChange={ onChange } />;
 	} else {
 		// Only the untrusted-key verdict applies here; the help text already covers an empty value.
 		const valueNotice = getUntrustedAccessRuleNotice( config, value );
@@ -283,12 +260,7 @@ export const AccessRuleValueControl = ( {
 		);
 	}
 
-	return (
-		<>
-			{ control }
-			{ fetchFailedNotice }
-		</>
-	);
+	return control;
 };
 
 /** One toggle + value control per available access rule. */

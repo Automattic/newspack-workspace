@@ -816,12 +816,12 @@ class Newspack_Test_Access_Rules_One_Time_Purchase extends WP_UnitTestCase {
 
 		$this->assertSame(
 			[
-				950         => 'Day pass',
 				951         => 'Archive pass',
 				$week_id    => 'Archive pass - Week',
 				$retired_id => 'Archive pass - Month [status: Private]',
+				950         => 'Day pass',
 			],
-			array_column( Access_Rules::get_one_time_purchase_products_options(), 'label', 'value' )
+			array_column( Access_Rules::query_one_time_purchase_products_options( [ 'per_page' => 100 ] ), 'label', 'value' )
 		);
 	}
 }

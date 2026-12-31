@@ -723,10 +723,9 @@ class Subscribers_Wizard extends Wizard {
 				'type'    => [ 'subscription', 'variable-subscription' ],
 				'status'  => 'publish',
 				'exclude' => Subscribers_Index::donation_product_ids(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- A few donation products.
-				// Unbounded, as everywhere else this plugin enumerates subscription
-				// products (Access_Rules::get_subscription_products_options,
-				// Subscriptions_Tiers::get_tier_eligible_products): a site sells a
-				// handful of plans, and a cap here would silently hide one.
+				// Unbounded, as in Subscriptions_Tiers::get_tier_eligible_products:
+				// a site sells a handful of plans, and a cap here would silently
+				// hide one.
 				'limit'   => -1,
 			]
 		);

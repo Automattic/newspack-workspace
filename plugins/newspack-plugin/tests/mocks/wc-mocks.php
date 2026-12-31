@@ -1049,7 +1049,7 @@ function wc_get_products( $args = [] ) {
 	// Not every consumer of this file registers a product, and the mock is defined
 	// unconditionally, so the global may still be unset when a caller lands here.
 	$products_database = $products_database ?? [];
-	$supported         = [ 'type', 'status', 'exclude', 'limit', 'return' ];
+	$supported         = [ 'type', 'status', 'exclude', 'include', 'limit', 'return', 's', 'sentence', 'search_columns', 'title', 'orderby', 'order' ];
 	// Passed by Donations, discarded by WooCommerce.
 	$inert             = [ 'only_get_newspack_subscriptions' ];
 	$unknown           = array_diff( array_keys( $args ), $supported, $inert );
@@ -1061,17 +1061,43 @@ function wc_get_products( $args = [] ) {
 	$types    = isset( $args['type'] ) ? (array) $args['type'] : [];
 	$statuses = isset( $args['status'] ) ? (array) $args['status'] : WC_PRODUCT_QUERY_DEFAULT_STATUSES;
 	$exclude  = $args['exclude'] ?? [];
+	$include  = isset( $args['include'] ) ? array_map( 'intval', (array) $args['include'] ) : null;
+	// The mock matches a search as one phrase against the product name, which is how its
+	// one caller searches (`sentence` on, `search_columns` set to the title).
+	$search = (string) ( $args['s'] ?? '' );
+	// WooCommerce passes `title` through to `WP_Query`, which matches the whole post title.
+	$name = $args['title'] ?? null;
 	$products = array_values(
 		array_filter(
 			$products_database,
-			function ( $product ) use ( $types, $statuses, $exclude ) {
+			function ( $product ) use ( $types, $statuses, $exclude, $include, $search, $name ) {
 				if ( ! empty( $types ) && ! $product->is_type( $types ) ) {
+					return false;
+				}
+				if ( null !== $include && ! in_array( $product->get_id(), $include, true ) ) {
+					return false;
+				}
+				if ( '' !== $search && false === stripos( $product->get_name(), $search ) ) {
+					return false;
+				}
+				if ( null !== $name && 0 !== strcasecmp( $product->get_name(), $name ) ) {
 					return false;
 				}
 				return in_array( $product->get_status(), $statuses, true ) && ! in_array( $product->get_id(), $exclude, true );
 			}
 		)
 	);
+	if ( 'title' === ( $args['orderby'] ?? '' ) ) {
+		usort(
+			$products,
+			function ( $a, $b ) {
+				return strcasecmp( $a->get_name(), $b->get_name() );
+			}
+		);
+		if ( 'DESC' === strtoupper( $args['order'] ?? 'ASC' ) ) {
+			$products = array_reverse( $products );
+		}
+	}
 	$limit    = isset( $args['limit'] ) ? (int) $args['limit'] : -1;
 	$products = $limit > 0 ? array_slice( $products, 0, $limit ) : $products;
 	if ( isset( $args['return'] ) && 'ids' === $args['return'] ) {

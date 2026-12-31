@@ -136,7 +136,6 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 	};
 
 	const history = useHistory();
-	const accessRuleOptions = useAccessRuleOptions();
 	const { id: _id, type } = match.params;
 	const id = _id ? parseInt( _id ) : 0;
 	// Undefined until the wizard store resolves the gates request.
@@ -156,6 +155,8 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 	const [ hideLists, setHideLists ] = useState< boolean >( gate.hide_lists ?? false );
 	const [ registration, setRegistration ] = useState< Registration >( gate.registration );
 	const [ customAccess, setCustomAccess ] = useState< CustomAccess >( gate.custom_access );
+	// Named from the rules as edited, so the save panel names what is about to be saved.
+	const accessRuleOptions = useAccessRuleOptions( [ { ...gate, registration, custom_access: customAccess } ] );
 	const [ contentType, setContentType ] = useState< 'all' | 'custom' | undefined >( type as 'all' | 'custom' | undefined );
 	const [ status, setStatus ] = useState< GateStatus >( gate.status );
 	const [ showSavePanel, setShowSavePanel ] = useState< boolean >( false );
