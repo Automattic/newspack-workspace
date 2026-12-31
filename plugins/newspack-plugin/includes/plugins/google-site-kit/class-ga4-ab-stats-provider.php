@@ -5,8 +5,11 @@
  * Newspack Campaigns asks one stats provider for raw per-variant counts and
  * computes rates and confidence itself. This provider answers from the GA4
  * Data API, using the events Newspack already sends and the custom
- * dimensions it already registers, so a site needs nothing beyond a Site Kit
- * Analytics connection.
+ * dimensions it registers, so a site needs nothing beyond a Site Kit
+ * Analytics connection while those dimensions are in place. Every report
+ * matches the Test ID dimension, which is provisioned near the end, so a
+ * property with no custom-dimension slot left when Newspack creates the Test
+ * ID dimension has no results and gets GA4's error instead.
  *
  * @package Newspack
  */
@@ -50,6 +53,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * on a dimension the property lacks fails with the API's own message.
 	 */
 	const DIM_PROMPT      = 'customEvent:newspack_popup_id';
+	const DIM_TEST        = 'customEvent:ab_test_id';
 	const DIM_LOGGED_IN   = 'customEvent:logged_in';
 	const DIM_ACTION      = 'customEvent:action';
 	const DIM_ACTION_TYPE = 'customEvent:action_type';
@@ -150,6 +154,13 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * says it may be short; an error here would hide complete counts on a
 	 * property that flags every report.
 	 *
+	 * Every report also matches the Test ID, which a prompt's events carry
+	 * only while its test runs. That keeps out a prompt's traffic from before
+	 * the test began and the kept version's traffic after it ended, which a
+	 * window of whole days can't. The window is in UTC dates and GA4 reads it
+	 * in the property's timezone, so it is widened by a day on each side, and
+	 * the Test ID does the trimming.
+	 *
 	 * @param array  $test  Test, with `variants` keyed by letter, each carrying a prompt `id`.
 	 * @param string $goal  Conversion goal.
 	 * @param string $start Window start, Y-m-d.
@@ -183,17 +194,21 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 			'note'     => __( 'Google Analytics updates these counts once a day.', 'newspack' ),
 			'variants' => [],
 		];
-		if ( empty( $letters ) ) {
+		// Every test the dashboard lists has an ID. Counting one without it would
+		// bring back the traffic from outside the test that the ID keeps out.
+		$test_id = (string) ( $test['test_id'] ?? '' );
+		if ( empty( $letters ) || '' === $test_id ) {
 			return $result;
 		}
+		[ $start, $end ] = self::widen_window( $start, $end );
 
 		$counted = $this->with_reports(
-			function ( callable $run ) use ( $property_id, $letters, $variants, $goal, $start, $end ) {
-				$counted = $this->count( $run, $property_id, $letters, $variants, $goal, $start, $end, self::METRIC_READERS, true );
+			function ( callable $run ) use ( $property_id, $test_id, $letters, $variants, $goal, $start, $end ) {
+				$counted = $this->count( $run, $property_id, $test_id, $letters, $variants, $goal, $start, $end, self::METRIC_READERS, true );
 				$unit    = 'readers';
 				if ( null === $counted ) {
 					$unit    = 'events';
-					$counted = $this->count( $run, $property_id, $letters, $variants, $goal, $start, $end, self::METRIC_EVENTS, false );
+					$counted = $this->count( $run, $property_id, $test_id, $letters, $variants, $goal, $start, $end, self::METRIC_EVENTS, false );
 				}
 				if ( is_wp_error( $counted ) ) {
 					return $counted;
@@ -221,23 +236,24 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 *
 	 * @param callable $run         Runs one report, as the runner does.
 	 * @param string   $property_id GA4 property ID.
+	 * @param string   $test_id     Test ID.
 	 * @param array    $letters     Prompt ID => variant letter.
 	 * @param array    $variants    Zero-filled counts per letter.
 	 * @param string   $goal        Conversion goal.
 	 * @param string   $start       Window start, Y-m-d.
-	 * @param string   $end         Window end, Y-m-d.
+	 * @param string   $end         Window end, Y-m-d, or `today`.
 	 * @param string   $metric      METRIC_READERS or METRIC_EVENTS.
 	 * @param bool     $stop        Stop at the first report flagged as thresholded and return null.
 	 * @return array|WP_Error|null `variants` (counts per letter), `flagged` (any report was subject to thresholding) and `seen` (any report returned a row for one of the prompts).
 	 */
-	private function count( callable $run, string $property_id, array $letters, array $variants, string $goal, string $start, string $end, string $metric, bool $stop ): array|WP_Error|null {
+	private function count( callable $run, string $property_id, string $test_id, array $letters, array $variants, string $goal, string $start, string $end, string $metric, bool $stop ): array|WP_Error|null {
 		$flagged    = false;
 		$seen       = false;
 		$prompt_ids = array_keys( $letters );
 		$requests   = [
-			'readers'           => [ self::build_readers_request( $prompt_ids, $start, $end, $metric, false ) ],
-			'logged_in_readers' => [ self::build_readers_request( $prompt_ids, $start, $end, $metric, true ) ],
-			'conversions'       => self::build_conversion_requests( $goal, $prompt_ids, $start, $end, $metric ),
+			'readers'           => [ self::build_readers_request( $test_id, $prompt_ids, $start, $end, $metric, false ) ],
+			'logged_in_readers' => [ self::build_readers_request( $test_id, $prompt_ids, $start, $end, $metric, true ) ],
+			'conversions'       => self::build_conversion_requests( $goal, $test_id, $prompt_ids, $start, $end, $metric ),
 		];
 		foreach ( $requests as $field => $set ) {
 			foreach ( $set as $request ) {
@@ -269,16 +285,18 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	}
 
 	/**
-	 * The readers report: distinct users who saw one of the prompts, per prompt.
+	 * The readers report: distinct users who saw one of the prompts while the
+	 * test ran, per prompt.
 	 *
+	 * @param string $test_id         Test ID.
 	 * @param array  $prompt_ids      Prompt post IDs.
 	 * @param string $start           Window start, Y-m-d.
-	 * @param string $end             Window end, Y-m-d.
+	 * @param string $end             Window end, Y-m-d, or `today`.
 	 * @param string $metric          METRIC_READERS or METRIC_EVENTS.
 	 * @param bool   $split_logged_in Add the `logged_in` dimension.
 	 * @return array
 	 */
-	public static function build_readers_request( array $prompt_ids, string $start, string $end, string $metric, bool $split_logged_in ): array {
+	public static function build_readers_request( string $test_id, array $prompt_ids, string $start, string $end, string $metric, bool $split_logged_in ): array {
 		$dimensions = [ self::DIM_PROMPT ];
 		if ( $split_logged_in ) {
 			$dimensions[] = self::DIM_LOGGED_IN;
@@ -292,26 +310,28 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 				self::exact( 'eventName', self::EVENT_PROMPT ),
 				self::exact( self::DIM_ACTION, 'seen' ),
 				self::in_list( self::DIM_PROMPT, $prompt_ids ),
+				self::exact( self::DIM_TEST, $test_id ),
 			]
 		);
 	}
 
 	/**
 	 * The conversion reports for a goal: distinct users who completed the
-	 * goal's event on one of the prompts, per prompt.
+	 * goal's event on one of the prompts while the test ran, per prompt.
 	 *
 	 * A form submission completes as one of three events depending on the
 	 * form, so it takes two reports: the registration and newsletter events
 	 * share a report, and the checkout form has its own.
 	 *
 	 * @param string $goal       Conversion goal.
+	 * @param string $test_id    Test ID.
 	 * @param array  $prompt_ids Prompt post IDs.
 	 * @param string $start      Window start, Y-m-d.
-	 * @param string $end        Window end, Y-m-d.
+	 * @param string $end        Window end, Y-m-d, or `today`.
 	 * @param string $metric     METRIC_READERS or METRIC_EVENTS.
 	 * @return array[] Zero or more requests.
 	 */
-	public static function build_conversion_requests( string $goal, array $prompt_ids, string $start, string $end, string $metric ): array {
+	public static function build_conversion_requests( string $goal, string $test_id, array $prompt_ids, string $start, string $end, string $metric ): array {
 		$checkout_success = [
 			self::exact( 'eventName', self::EVENT_CHECKOUT ),
 			self::exact( self::DIM_ACTION, 'form_submission_success' ),
@@ -351,6 +371,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 		$requests = [];
 		foreach ( $clauses as $filters ) {
 			$filters[]  = self::in_list( self::DIM_PROMPT, $prompt_ids );
+			$filters[]  = self::exact( self::DIM_TEST, $test_id );
 			$requests[] = self::build_request( [ self::DIM_PROMPT ], $metric, $start, $end, $filters );
 		}
 		return $requests;
@@ -541,7 +562,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * @param string[] $dimensions Dimension names.
 	 * @param string   $metric     Metric name.
 	 * @param string   $start      Window start, Y-m-d.
-	 * @param string   $end        Window end, Y-m-d.
+	 * @param string   $end        Window end, Y-m-d, or `today`.
 	 * @param array[]  $filters    Filter expressions, ANDed.
 	 * @return array
 	 */
@@ -558,6 +579,23 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 			'dimensionFilter' => [ 'andGroup' => [ 'expressions' => $filters ] ],
 			'limit'           => self::ROW_LIMIT,
 		];
+	}
+
+	/**
+	 * The window to ask GA4 for: a day either side of the UTC dates, so that it
+	 * covers the test's run in any property timezone. A test ending yesterday or
+	 * later in UTC ends the window at `today`, which GA4 reads in the property's
+	 * timezone, so the end never falls after the property's today, and nothing
+	 * is lost: no event is dated later than that.
+	 *
+	 * @param string $start Window start, Y-m-d, UTC.
+	 * @param string $end   Window end, Y-m-d, UTC.
+	 * @return string[] `[ start, end ]`, as GA4 accepts them.
+	 */
+	public static function widen_window( string $start, string $end ): array {
+		$start = gmdate( 'Y-m-d', strtotime( $start . ' -1 day' ) );
+		$end   = gmdate( 'Y-m-d', strtotime( $end . ' +1 day' ) );
+		return [ $start, $end >= gmdate( 'Y-m-d' ) ? 'today' : $end ];
 	}
 
 	/**

@@ -24,5 +24,26 @@ Use it for every cell that lists several named things, such as plans, gates or r
 - `limit`: how many items show before "Show N more". Defaults to `2`. A list one item over the limit shows every item.
 - `defaultExpanded`: whether the list starts open.
 - `onToggle`: called with the new state when the list opens or closes.
+- `showMoreLabel`: called with the number of hidden items, and returns the closed toggle's text in place of "Show N more".
+- `showLessLabel`: the open toggle's text, in place of "Show less".
 
 DataViews remounts its cells when the fields are rebuilt, which closes an open list. When a list has to stay open across that, keep the open rows outside the cell and pass them back through `defaultExpanded` and `onToggle`.
+
+## Outside newspack-plugin
+
+"Show N more" and "Show less" are in the `newspack-plugin` text domain. A plugin with its own text domain never loads those translations, so the two read in English there. Pass both labels in the plugin's own text domain:
+
+```jsx
+<CellList
+	showMoreLabel={ count =>
+		sprintf(
+			// translators: %d: the number of items the toggle reveals.
+			_n( 'Show %d more', 'Show %d more', count, 'my-plugin' ),
+			count
+		)
+	}
+	showLessLabel={ __( 'Show less', 'my-plugin' ) }
+>
+	{ items }
+</CellList>
+```

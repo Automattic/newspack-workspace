@@ -3,6 +3,10 @@
 	--wp--preset--spacing--00: 0;
 }
 
+.theme-variation-arc {
+	--newspack-popup-image-corner: var(--wp--custom--border--radius-large);
+}
+
 $shade: var(--newspack--shade, black);
 
 $colors: (

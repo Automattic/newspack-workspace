@@ -123,6 +123,8 @@ declare module 'newspack-components' {
 		limit?: number;
 		defaultExpanded?: boolean;
 		onToggle?: ( isExpanded: boolean ) => void;
+		showMoreLabel?: ( hidden: number ) => string;
+		showLessLabel?: string;
 	}
 
 	function CellList( props: CellListProps ): import( 'react' ).JSX.Element;
@@ -158,7 +160,8 @@ declare module 'newspack-components' {
 	/**
 	 * Mirrors `packages/components/src/dataviews`'s wrapper props: the upstream
 	 * `@wordpress/dataviews` `DataViews` props plus the Newspack wrapper's extras
-	 * (`className`, `inlineFilters`, `viewOptions`, `countLabel`, `fitColumns`).
+	 * (`className`, `inlineFilters`, `viewOptions`, `countLabel`,
+	 * `partialCountLabel`, `fitColumns`).
 	 */
 	interface DataViewsProps< Item > {
 		view: import( '@wordpress/dataviews' ).View;
@@ -186,6 +189,7 @@ declare module 'newspack-components' {
 		inlineFilters?: boolean;
 		viewOptions?: boolean;
 		countLabel?: ( count: number, formatted: string ) => import( 'react' ).ReactNode;
+		partialCountLabel?: ( formattedShown: string, totalText: string ) => string;
 		fitColumns?: string[];
 	}
 

@@ -23,8 +23,11 @@ jest.mock( './utils', () => {
 	};
 } );
 
+jest.mock( './utils/close-button', () => ( { makeRoomForCloseButton: jest.fn() } ) );
+
 import { handleSegmentation } from './segmentation';
 import { computeBucket } from './utils';
+import { makeRoomForCloseButton } from './utils/close-button';
 
 const READER_ID = 'reader-fixture-1';
 const TEST_ID = 'slot-test';
@@ -51,6 +54,7 @@ describe( 'handleSegmentation A/B composition', () => {
 	let unassigned;
 
 	beforeEach( () => {
+		makeRoomForCloseButton.mockClear();
 		jest.useFakeTimers();
 		global.newspack_popups_view = { ab_tests: { [ TEST_ID ]: CONFIG }, cid_cookie: 'newspack-cid' };
 		document.cookie = `newspack-cid=${ READER_ID }`;
@@ -85,6 +89,13 @@ describe( 'handleSegmentation A/B composition', () => {
 
 		expect( isVisible( armA ) ).toBe( true );
 		expect( isVisible( armB ) ).toBe( false );
+	} );
+
+	it( 'makes room for the close button in an overlay only', () => {
+		const overlay = makePrompt( { overlay: true } );
+		handleSegmentation( [ overlay, makePrompt() ] );
+		jest.runAllTimers();
+		expect( makeRoomForCloseButton.mock.calls ).toEqual( [ [ overlay ] ] );
 	} );
 
 	it( 'still enforces one overlay at a time among assigned prompts', () => {

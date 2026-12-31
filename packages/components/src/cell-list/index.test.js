@@ -54,6 +54,20 @@ describe( 'CellList', () => {
 		expect( onToggle ).toHaveBeenCalledWith( false );
 	} );
 
+	it( 'shows the caller’s labels on the toggle', () => {
+		const showMoreLabel = jest.fn( count => `Voir ${ count } de plus` );
+		render(
+			<CellList showMoreLabel={ showMoreLabel } showLessLabel="Voir moins">
+				{ items( 5 ) }
+			</CellList>
+		);
+		const toggle = screen.getByRole( 'button', { name: 'Voir 3 de plus' } );
+
+		expect( showMoreLabel ).toHaveBeenCalledWith( 3 );
+		fireEvent.click( toggle );
+		expect( toggle ).toHaveTextContent( 'Voir moins' );
+	} );
+
 	it( 'keeps the toggle click from reaching the row', () => {
 		const onRowClick = jest.fn();
 		render(
