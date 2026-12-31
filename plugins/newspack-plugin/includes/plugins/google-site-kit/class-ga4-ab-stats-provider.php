@@ -8,8 +8,8 @@
  * dimensions it registers, so a site needs nothing beyond a Site Kit
  * Analytics connection while those dimensions are in place. Every report
  * matches the Test ID dimension, which is provisioned near the end, so a
- * property that was already at GA4's custom-dimension cap when it was created
- * has no results and gets GA4's error instead.
+ * property with no custom-dimension slot left when Newspack creates the Test
+ * ID dimension has no results and gets GA4's error instead.
  *
  * @package Newspack
  */
@@ -583,8 +583,8 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 
 	/**
 	 * The window to ask GA4 for: a day either side of the UTC dates, so that it
-	 * covers the test's run in any property timezone. A window ending yesterday
-	 * or later in UTC ends at `today`, which GA4 reads in the property's
+	 * covers the test's run in any property timezone. A test ending yesterday or
+	 * later in UTC ends the window at `today`, which GA4 reads in the property's
 	 * timezone, so the end never falls after the property's today, and nothing
 	 * is lost: no event is dated later than that.
 	 *
