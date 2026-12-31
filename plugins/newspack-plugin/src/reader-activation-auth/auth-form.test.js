@@ -596,3 +596,90 @@ describe( 'auth form on the sign-in page', () => {
 		expect( container.querySelector( 'input[name="newspack_no_js"]' ) ).toBeNull();
 	} );
 } );
+
+/**
+ * Site code can print its own registration fields into the form. A sign-in
+ * and a registration start from the same email field, so the fields live in a
+ * step of their own, which the server sends a new email address to.
+ */
+describe( 'auth form with custom registration fields', () => {
+	let container, form, registrationFields;
+
+	const flush = () => new Promise( resolve => setTimeout( resolve, 0 ) );
+
+	const submit = () => {
+		[ 'npe', 'password', 'action' ].forEach( name =>
+			Object.defineProperty( form, name, { value: form.querySelector( `[name="${ name }"]` ), configurable: true } )
+		);
+		form.dispatchEvent( new Event( 'submit', { cancelable: true } ) );
+		return flush();
+	};
+
+	beforeEach( () => {
+		// Verification off is when a form without the step asks the reader to confirm the new account.
+		window.newspack_ras_config = { check_email_url: '/check-email' };
+		window.newspack_reader_activation_labels = { signin: { title: 'Sign in' } };
+		renderPage(
+			STEPS_FORM.replace(
+				'<div class="response"></div>',
+				'<fieldset data-action="register" disabled><input name="zip_code" required /></fieldset><div class="response"></div>'
+			)
+		);
+		Object.assign( window.newspackReaderActivation, { getOTPHash: () => 'hash' } );
+		container = document.querySelector( '.newspack-reader-auth' );
+		form = container.querySelector( 'form' );
+		registrationFields = form.querySelector( 'fieldset' );
+		form.querySelector( 'input[name="npe"]' ).value = 'new-reader@example.test';
+	} );
+
+	afterEach( () => {
+		delete global.fetch;
+		delete window.newspackReaderActivation;
+		delete window.newspack_grecaptcha;
+	} );
+
+	it( 'keeps an empty required field from blocking or joining the sign-in steps', () => {
+		[ 'signin', 'pwd', 'otp' ].forEach( step => {
+			// Leaving the registration step is what has to take its fields out again.
+			container.setFormAction( 'register' );
+			expect( form.checkValidity() ).toBe( false );
+			container.setFormAction( step );
+
+			expect( container.dataset.formAction ).toBe( step );
+			expect( form.checkValidity() ).toBe( true );
+			expect( new FormData( form ).has( 'zip_code' ) ).toBe( false );
+		} );
+	} );
+
+	it( 'opens the registration step for a new email address and registers from there with the fields', async () => {
+		window.newspack_grecaptcha = { version: 'v2_invisible', render: jest.fn() };
+		global.fetch = jest.fn( () => Promise.resolve( { status: 200, json: () => Promise.resolve( { data: { action: 'register' } } ) } ) );
+
+		await submit();
+
+		// The step shows the email before any account exists, so no request asks to confirm the new account first.
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		expect( global.fetch.mock.calls[ 0 ][ 0 ] ).not.toBe( '/check-email' );
+		expect( container.dataset.formAction ).toBe( 'register' );
+		// The server checks the captcha on the request this step sends.
+		expect( window.newspack_grecaptcha.render ).toHaveBeenCalledTimes( 1 );
+		expect( form.hasAttribute( 'data-skip-recaptcha' ) ).toBe( false );
+		expect( document.activeElement ).toBe( registrationFields.querySelector( 'input' ) );
+		expect( form.checkValidity() ).toBe( false );
+
+		registrationFields.querySelector( 'input' ).value = '90210';
+		await submit();
+
+		const registration = global.fetch.mock.calls[ 1 ][ 1 ].body;
+		expect( registration.get( 'action' ) ).toBe( 'register' );
+		expect( registration.get( 'zip_code' ) ).toBe( '90210' );
+	} );
+
+	it( 'stays on the email step when asked for a registration step it cannot show', () => {
+		form.querySelector( 'input[name="npe"]' ).value = '';
+		container.setFormAction( 'register' );
+
+		expect( container.dataset.formAction ).toBe( 'signin' );
+		expect( registrationFields.disabled ).toBe( true );
+	} );
+} );
