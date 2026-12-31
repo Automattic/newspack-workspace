@@ -49,6 +49,7 @@ class Access {
 		add_filter( 'newspack_access_rules_has_active_subscription', [ __CLASS__, 'check_network_subscriptions' ], 10, 4 );
 		add_filter( 'newspack_access_rules_network_subscription_records', [ __CLASS__, 'filter_network_subscription_records' ], 10, 3 );
 		add_filter( 'newspack_access_rules_has_one_time_purchase', [ __CLASS__, 'check_network_one_time_purchases' ], 10, 3 );
+		add_filter( 'newspack_access_rule_options', [ __CLASS__, 'add_variation_notices' ], 10, 2 );
 	}
 
 	/**
@@ -101,9 +102,8 @@ class Access {
 			return [];
 		}
 
-		// Get Network IDs for the required local products.
-		$network_ids = self::get_network_ids_for_products( $product_ids );
-		if ( empty( $network_ids ) ) {
+		$targets = self::get_rule_targets( $product_ids );
+		if ( empty( $targets ) ) {
 			return [];
 		}
 
@@ -112,7 +112,7 @@ class Access {
 		// Subscriptions the user owns on other network sites.
 		foreach ( self::get_user_network_active_subscriptions( $user_id ) as $site => $subscriptions ) {
 			foreach ( $subscriptions as $subscription_id => $subscription ) {
-				if ( self::products_match( $site, $subscription['products'] ?? [], $network_ids ) ) {
+				if ( self::products_match( $site, $subscription['products'] ?? [], $targets ) ) {
 					$matches[] = [
 						'site' => $site,
 						'id'   => (int) ( $subscription['id'] ?? $subscription_id ),
@@ -126,7 +126,7 @@ class Access {
 		if ( ! $strict ) {
 			foreach ( self::get_user_products( $user_id, 'group' ) as $site => $seats ) {
 				foreach ( $seats as $seat ) {
-					if ( in_array( $seat['status'] ?? '', self::ACTIVE_STATUSES, true ) && self::products_match( $site, $seat['products'] ?? [], $network_ids ) ) {
+					if ( in_array( $seat['status'] ?? '', self::ACTIVE_STATUSES, true ) && self::products_match( $site, $seat['products'] ?? [], $targets ) ) {
 						$matches[] = [
 							'site' => $site,
 							'id'   => (int) ( $seat['id'] ?? 0 ),
@@ -184,8 +184,8 @@ class Access {
 		if ( false === $cutoff ) {
 			return $has_purchase;
 		}
-		$network_ids = self::get_network_ids_for_products( $product_ids );
-		if ( empty( $network_ids ) ) {
+		$targets = self::get_rule_targets( $product_ids );
+		if ( empty( $targets ) ) {
 			return $has_purchase;
 		}
 		$paid_statuses = self::get_paid_statuses();
@@ -198,7 +198,7 @@ class Access {
 				if ( null !== $cutoff && (int) ( $purchase['purchased_at'] ?? 0 ) <= $cutoff ) {
 					continue;
 				}
-				if ( self::products_match( $site, $purchase['products'] ?? [], $network_ids ) ) {
+				if ( self::products_match( $site, $purchase['products'] ?? [], $targets ) ) {
 					return true;
 				}
 			}
@@ -290,41 +290,180 @@ class Access {
 	}
 
 	/**
-	 * Whether any of a site's products, as another site synced them, carries one of the Network IDs.
+	 * Whether any of the products in a reader's record on another site satisfies a rule.
 	 *
-	 * @param string   $site        The site the products belong to.
-	 * @param array    $products    Products from the record, each with an id.
-	 * @param string[] $network_ids Network IDs to match.
+	 * Products match by Network ID. When the rule names a variation, and the variation
+	 * held on the other site has a Network ID of its own as well, the two variations' IDs
+	 * must match too. While either has none, the product's ID decides, so readers keep
+	 * their access until a publisher has set the IDs on both sites.
+	 *
+	 * @param string  $site     The site the products belong to.
+	 * @param array   $products Products from the record, each with an id.
+	 * @param array[] $targets  What the rule asks for; see get_rule_targets().
 	 * @return bool
 	 */
-	private static function products_match( $site, $products, $network_ids ) {
+	private static function products_match( $site, $products, $targets ) {
 		$site_products = get_option( Product_Updated::OPTION_NAME, [] )[ $site ] ?? [];
+		$held          = [];
+		$identified    = [];
 		foreach ( (array) $products as $product ) {
 			// Cast to string to handle int/string key mismatch from JSON round-tripping.
-			$product_id        = (string) ( ( (array) $product )['id'] ?? '' );
-			$remote_network_id = $site_products[ $product_id ]['network_id'] ?? '';
-			if ( ! empty( $remote_network_id ) && in_array( $remote_network_id, $network_ids, true ) ) {
-				return true;
+			$product_id = (string) ( ( (array) $product )['id'] ?? '' );
+			if ( empty( $site_products[ $product_id ]['network_id'] ) ) {
+				continue;
+			}
+			$held[ $product_id ] = $site_products[ $product_id ];
+			if ( '' !== ( $held[ $product_id ]['variation_network_id'] ?? '' ) ) {
+				$identified[] = (int) $held[ $product_id ]['parent_id'];
+			}
+		}
+		foreach ( $targets as $target ) {
+			foreach ( $held as $product_id => $product ) {
+				if ( $product['network_id'] !== $target['network_id'] ) {
+					continue;
+				}
+				$variation_network_id = $product['variation_network_id'] ?? '';
+				if ( '' === $target['variation_network_id'] || $variation_network_id === $target['variation_network_id'] ) {
+					return true;
+				}
+				// An order's record lists the parent beside the variation bought. The parent
+				// says nothing about which variation that was, so an identified one answers for it.
+				if ( '' === $variation_network_id && ! in_array( (int) $product_id, $identified, true ) ) {
+					return true;
+				}
 			}
 		}
 		return false;
 	}
 
 	/**
-	 * Get Network IDs for the given local product IDs.
+	 * What a rule's products ask of a purchase on another site.
 	 *
 	 * @param array $product_ids Local product IDs.
-	 * @return array Array of Network IDs (non-empty values only).
+	 * @return array[] One for each product linked to the network, with its 'network_id' and,
+	 *                 for a variation with an ID of its own, 'variation_network_id'.
 	 */
-	public static function get_network_ids_for_products( $product_ids ) {
-		$network_ids = [];
+	private static function get_rule_targets( $product_ids ) {
+		$targets = [];
 		foreach ( $product_ids as $product_id ) {
 			$network_id = Product_Admin::get_network_id( $product_id );
-			if ( ! empty( $network_id ) ) {
-				$network_ids[] = $network_id;
+			if ( '' !== $network_id ) {
+				$targets[] = [
+					'network_id'           => $network_id,
+					'variation_network_id' => Product_Admin::get_variation_network_id( $product_id ),
+				];
 			}
 		}
-		return array_unique( $network_ids );
+		return $targets;
+	}
+
+	/**
+	 * Tell a publisher in the gate editor when a variation a rule names cannot be told from
+	 * the product's other variations on another site, or has no counterpart there.
+	 *
+	 * @param array  $options Options of an access rule, each with a value.
+	 * @param string $slug    Rule slug.
+	 * @return array Options, with a 'notice' on each such variation.
+	 */
+	public static function add_variation_notices( $options, $slug ) {
+		if ( ! in_array( $slug, [ 'subscription', 'one_time_purchase' ], true ) ) {
+			return $options;
+		}
+		$linked_sites = self::get_sites_selling_variations();
+		if ( ! $linked_sites ) {
+			return $options;
+		}
+		update_meta_cache( 'post', array_filter( array_map( 'intval', array_column( $options, 'value' ) ) ) );
+		foreach ( $options as $key => $option ) {
+			$variation_id = (int) ( $option['value'] ?? 0 );
+			$sites        = $linked_sites[ Product_Admin::get_network_id( $variation_id ) ] ?? [];
+			if ( ! $sites || 'product_variation' !== get_post_type( $variation_id ) ) {
+				continue;
+			}
+			$notice = self::get_variation_notice( $variation_id, $sites );
+			if ( '' !== $notice ) {
+				$options[ $key ]['notice'] = $notice;
+			}
+		}
+		return $options;
+	}
+
+	/**
+	 * The caution for a rule that names a variation.
+	 *
+	 * @param int     $variation_id Local variation linked to the network.
+	 * @param array[] $sites        Sites selling variations of the same product; see get_sites_selling_variations().
+	 * @return string Empty when purchases on every site are matched by variation.
+	 */
+	private static function get_variation_notice( $variation_id, $sites ) {
+		$product_name = wp_specialchars_decode( get_post_field( 'post_title', wp_get_post_parent_id( $variation_id ) ), ENT_QUOTES );
+		$network_id   = Product_Admin::get_variation_network_id( $variation_id );
+		$notices      = [];
+		$get_names    = fn( $urls ) => array_map( [ Sites::class, 'get_site_name' ], $urls );
+
+		$sites_missing_ids = $get_names( array_keys( array_filter( $sites, fn( $site ) => $site['is_missing_ids'] ) ) );
+		if ( '' === $network_id ) {
+			array_unshift( $sites_missing_ids, wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) );
+		}
+		if ( $sites_missing_ids ) {
+			$notices[] = sprintf(
+				/* translators: 1: product name, 2: list of site names. */
+				__( 'For purchases of %1$s on other network sites, this rule can also count variations it does not name. To count only variations it names, give each variation a Network ID, and use the same ID for the same variation on every site. IDs are missing on: %2$s. If a site has them all, update the product there.', 'newspack-network' ),
+				$product_name,
+				wp_sprintf( '%l', $sites_missing_ids )
+			);
+		}
+
+		// A variation without an ID still counts by product, but one with another ID doesn't.
+		$has_other_ids_only  = fn( $site ) => array_diff( $site['ids'], [ '' ] ) && ! in_array( $network_id, $site['ids'], true );
+		$sites_without_match = '' === $network_id ? [] : $get_names( array_keys( array_filter( $sites, $has_other_ids_only ) ) );
+		if ( $sites_without_match ) {
+			$notices[] = sprintf(
+				/* translators: 1: product name, 2: Network ID, 3: list of site names. */
+				__( 'No variation of %1$s has the Network ID "%2$s" on: %3$s. Purchases of variations with another ID do not count as this one. If one of them is the same variation, change its ID to this one.', 'newspack-network' ),
+				$product_name,
+				$network_id,
+				wp_sprintf( '%l', $sites_without_match )
+			);
+		}
+		return implode( ' ', $notices );
+	}
+
+	/**
+	 * The other sites that sell variations of a linked product.
+	 *
+	 * A product without variations is left out: there is nothing to tell apart. A product
+	 * whose site has not reported its variations counts as missing their IDs.
+	 *
+	 * @return array[] Keyed by the product's Network ID, then by site URL. Each has
+	 *                 'is_missing_ids', and the variations' own Network IDs in 'ids'.
+	 */
+	private static function get_sites_selling_variations() {
+		$linked_sites = [];
+		foreach ( (array) get_option( Product_Updated::OPTION_NAME, [] ) as $site => $products ) {
+			if ( Sites::is_current_site( $site ) ) {
+				continue;
+			}
+			foreach ( $products as $product ) {
+				$network_id    = $product['network_id'] ?? '';
+				$variation_ids = $product['variation_ids'] ?? null;
+				// Only the entry of a product, not of a variation, has a name.
+				if ( empty( $network_id ) || ! isset( $product['name'] ) || [] === $variation_ids ) {
+					continue;
+				}
+				$ids  = array_map( fn( $id ) => $products[ $id ]['variation_network_id'] ?? '', (array) $variation_ids );
+				$seen = $linked_sites[ $network_id ][ $site ] ?? [
+					'is_missing_ids' => false,
+					'ids'            => [],
+				];
+
+				$linked_sites[ $network_id ][ $site ] = [
+					'is_missing_ids' => $seen['is_missing_ids'] || null === $variation_ids || in_array( '', $ids, true ),
+					'ids'            => array_merge( $seen['ids'], $ids ),
+				];
+			}
+		}
+		return $linked_sites;
 	}
 
 	/**
@@ -340,9 +479,15 @@ class Access {
 			return false;
 		}
 
+		$targets = [
+			[
+				'network_id'           => $network_id,
+				'variation_network_id' => '',
+			],
+		];
 		foreach ( $network_subscriptions as $site => $subscriptions ) {
 			foreach ( $subscriptions as $subscription ) {
-				if ( self::products_match( $site, $subscription['products'] ?? [], [ $network_id ] ) ) {
+				if ( self::products_match( $site, $subscription['products'] ?? [], $targets ) ) {
 					return [
 						'site'         => $site,
 						'subscription' => $subscription,

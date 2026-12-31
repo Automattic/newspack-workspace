@@ -362,19 +362,29 @@ class Access_Rules {
 		if ( ! is_callable( $query ) ) {
 			return new \WP_Error( 'invalid_access_rule_slug', __( 'Invalid access rule slug.', 'newspack-plugin' ), [ 'status' => 404 ] );
 		}
-		$by_values = function ( $values ) use ( $query ) {
-			return array_values(
-				(array) call_user_func(
-					$query,
-					[
-						'search'   => '',
-						'include'  => $values,
-						'per_page' => count( $values ),
-					]
-				)
+		$get_options = function ( $args ) use ( $query, $request ) {
+			/**
+			 * Filters the options sent to the picker of an access rule that has an `options_query`.
+			 *
+			 * An option's `notice` is plain text, shown under the picker while the rule holds
+			 * that option. Add to the options, but keep their number: a search asks for one more
+			 * than it shows, to tell whether there are more.
+			 *
+			 * @param array[] $options The options, each with a value and a label.
+			 * @param string  $slug    The rule slug.
+			 */
+			return array_values( (array) apply_filters( 'newspack_access_rule_options', (array) call_user_func( $query, $args ), $request['slug'] ) );
+		};
+		$by_values   = function ( $values ) use ( $get_options ) {
+			return $get_options(
+				[
+					'search'   => '',
+					'include'  => $values,
+					'per_page' => count( $values ),
+				]
 			);
 		};
-		$include   = array_values( array_filter( (array) $request['include'], 'strlen' ) );
+		$include     = array_values( array_filter( (array) $request['include'], 'strlen' ) );
 		if ( ! empty( $include ) ) {
 			return rest_ensure_response(
 				[
@@ -385,15 +395,12 @@ class Access_Rules {
 		}
 		$search   = trim( (string) $request['search'] );
 		$per_page = (int) $request['per_page'];
-		$options  = array_values(
-			(array) call_user_func(
-				$query,
-				[
-					'search'   => $search,
-					'include'  => [],
-					'per_page' => $per_page,
-				]
-			)
+		$options  = $get_options(
+			[
+				'search'   => $search,
+				'include'  => [],
+				'per_page' => $per_page,
+			]
 		);
 		if ( ctype_digit( $search ) ) {
 			$by_id   = array_filter(

@@ -436,9 +436,13 @@ class TestWoocommerceEvents extends WP_UnitTestCase {
 	 */
 	public function test_variation_purchase_also_reports_its_parent_product() {
 		$parent_id = self::factory()->post->create( [ 'post_type' => 'product' ] );
-		// The suite has no wc_get_product() to resolve a variation to its parent, so the tag sits on the variation.
-		$variation_id = self::factory()->post->create( [ 'post_type' => 'product_variation' ] );
-		update_post_meta( $variation_id, Product_Admin::NETWORK_ID_META_KEY, 'annual-pass' );
+		update_post_meta( $parent_id, Product_Admin::NETWORK_ID_META_KEY, 'annual-pass' );
+		$variation_id = self::factory()->post->create(
+			[
+				'post_type'   => 'product_variation',
+				'post_parent' => $parent_id,
+			]
+		);
 
 		$variation = $this->product( $variation_id, 'variation', $parent_id );
 		$order     = $this->order( 88, [ $this->item( $variation ) ], 'completed', 1700000000 );

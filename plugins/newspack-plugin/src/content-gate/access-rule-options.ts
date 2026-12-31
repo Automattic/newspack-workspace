@@ -37,6 +37,7 @@ import type { FormTokenField } from '@wordpress/components';
  * trashed product — and is never offered as a suggestion.
  * `grants_nobody` marks an option that can match no reader: an institution with no access
  * rules. It stays selectable, and its token says so.
+ * `notice` is a caution to show under the picker while the rule holds the option.
  */
 export type AccessRuleOption = {
 	value: string | number;
@@ -44,6 +45,7 @@ export type AccessRuleOption = {
 	ineligible?: boolean;
 	selectable?: boolean;
 	grants_nobody?: boolean;
+	notice?: string;
 };
 
 export type TokenItem = Exclude< NonNullable< ComponentProps< typeof FormTokenField >[ 'value' ] >[ number ], string >;

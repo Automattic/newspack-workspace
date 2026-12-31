@@ -314,21 +314,32 @@ class Events {
 		if ( ! $product ) {
 			return;
 		}
-		$network_id = get_post_meta( $product->get_id(), Product_Admin::NETWORK_ID_META_KEY, true );
+		return self::get_product_data( $product );
+	}
 
-		$result = [
-			'id'         => $product->get_id(),
-			'network_id' => $network_id,
-			'name'       => $product->get_name(),
-			'slug'       => $product->get_slug(),
-		];
-
-		// Include variation IDs so they are also mapped to this Network ID.
-		if ( $product->is_type( 'variable-subscription' ) ) {
-			$result['variation_ids'] = $product->get_children();
+	/**
+	 * What other sites need to know to match purchases of a product.
+	 *
+	 * @param \WC_Product $product The product.
+	 * @return array Its variation_ids are empty for a product without variations.
+	 */
+	public static function get_product_data( $product ) {
+		$variation_ids         = $product->is_type( [ 'variable', 'variable-subscription' ] ) ? $product->get_children() : [];
+		$variation_network_ids = [];
+		foreach ( $variation_ids as $variation_id ) {
+			$variation_network_id = Product_Admin::get_variation_network_id( $variation_id );
+			if ( '' !== $variation_network_id ) {
+				$variation_network_ids[ $variation_id ] = $variation_network_id;
+			}
 		}
-
-		return $result;
+		return [
+			'id'                    => $product->get_id(),
+			'network_id'            => get_post_meta( $product->get_id(), Product_Admin::NETWORK_ID_META_KEY, true ),
+			'name'                  => $product->get_name(),
+			'slug'                  => $product->get_slug(),
+			'variation_ids'         => $variation_ids,
+			'variation_network_ids' => $variation_network_ids,
+		];
 	}
 
 	/**
@@ -386,7 +397,7 @@ class Events {
 	 * creation date reports 0, which fails every finite rule instead of looking new.
 	 *
 	 * A variable product's line item is the variation, so the event lists the parent
-	 * as well: other sites only know the parent's Network ID.
+	 * as well: other sites may not have been told about the variation yet.
 	 *
 	 * A paid order with no customer account is not reported: the one-time rule on the
 	 * selling site counts only orders that belong to a reader's account (#1244), so a
