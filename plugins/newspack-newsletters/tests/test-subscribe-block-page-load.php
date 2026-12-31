@@ -59,7 +59,9 @@ class Subscribe_Block_Page_Load_Test extends WP_UnitTestCase {
 				$_SERVER[ $key ] = $value;
 			}
 		}
-		unset( $_REQUEST[ FORM_ACTION ], $_REQUEST['npe'], $_REQUEST['email'], $_REQUEST['lists'], $_REQUEST['message'], $_REQUEST['newspack_newsletters_subscribed'], $_POST['email'] );
+		$_GET     = [];
+		$_POST    = [];
+		$_REQUEST = [];
 		parent::tear_down();
 	}
 
@@ -170,69 +172,73 @@ class Subscribe_Block_Page_Load_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The form handler answers a page load with the reason it refused the signup.
+	 * Submit the form as a page load, with the request built as WordPress builds it.
+	 *
+	 * @param string $method   Request method.
+	 * @param array  $url_args Arguments in the URL of the page the form is on.
+	 * @param array  $body     Fields in the request body.
+	 *
+	 * @return string|null The URL it redirects to.
 	 */
-	public function test_a_refused_submission_redirects_with_the_reason() {
-		$_SERVER['REQUEST_METHOD'] = 'POST';
-		$_SERVER['REQUEST_URI']    = '/newsletters/';
-		$_REQUEST[ FORM_ACTION ]   = '1';
-		$_REQUEST['npe']           = 'reader@example';
-		$_REQUEST['lists']         = [ 'list-1' ];
+	private function submit_form( $method, $url_args, $body ) {
+		$_SERVER['REQUEST_METHOD'] = $method;
+		$_SERVER['REQUEST_URI']    = add_query_arg( $url_args, '/newsletters/' );
 
-		$location = $this->capture_redirect(
+		$_GET     = wp_slash( $url_args );
+		$_POST    = wp_slash( $body );
+		$_REQUEST = wp_slash( array_merge( $url_args, $body ) );
+
+		return $this->capture_redirect(
 			function () {
 				process_form();
 			}
 		);
-
-		$this->assertSame( '/newsletters/?newspack_newsletters_subscribed=0&message=invalid_email', $location );
 	}
 
 	/**
-	 * Where the `email` a request carries can come from.
+	 * What the page URL and the form can each send, with the outcome.
 	 *
 	 * @return array
 	 */
-	public function honeypot_provider() {
-		$treated_as_bot = 'newspack_newsletters_subscribed=1';
+	public function submitted_fields_provider() {
+		$no_list     = [
+			FORM_ACTION => '1',
+			'npe'       => 'reader@example.test',
+		];
+		$bad_address = [
+			FORM_ACTION => '1',
+			'npe'       => 'reader@example',
+			'lists'     => [ 'list-1' ],
+		];
+		$honeypot    = [ 'email' => 'not-an-address' ];
 		return [
-			'POST, only in the page URL' => [ 'POST', false, 'newspack_newsletters_subscribed=0&message=invalid_email' ],
-			'POST, filled in the form'   => [ 'POST', true, $treated_as_bot ],
-			'GET, filled in the form'    => [ 'GET', false, $treated_as_bot ],
+			'an address WordPress refuses'  => [ 'POST', [], $bad_address, '0&message=invalid_email' ],
+			'a URL that fills the honeypot' => [ 'POST', $honeypot, $bad_address, '0&message=invalid_email' ],
+			'a URL that names a list'       => [ 'POST', [ 'lists' => [ 'list-1' ] ], $no_list, '0&message=no_lists' ],
+			'a bot, by POST'                => [ 'POST', [], $bad_address + $honeypot, '1' ],
+			'a bot, by GET'                 => [ 'GET', $bad_address + $honeypot, [], '1' ],
 		];
 	}
 
 	/**
-	 * Only a honeypot the form itself sent marks a bot, which gets a fake success
-	 * whatever it typed there.
+	 * Only what the form itself sent decides the outcome.
 	 *
-	 * The form posts to the URL of the page it is on. A link that adds `email` to
-	 * that URL must not show a reader a success for a signup that never happened.
+	 * The form posts to the URL of the page it is on. A link can add anything to
+	 * that URL, and must not sign a reader up to a list they left unticked, or
+	 * thank them for a signup that never happened, as a bot is thanked.
 	 *
-	 * @dataProvider honeypot_provider
+	 * @dataProvider submitted_fields_provider
 	 *
-	 * @param string $method  Request method.
-	 * @param bool   $in_body Whether `email` is in the request body.
-	 * @param string $outcome Query the redirect must end with.
+	 * @param string $method   Request method.
+	 * @param array  $url_args Arguments in the page URL.
+	 * @param array  $body     Fields in the request body.
+	 * @param string $outcome  Outcome the redirect must end with.
 	 */
-	public function test_only_the_forms_own_honeypot_marks_a_bot( $method, $in_body, $outcome ) {
-		$_SERVER['REQUEST_METHOD'] = $method;
-		$_SERVER['REQUEST_URI']    = '/newsletters/?email=not-an-address';
-		$_REQUEST[ FORM_ACTION ]   = '1';
-		$_REQUEST['npe']           = 'reader@example';
-		$_REQUEST['lists']         = [ 'list-1' ];
-		$_REQUEST['email']         = 'not-an-address';
-		if ( $in_body ) {
-			$_POST['email'] = 'not-an-address';
-		}
-
-		$location = $this->capture_redirect(
-			function () {
-				process_form();
-			}
+	public function test_only_what_the_form_sent_counts( $method, $url_args, $body, $outcome ) {
+		$this->assertSame(
+			'/newsletters/?newspack_newsletters_subscribed=' . $outcome,
+			$this->submit_form( $method, $url_args, $body )
 		);
-
-		$this->assertSame( '/newsletters/?' . $outcome, $location );
 	}
 
 	/**

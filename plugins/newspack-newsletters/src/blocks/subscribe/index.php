@@ -791,14 +791,16 @@ function send_form_response( $data ) {
  * Process newsletter signup form.
  */
 function process_form() {
-	if ( ! isset( $_REQUEST[ FORM_ACTION ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	// The form posts to the URL of the page it is on, and a link can add any argument
+	// to that URL. $_REQUEST would use one for a field the form left out: an unticked
+	// list, or the honeypot, which is not rendered when reCAPTCHA is on.
+	$is_post = isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'];
+	$fields  = $is_post ? $_POST : $_REQUEST; // phpcs:ignore WordPress.Security.NonceVerification
+	if ( ! isset( $fields[ FORM_ACTION ] ) ) {
 		return;
 	}
 
-	// Honeypot trap. The form posts to the URL of the page it is on, and a link can
-	// add `email` to that URL, so on a POST only the request body counts.
-	$is_post = isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'];
-	$fields  = $is_post ? $_POST : $_REQUEST; // phpcs:ignore WordPress.Security.NonceVerification
+	// Honeypot trap.
 	if ( ! empty( $fields['email'] ) ) {
 		return send_form_response( [ 'email' => \sanitize_email( $fields['email'] ) ] );
 	}
@@ -818,26 +820,26 @@ function process_form() {
 	// The "true" email address field is called `npe` due to the honeypot strategy.
 	// The browser accepts addresses WordPress does not, such as one without a dot
 	// in the domain, so the sanitized address is what must be valid.
-	$email = isset( $_REQUEST['npe'] ) && is_string( $_REQUEST['npe'] ) ? \sanitize_email( \wp_unslash( $_REQUEST['npe'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$email = isset( $fields['npe'] ) && is_string( $fields['npe'] ) ? \sanitize_email( \wp_unslash( $fields['npe'] ) ) : '';
 	if ( ! \is_email( $email ) ) {
 		return send_form_response( new \WP_Error( 'invalid_email', __( 'You must enter a valid email address.', 'newspack-newsletters' ) ) );
 	}
 
-	if ( ! isset( $_REQUEST['lists'] ) || ! is_array( $_REQUEST['lists'] ) || empty( $_REQUEST['lists'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( ! isset( $fields['lists'] ) || ! is_array( $fields['lists'] ) || empty( $fields['lists'] ) ) {
 		return send_form_response( new \WP_Error( 'no_lists', __( 'You must select a list.', 'newspack-newsletters' ) ) );
 	}
 
-	$last_name = isset( $_REQUEST['last_name'] ) ? \sanitize_text_field( $_REQUEST['last_name'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$last_name = isset( $fields['last_name'] ) ? \sanitize_text_field( $fields['last_name'] ) : '';
 	$name      = trim(
 		sprintf(
 			'%s %s',
-			isset( $_REQUEST['name'] ) ? \sanitize_text_field( $_REQUEST['name'] ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			isset( $fields['name'] ) ? \sanitize_text_field( $fields['name'] ) : '',
 			$last_name
 		)
 	);
-	$lists     = array_map( 'sanitize_text_field', $_REQUEST['lists'] ); // phpcs:ignore
-	$popup_id  = isset( $_REQUEST['newspack_popup_id'] ) ? (int) $_REQUEST['newspack_popup_id'] : false; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	$gate_post_id = isset( $_REQUEST['gate_post_id'] ) ? (int) $_REQUEST['gate_post_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- See METADATA_KEYS.
+	$lists     = array_map( 'sanitize_text_field', $fields['lists'] );
+	$popup_id  = isset( $fields['newspack_popup_id'] ) ? (int) $fields['newspack_popup_id'] : false;
+	$gate_post_id = isset( $fields['gate_post_id'] ) ? (int) $fields['gate_post_id'] : 0; // See METADATA_KEYS.
 	$current_page_url = \wp_get_raw_referer();
 	if ( strpos( $current_page_url, 'http' ) !== 0 ) {
 		$current_page_url = \home_url( $current_page_url );
@@ -853,7 +855,7 @@ function process_form() {
 
 	// Handle Mailchimp double opt-in option.
 	$provider = \Newspack_Newsletters::get_service_provider();
-	if ( $provider && 'mailchimp' === $provider->service && isset( $_REQUEST['double_optin'] ) && '1' === $_REQUEST['double_optin'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( $provider && 'mailchimp' === $provider->service && isset( $fields['double_optin'] ) && '1' === $fields['double_optin'] ) {
 		$metadata['status'] = 'pending';
 	}
 
