@@ -39,6 +39,8 @@ type AccessRule = {
 	is_range?: boolean;
 	options?: { value: string; label: string }[];
 	has_options: boolean;
+	// Whether the options are searched on the server instead of listed in `options`.
+	has_remote_options?: boolean;
 	empty_grants_access?: boolean;
 	empty_denies_access?: boolean;
 	requires_value?: boolean;
@@ -295,4 +297,10 @@ type Institution = {
 		np_institution_ip_range: string;
 		np_institution_reader_data: string;
 	};
+	// The readers the institution covers through its email domain and reader data
+	// rules. Null without such a rule; `count` is null until the first count is in.
+	readers?: { count: number | null; counted_at: number | null; is_refreshing: boolean } | null;
+	// The pageviews the institution's IP ranges opened in the last 30 days.
+	// Null without IP ranges, unless earlier counts are still kept.
+	ip_usage?: { pageviews: number; updated_at: number; started_at: number } | null;
 };

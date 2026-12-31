@@ -593,8 +593,6 @@ class Test_Group_Subscription_Teams_Invite extends WP_UnitTestCase {
 	 * using a token the manager cannot see or reach.
 	 */
 	public function test_cancelling_the_invite_spends_the_source_invitation() {
-		add_action( 'newspack_group_subscription_invites_cancelled', [ Group_Subscription_Teams_Invite::class, 'close_cancelled_invitations' ], 10, 2 );
-
 		$owner         = $this->create_reader();
 		$team_id       = $this->create_team( $owner );
 		$subscription  = $this->create_migrated_group_subscription( $owner, $team_id );
@@ -774,14 +772,10 @@ class Test_Group_Subscription_Teams_Invite extends WP_UnitTestCase {
 	 * the original email re-admitting them — the link is a bearer token no Access
 	 * Control screen shows, so there is nothing to revoke.
 	 *
-	 * The listener is attached here rather than relied on from init(), which
-	 * early-returns without the Access Control flag the suite does not define. What
-	 * this pins is the pair that carries the behaviour: that accepting an invite
+	 * What this pins is the pair that carries the behaviour: that accepting an invite
 	 * announces it, and that the announcement spends the row.
 	 */
 	public function test_joining_spends_the_invitation_so_a_removed_reader_cannot_return() {
-		add_action( 'newspack_group_subscription_invite_accepted', [ Group_Subscription_Teams_Invite::class, 'close_source_invitation' ], 10, 3 );
-
 		$invitee_email = 'returning@test.com';
 		$owner         = $this->create_reader();
 		$invitee       = $this->create_reader( $invitee_email );

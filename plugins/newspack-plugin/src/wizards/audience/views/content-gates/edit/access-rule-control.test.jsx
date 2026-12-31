@@ -113,16 +113,6 @@ describe( 'AccessRuleControl option picker', () => {
 		expect( onChange ).toHaveBeenCalledWith( [ 300000 ] );
 	} );
 
-	it( 'suggests every one-time product on focus once variations take the list past 100', () => {
-		// `FormTokenField` stops at 100 by default, which reads as the rest not existing.
-		const options = Array.from( { length: 101 }, ( _, index ) => ( { value: index + 1, label: `Pass ${ index + 1 }` } ) );
-		renderControl( { slug: 'one_time_purchase', name: 'One-time purchase', options, value: undefined, onChange: jest.fn() } );
-
-		act( () => screen.getAllByRole( 'combobox' )[ 0 ].focus() );
-
-		expect( screen.getByRole( 'option', { name: 'Pass 101 (#101)' } ) ).toBeInTheDocument();
-	} );
-
 	it( 'shows a stored product no option describes, cautions about it, and keeps it through an unrelated edit', () => {
 		// An option list cannot describe every product a rule still matches, such as one
 		// that is no longer a subscription. The token must not read as safe to delete.
@@ -152,45 +142,96 @@ describe( 'AccessRuleControl option picker', () => {
 } );
 
 describe( 'AccessRuleControl, a rule whose options are fetched', () => {
-	const renderInstitutionControl = value => {
+	const PRODUCTS = [
+		{ value: 111, label: 'Day pass' },
+		{ value: 222, label: 'Archive pass' },
+		{ value: 223, label: 'Archive pass - Week' },
+	];
+
+	/**
+	 * Answers like the options route: names the products asked for, or offers the ones
+	 * whose name holds the search.
+	 */
+	const answerLikeTheRoute = ( { path } ) => {
+		const query = new URL( path, 'https://example.test' ).searchParams;
+		const included = [ ...query.entries() ].filter( ( [ key ] ) => key.startsWith( 'include' ) ).map( ( [ , id ] ) => Number( id ) );
+		const options = included.length
+			? PRODUCTS.filter( option => included.includes( option.value ) )
+			: PRODUCTS.filter( option => option.label.toLowerCase().includes( query.get( 'search' ) ) );
+		// An empty search offers the first option only, so anything else has to be searched for.
+		return Promise.resolve( { options: included.length || query.get( 'search' ) ? options : options.slice( 0, 1 ), has_more: false } );
+	};
+
+	const renderOneTimePurchase = ( value, onChange = jest.fn() ) => {
 		window.newspackAudienceContentGates = {
 			available_access_rules: {
-				institution: { name: 'Institutional access', options: [ { value: 12, label: 'City Library' } ] },
+				one_time_purchase: { name: 'One-time purchase', has_options: true, has_remote_options: true },
 			},
 		};
-		return render( <AccessRuleControl slug="institution" value={ value } onChange={ jest.fn() } /> );
+		render( <AccessRuleControl slug="one_time_purchase" value={ value } onChange={ onChange } /> );
+		return onChange;
 	};
 
 	beforeEach( () => {
-		// The fetched list is cached for the app's lifetime, so each case has to start
-		// from an uncached one to get its own response.
-		invalidateAccessRuleOptions( INSTITUTION_RULE_SLUG );
-		apiFetch.mockResolvedValue( [] );
+		// Answers are kept for the app's lifetime, so each case starts without any.
+		invalidateAccessRuleOptions( 'one_time_purchase' );
+		apiFetch.mockReset();
+		apiFetch.mockImplementation( answerLikeTheRoute );
 	} );
 
-	it( 'keeps the picker when the list comes back empty, and stops naming what the list no longer holds', async () => {
-		// Institutions are created and deleted in this same app, so deleting the last one
-		// is a legitimate empty response. Falling back to the page-load snapshot would
-		// leave a deleted institution named and selectable, and reading the empty list as
-		// "this rule has no options" would drop it to the free-text control, which writes
-		// a string over the rule's IDs.
-		renderInstitutionControl( [ 12 ] );
+	// The rule a gate saved before the picker searched: its products, a variation among
+	// them, keep their names, and an edit writes back the same IDs.
+	it( 'names the products a saved rule holds, and keeps their IDs when one is added by search', async () => {
+		const saved = { product_ids: [ 111, 223, 999999 ], duration_value: 30, duration_unit: 'days' };
+		const onChange = renderOneTimePurchase( saved );
 
-		expect( await screen.findByText( '(institution not listed) (#12)' ) ).toBeInTheDocument();
-		expect( screen.queryByRole( 'textbox' ) ).not.toBeInTheDocument();
+		expect( await screen.findByText( 'Day pass (#111)' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Archive pass - Week (#223)' ) ).toBeInTheDocument();
+		expect( screen.getByText( '(product not listed) (#999999)' ) ).toBeInTheDocument();
+
+		const input = screen.getAllByRole( 'combobox' )[ 0 ];
+		fireEvent.change( input, { target: { value: 'archive' } } );
+		fireEvent.click( await screen.findByRole( 'option', { name: 'Archive pass (#222)' } ) );
+
+		expect( onChange ).toHaveBeenCalledWith( { ...saved, product_ids: [ 111, 223, 999999, 222 ] } );
 	} );
 
-	it( 'keeps the page-load list when the request fails, and says so', async () => {
+	it( 'says when the names could not be loaded, without calling the stored products "not listed"', async () => {
 		apiFetch.mockRejectedValue( new Error( 'Network error' ) );
 
-		renderInstitutionControl( [ 12 ] );
+		renderOneTimePurchase( { product_ids: [ 111 ], duration_value: 0, duration_unit: 'forever' } );
 
-		await waitFor( () =>
-			expect( select( WIZARD_STORE_NAMESPACE ).getNotices() ).toContainEqual(
-				expect.objectContaining( { id: `rule-options-error-${ INSTITUTION_RULE_SLUG }`, type: 'error' } )
-			)
-		);
-		expect( screen.getByText( 'City Library (#12)' ) ).toBeInTheDocument();
+		expect( await screen.findByRole( 'note' ) ).toHaveTextContent( /Failed to load options/ );
+		await waitFor( () => expect( screen.getByText( '(name not loaded) (#111)' ) ).toBeInTheDocument() );
+		expect( screen.getAllByRole( 'note' ) ).toHaveLength( 1 );
+	} );
+
+	// The field empties its input after a pick without saying so, and the list has to
+	// follow it back to the first options.
+	it( 'says when there are more options than it shows, for a search and again once a pick empties the field', async () => {
+		apiFetch.mockResolvedValue( { options: PRODUCTS, has_more: true } );
+		renderOneTimePurchase( { product_ids: [], duration_value: 0, duration_unit: 'forever' } );
+
+		fireEvent.change( screen.getAllByRole( 'combobox' )[ 0 ], { target: { value: 'pass' } } );
+		expect( await screen.findByRole( 'note' ) ).toHaveTextContent( /Showing the first matches/ );
+
+		fireEvent.click( screen.getByRole( 'option', { name: 'Day pass (#111)' } ) );
+		await waitFor( () => expect( screen.getByRole( 'note' ) ).toHaveTextContent( /Showing the first options/ ) );
+	} );
+
+	// The server matches names, and the field filters what it is given by the whole token,
+	// ID included. An option already fetched stays on offer while the publisher types on.
+	it( 'keeps offering a fetched option while the text typed goes past what the server matches', async () => {
+		renderOneTimePurchase( { product_ids: [], duration_value: 0, duration_unit: 'forever' } );
+		const input = screen.getAllByRole( 'combobox' )[ 0 ];
+
+		fireEvent.change( input, { target: { value: 'archive' } } );
+		await screen.findByRole( 'option', { name: 'Archive pass - Week (#223)' } );
+		fireEvent.change( input, { target: { value: 'week (#22' } } );
+		await waitFor( () => expect( apiFetch.mock.calls.some( ( [ { path } ] ) => path.includes( 'week' ) ) ).toBe( true ) );
+
+		expect( screen.getByRole( 'option', { name: 'Archive pass - Week (#223)' } ) ).toBeInTheDocument();
+		expect( screen.queryByText( 'Searching…' ) ).not.toBeInTheDocument();
 	} );
 } );
 

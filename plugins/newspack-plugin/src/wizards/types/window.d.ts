@@ -47,9 +47,7 @@ declare global {
 			has_memberships: boolean;
 			new_subscription_lists_url: string;
 			reader_activation_url: string;
-			// Setup screen (views/setup). `is_newspack_feature_enabled` gates the
-			// Advanced Settings tab (Group labels); the rest feed the Setup form.
-			is_newspack_feature_enabled?: boolean;
+			// Setup screen (views/setup).
 			can_use_salesforce?: boolean;
 			// Salesforce OAuth redirect URL, used by the Salesforce settings component.
 			salesforce_redirect_url?: string;
@@ -77,6 +75,10 @@ declare global {
 				};
 			};
 			institutional_access_url?: string;
+			// The Readers list's admin URL.
+			readers_url?: string;
+			// Downloads the monthly pageviews of each institution as a CSV.
+			institution_usage_url?: string;
 			content_banner?: {
 				supports_theme_style: boolean;
 				uses_site_theme: boolean;
@@ -208,6 +210,10 @@ declare global {
 			tracksDonations?: boolean;
 			// The site's newsletter lists, for the Newsletters filter. Empty without the Newsletters plugin.
 			newsletterLists?: Array< { id: string; title: string } >;
+			// The institutions that count readers, for the Institution filter and column. Empty when the site has none.
+			institutions?: Array< { id: number; title: string } >;
+			// The Institutions list's admin URL.
+			institutionsUrl?: string;
 			// Whether the current user may export readers. The settings below
 			// are sent only when they may.
 			canExport?: boolean;

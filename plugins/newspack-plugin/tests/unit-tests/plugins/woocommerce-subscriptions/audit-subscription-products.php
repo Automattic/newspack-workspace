@@ -775,7 +775,7 @@ class Newspack_Test_Audit_Subscription_Products extends WP_UnitTestCase {
 
 	/**
 	 * The CLI's live-product set must stay identical to the parent products the gate picker
-	 * offers. The allowlist constants restate `Access_Rules::get_subscription_products_options()`'s
+	 * offers. The allowlist constants restate `Access_Rules::query_subscription_products_options()`'s
 	 * implicit defaults, so this pins Newspack-side drift: a `status` argument or a third
 	 * type added there (and not here) makes the sets diverge and this test fail. It cannot
 	 * catch WooCommerce-side drift — the `wc_get_products` mock hardcodes WC's current
@@ -810,7 +810,7 @@ class Newspack_Test_Audit_Subscription_Products extends WP_UnitTestCase {
 		$get_live_subscription_products->setAccessible( true );
 		$cli_ids = wp_list_pluck( $get_live_subscription_products->invoke( null ), 'id' );
 
-		$picker_ids = wp_list_pluck( Access_Rules::get_subscription_products_options(), 'value' );
+		$picker_ids = wp_list_pluck( Access_Rules::query_subscription_products_options( [ 'per_page' => 100 ] ), 'value' );
 		$parent_ids = array_values(
 			array_filter(
 				$picker_ids,

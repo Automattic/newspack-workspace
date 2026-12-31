@@ -114,6 +114,30 @@
 	display: inline-block;
 }
 
+// "Counting…" and "Updating…" in the Readers column.
+.newspack-institutions__status {
+	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+}
+
+// The note above the Institutions list. The list pulls itself up by one grid
+// unit to sit under the tabs, which would cover the note's lower edge.
+.newspack-institutions__note {
+	// The same side margin as the list's own gutter, which widens with the list.
+	margin: 0 wp-vars.$grid-unit-30 wp-vars.$grid-unit-20;
+
+	@include wp-mixins.break-mobile {
+		margin-inline: wp-vars.$grid-unit-60;
+	}
+
+	p {
+		margin: 0;
+	}
+
+	p + p {
+		margin-top: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
+	}
+}
+
 .newspack-content-gates__rule-extra {
 	margin-top: var(--wpds-dimension-gap-xl, #{wp-vars.$grid-unit-30});
 }

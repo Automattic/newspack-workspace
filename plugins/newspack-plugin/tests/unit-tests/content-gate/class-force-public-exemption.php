@@ -35,7 +35,7 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 	/**
 	 * Register the exemption meta for a case.
 	 */
-	private function enable_gates_and_register() {
+	private function register_exemption_meta() {
 		Content_Restriction_Control::register_meta();
 		$this->reset_restriction_cache();
 		Content_Gate::flush_gates_cache();
@@ -68,7 +68,7 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 	 * otherwise are testing the fallback and not an inert gate.
 	 */
 	public function test_the_gate_fixture_restricts_an_unexempted_post() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$this->create_registration_gate();
 		$post_id = self::factory()->post->create();
 
@@ -83,7 +83,7 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 	 * once the migrated gates start enforcing.
 	 */
 	public function test_force_public_stands_in_for_a_missing_exemption() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$this->create_registration_gate();
 		$post_id = self::factory()->post->create();
 		update_post_meta( $post_id, Content_Restriction_Control::WC_FORCE_PUBLIC_META_KEY, 'yes' );
@@ -102,7 +102,7 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 	 * A post a publisher explicitly marked as not public must not become exempt.
 	 */
 	public function test_force_public_no_is_not_treated_as_truthy() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$this->create_registration_gate();
 		$post_id = self::factory()->post->create();
 		update_post_meta( $post_id, Content_Restriction_Control::WC_FORCE_PUBLIC_META_KEY, 'no' );
@@ -122,7 +122,7 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 	 * over the Memberships flag.
 	 */
 	public function test_a_stored_falsy_exemption_ignores_force_public() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$this->create_registration_gate();
 		$post_id = self::factory()->post->create();
 		update_post_meta( $post_id, Content_Restriction_Control::WC_FORCE_PUBLIC_META_KEY, 'yes' );
@@ -146,7 +146,7 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 	 * The editor sidebar toggle and the gate must agree about a post's exemption.
 	 */
 	public function test_rest_reflects_the_fallback_for_the_editor_toggle() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
 		update_post_meta( $post_id, Content_Restriction_Control::WC_FORCE_PUBLIC_META_KEY, 'yes' );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
@@ -168,7 +168,7 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 	 * An exemption turned off in the editor stays off.
 	 */
 	public function test_toggling_the_exemption_off_persists_and_latches() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$this->create_registration_gate();
 		$post_id = self::factory()->post->create();
 		update_post_meta( $post_id, Content_Restriction_Control::WC_FORCE_PUBLIC_META_KEY, 'yes' );
@@ -198,7 +198,7 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 	 * Memberships meta stopped widening access.
 	 */
 	public function test_the_fallback_can_be_filtered_off() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$this->create_registration_gate();
 		$post_id = self::factory()->post->create();
 		update_post_meta( $post_id, Content_Restriction_Control::WC_FORCE_PUBLIC_META_KEY, 'yes' );
@@ -222,7 +222,7 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 	 * filter, on nothing more than someone opening the post and saving it.
 	 */
 	public function test_an_editor_save_does_not_persist_a_synthesised_exemption() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
 		update_post_meta( $post_id, Content_Restriction_Control::WC_FORCE_PUBLIC_META_KEY, 'yes' );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
@@ -273,7 +273,7 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 	 * an exemption, and neither save guard is registered for it.
 	 */
 	public function test_the_fallback_is_scoped_to_supported_post_types() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$attachment_id = self::factory()->post->create(
 			[
 				'post_type'   => 'attachment',
@@ -299,7 +299,7 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 	 * sites -- newspack-network distributes post meta with exactly such a read.
 	 */
 	public function test_a_whole_object_meta_read_does_not_carry_the_fallback() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$post_id = self::factory()->post->create();
 		update_post_meta( $post_id, Content_Restriction_Control::WC_FORCE_PUBLIC_META_KEY, 'yes' );
 

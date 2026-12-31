@@ -513,7 +513,7 @@ class Premium_Newsletters_Verify {
 	 */
 	private static function read_list_membership( array $esp, string $email ): array {
 		$contact_data = $esp['contact']( $email );
-		if ( \is_wp_error( $contact_data ) && ! self::is_contact_not_found_error( $contact_data ) ) {
+		if ( \is_wp_error( $contact_data ) && ! \Newspack\Premium_Newsletters::is_contact_not_found_error( $contact_data ) ) {
 			return [ [], true ];
 		}
 
@@ -1464,33 +1464,6 @@ class Premium_Newsletters_Verify {
 	 */
 	private static function population_walker( array $subscription_ids ): \Generator {
 		return self::walk_population( $subscription_ids, self::POPULATION_CHUNK_SIZE, [ __CLASS__, 'user_ids_for_subscriptions' ] );
-	}
-
-	/**
-	 * Whether a WP_Error from get_contact_data() means "no such contact" rather
-	 * than a failed lookup.
-	 *
-	 * Mailchimp, Active Campaign and Constant Contact each expose a dedicated
-	 * not-found code alongside their failure codes — `newspack_newsletters_mailchimp_contact_not_found`,
-	 * `newspack_newsletters_contact_not_found` and
-	 * `newspack_newsletters_constant_contact_contact_not_found` respectively — so
-	 * matching the shared `_contact_not_found` suffix tells the two apart on any of
-	 * the three. A provider with no such code would have every error here treated
-	 * as unresolved rather than as an empty list, which is the same safe default
-	 * this command already applies to any lookup it cannot trust.
-	 *
-	 * The same provider knowledge is kept as an exact-match allowlist in
-	 * Newspack\Reader_Activation\Integrations\ESP::is_provider_not_found_error()
-	 * (includes/reader-activation/integrations/class-esp.php), which the ESP's pull,
-	 * existence check and hard delete use to tell a miss from a failure. Adding a
-	 * fourth provider means adding it there too.
-	 *
-	 * @param \WP_Error $error The error get_contact_data() returned.
-	 *
-	 * @return bool
-	 */
-	private static function is_contact_not_found_error( \WP_Error $error ): bool {
-		return str_ends_with( $error->get_error_code(), '_contact_not_found' );
 	}
 
 	/**

@@ -50,7 +50,10 @@ const FIT_COLUMNS = [ 'support', 'status' ];
 
 // The columns a site can do without, and the setting that says so. Read at call time, so tests can change it.
 const COLUMN_SETTINGS: Record< string, 'hasPlans' | 'tracksDonations' > = { plans: 'hasPlans', donation: 'tracksDonations' };
-const hasColumn = ( id: string ): boolean => window.newspackSubscribers?.[ COLUMN_SETTINGS[ id ] ] !== false;
+const hasColumn = ( id: string ): boolean =>
+	'institutions' === id
+		? Boolean( window.newspackSubscribers?.institutions?.length )
+		: window.newspackSubscribers?.[ COLUMN_SETTINGS[ id ] ] !== false;
 
 // The `plans` filter value for readers who never had a plan. Matches Subscribers_Wizard::NEVER_SUBSCRIBED.
 const NEVER_SUBSCRIBED = 'newspack-never-subscribed';
@@ -67,8 +70,46 @@ const newsletterName = ( id: string | number, title?: string | null ): string =>
 	/* translators: %s: the email service provider's identifier for a list the site has no local record of. */
 	sprintf( __( 'Unknown list (%s)', 'newspack-plugin' ), String( id ) );
 
-// Whether a view filters by newsletter.
-const filtersByNewsletter = ( view: View ): boolean => Boolean( view.filters?.find( f => 'newsletters' === f.field )?.value?.length );
+// Whether a view filters by the given field.
+const filtersBy = ( view: View, field: string ): boolean => Boolean( view.filters?.find( f => field === f.field )?.value?.length );
+
+// The rule of an institution that covers a reader, as the Institution column names it.
+const INSTITUTION_RULE_LABELS: Record< string, string > = {
+	email_domain: __( 'Email domain', 'newspack-plugin' ),
+	reader_data: __( 'Reader data', 'newspack-plugin' ),
+};
+
+// The filters that show their column when they are turned on, so each row shows why it matched.
+const REVEALING_FILTERS = [ 'newsletters', 'institutions' ];
+
+/**
+ * The institution a link to this list asks for, as `?institution=<id>` on the
+ * route. The Institutions list links each reader count this way.
+ *
+ * @return The institution's ID, or null when the link names none.
+ */
+const linkedInstitution = (): string | null => {
+	const id = new URLSearchParams( window.location.hash.split( '?' )[ 1 ] || '' ).get( 'institution' );
+	return id && /^\d+$/.test( id ) ? id : null;
+};
+
+/**
+ * The view a visit to the list starts with: the default one, filtered to the
+ * linked institution when there is one.
+ *
+ * @return The DataViews view.
+ */
+const initialView = (): View => {
+	const fields = DEFAULT_VIEW.fields?.filter( hasColumn ) || [];
+	const institution = hasColumn( 'institutions' ) ? linkedInstitution() : null;
+	return institution
+		? {
+				...DEFAULT_VIEW,
+				fields: [ 'institutions', ...fields ],
+				filters: [ { field: 'institutions', operator: 'isAny', value: [ institution ] } ],
+		  }
+		: { ...DEFAULT_VIEW, fields };
+};
 
 const DONATION_LABELS: Record< string, string > = {
 	'one-time': __( 'One-time', 'newspack-plugin' ),
@@ -276,9 +317,7 @@ const DEFAULT_VIEW: View = {
 export default function SubscriberList() {
 	// Opening a profile unmounts the list; the saved view brings the reader back
 	// to the filters, search, sort and page they left.
-	const [ view, setView ] = useState< View >(
-		() => ( getSavedListView() as View | null ) || { ...DEFAULT_VIEW, fields: DEFAULT_VIEW.fields?.filter( hasColumn ) }
-	);
+	const [ view, setView ] = useState< View >( () => ( getSavedListView() as View | null ) || initialView() );
 	const expandedPlans = useRef< Set< string | number > >( new Set() );
 	useEffect( () => {
 		saveListView( view );
@@ -373,14 +412,22 @@ export default function SubscriberList() {
 		];
 	}, [ selectedNewsletters ] );
 
-	// Turning the Newsletters filter on shows its column, so each row shows why it
-	// matched. Only at that moment: the column can be hidden again afterwards.
+	// The institutions that count readers. A site with none gets no filter and no column.
+	const institutionElements = useMemo(
+		() => ( window.newspackSubscribers?.institutions || [] ).map( ( { id, title } ) => ( { value: String( id ), label: title } ) ),
+		[]
+	);
+
+	// Turning the Newsletters or Institution filter on shows its column, so each
+	// row shows why it matched. Only at that moment: the column can be hidden
+	// again afterwards.
 	const changeView = ( next: View ) =>
-		setView( current =>
-			filtersByNewsletter( next ) && ! filtersByNewsletter( current ) && ! next.fields?.includes( 'newsletters' )
-				? { ...next, fields: [ ...( next.fields || [] ), 'newsletters' ] }
-				: next
-		);
+		setView( current => {
+			const revealed = REVEALING_FILTERS.filter(
+				field => filtersBy( next, field ) && ! filtersBy( current, field ) && ! next.fields?.includes( field )
+			);
+			return revealed.length ? { ...next, fields: [ ...( next.fields || [] ), ...revealed ] } : next;
+		} );
 
 	// Resolve avatar URLs for the current page, keyed by subscriber id. The table
 	// renders immediately with the avatar placeholder and each avatar fills in as
@@ -676,8 +723,47 @@ export default function SubscriberList() {
 					return <div>{ newsletters.map( list => newsletterName( list.id, list.title ) ).join( ', ' ) }</div>;
 				},
 			},
+			{
+				id: 'institutions',
+				label: __( 'Institution', 'newspack-plugin' ),
+				// The institutions that cover this reader through their email domain
+				// and reader data rules, from the record the site refreshes daily.
+				// Hidden by default, and shown when its filter is turned on (see
+				// changeView). Filtered server-side: the `institution` param matches
+				// readers by institution ID.
+				elements: institutionElements,
+				filterBy: { operators: [ 'isAny' ] as Operator[] },
+				getValue: ( { item } ) => ( item.institutions || [] ).map( institution => String( institution.id ) ),
+				enableSorting: false,
+				render: ( { item } ) => {
+					const institutions = item.institutions || [];
+					if ( institutions.length === 0 ) {
+						return <span>—</span>;
+					}
+					const institutionsUrl = window.newspackSubscribers?.institutionsUrl;
+					// Each institution's name over the rule that covers the reader, as Registered stacks its two lines.
+					return (
+						<VStack spacing={ 2 } alignment="left">
+							{ institutions.map( institution => (
+								<div key={ institution.id }>
+									<div>
+										{ institutionsUrl ? (
+											<a href={ `${ institutionsUrl }/${ institution.id }` }>{ institution.title }</a>
+										) : (
+											institution.title
+										) }
+									</div>
+									{ institution.rule && (
+										<div className="newspack-subscribers__muted">{ INSTITUTION_RULE_LABELS[ institution.rule ] }</div>
+									) }
+								</div>
+							) ) }
+						</VStack>
+					);
+				},
+			},
 		],
-		[ avatars, planElements, managedOnElements, newsletterElements ]
+		[ avatars, planElements, managedOnElements, newsletterElements, institutionElements ]
 	);
 	const shownFields = useMemo( () => fields.filter( ( { id } ) => hasColumn( id ) ), [ fields ] );
 
@@ -818,10 +904,20 @@ export default function SubscriberList() {
 			{ /* The filter reads what the site has stored, which can trail the email
 			     service provider, so its rows are not that provider's audience. A
 			     standing note, so it is not announced on each visit. */ }
-			{ filtersByNewsletter( view ) && (
+			{ filtersBy( view, 'newsletters' ) && (
 				<Notice className="newspack-subscribers__list-note" status="info" isDismissible={ false } spokenMessage="">
 					{ __(
 						'The Newsletters filter uses the sign-ups this site has stored for each reader. A change made at the email service provider shows here after the reader next logs in.',
+						'newspack-plugin'
+					) }
+				</Notice>
+			) }
+			{ /* The filter and the column read a record the site refreshes daily,
+			     so a reader who verified an email address today is not in it yet. */ }
+			{ filtersBy( view, 'institutions' ) && (
+				<Notice className="newspack-subscribers__list-note" status="info" isDismissible={ false } spokenMessage="">
+					{ __(
+						'The Institution filter uses a record of the readers each institution covers through its email domain and reader data rules. The record updates once a day and when an institution is saved.',
 						'newspack-plugin'
 					) }
 				</Notice>

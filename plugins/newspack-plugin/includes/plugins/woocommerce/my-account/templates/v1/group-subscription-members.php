@@ -45,6 +45,7 @@ $active_tab          = ( isset( $_GET['activeTab'] ) && 'invites' === sanitize_k
 $group_label_lower   = Group_Subscription::get_label_lower( 'singular' );
 $is_completely_empty = empty( $members ) && empty( $all_invites );
 $owner_id            = (int) $subscription->get_user_id();
+$is_owner_seatless   = Group_Subscription::is_seatless_owner( $owner_id, $subscription );
 
 /**
  * Render a search field that narrows a table's rows client-side when it's submitted (see
@@ -124,6 +125,58 @@ if ( $is_active && null !== $seats['capacity'] && ! $is_completely_empty ) :
 			</div>
 			<?php if ( '' !== $seats_hint ) : ?>
 				<p id="newspack-my-account__group-seats__hint" class="newspack-ui__font--xs newspack-ui__color-text-gray"><?php echo esc_html( $seats_hint ); ?></p>
+			<?php endif; ?>
+		</div>
+	</section>
+<?php endif; ?>
+<?php
+if ( $viewer_is_owner && $is_manageable ) :
+	$is_seat_unavailable = $is_owner_seatless && $is_at_limit;
+	if ( $is_owner_seatless ) {
+		$owner_seat_text = sprintf(
+			/* translators: %s: lowercase singular group label. */
+			__( 'You manage this %s without a seat, so it doesn\'t give you access to what it includes.', 'newspack-plugin' ),
+			$group_label_lower
+		);
+		if ( $is_seat_unavailable ) {
+			$owner_seat_text .= ' ' . Group_Subscription_MyAccount::get_owner_seat_full_message( $subscription );
+		} elseif ( $is_active ) {
+			$owner_seat_text .= ' ' . __( 'Take a seat to get access.', 'newspack-plugin' );
+		}
+	} elseif ( null === $seats['capacity'] ) {
+		$owner_seat_text = sprintf(
+			/* translators: %s: lowercase singular group label. */
+			__( 'You have a seat in this %s. If you only manage it, you can give up your seat and the access that comes with it.', 'newspack-plugin' ),
+			$group_label_lower
+		);
+	} else {
+		$owner_seat_text = sprintf(
+			/* translators: %s: lowercase singular group label. */
+			__( 'You have a seat in this %s. If you only manage it, you can give up your seat for someone else to use.', 'newspack-plugin' ),
+			$group_label_lower
+		);
+	}
+	?>
+	<section class="newspack-my-account__group-owner-seat" aria-labelledby="newspack-my-account__group-owner-seat__title">
+		<div class="newspack-ui__box newspack-ui__spacing-bottom--0 newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+			<h2 id="newspack-my-account__group-owner-seat__title" class="newspack-ui__font--s"><?php esc_html_e( 'Your seat', 'newspack-plugin' ); ?></h2>
+			<p id="newspack-my-account__group-owner-seat__description" class="newspack-ui__font--xs newspack-ui__color-text-gray"><?php echo esc_html( $owner_seat_text ); ?></p>
+			<?php if ( ! $is_owner_seatless ) : ?>
+				<div>
+					<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-my-account__group_subscription__give-up-seat" aria-describedby="newspack-my-account__group-owner-seat__description">
+						<?php esc_html_e( 'Give up my seat', 'newspack-plugin' ); ?>
+					</button>
+				</div>
+			<?php elseif ( ! $is_seat_unavailable ) : ?>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="<?php echo esc_attr( Group_Subscription_MyAccount::SET_OWNER_SEAT_NONCE_ACTION ); ?>">
+					<input type="hidden" name="subscription_id" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
+					<input type="hidden" name="seat" value="take">
+					<?php wp_nonce_field( Group_Subscription_MyAccount::SET_OWNER_SEAT_NONCE_ACTION ); ?>
+					<button type="submit" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small" aria-describedby="newspack-my-account__group-owner-seat__description">
+						<?php esc_html_e( 'Take a seat', 'newspack-plugin' ); ?>
+					</button>
+				</form>
 			<?php endif; ?>
 		</div>
 	</section>
@@ -222,7 +275,7 @@ if ( $is_completely_empty ) :
 			$display_label = newspack_get_user_display_label( $user );
 			$member_role   = $is_manager ? __( 'Manager', 'newspack-plugin' ) : __( 'Member', 'newspack-plugin' );
 			if ( $is_owner ) {
-				$member_role = __( 'Owner', 'newspack-plugin' );
+				$member_role = $is_owner_seatless ? __( 'Owner (no seat)', 'newspack-plugin' ) : __( 'Owner', 'newspack-plugin' );
 			}
 			$joined_at = Group_Subscription::get_member_joined_at( $user_id, $subscription );
 			if ( ! $joined_at && $is_owner ) {
@@ -589,6 +642,47 @@ if ( $is_completely_empty ) :
 				</form>
 			</div><!-- .newspack-ui__modal__small -->
 	</dialog>
+
+	<?php if ( $viewer_is_owner && $is_manageable && ! $is_owner_seatless ) : ?>
+	<!-- .newspack-ui__modal: give up the owner's seat -->
+	<dialog id="newspack-my-account__group_subscription--confirm-give-up-seat" class="newspack-ui__modal-container">
+		<div class="newspack-ui__modal-container__overlay"></div>
+		<div class="newspack-ui__modal newspack-ui__modal--small">
+				<header class="newspack-ui__modal__header">
+					<h2><?php esc_html_e( 'Give up your seat', 'newspack-plugin' ); ?></h2>
+
+					<button class="newspack-ui__button newspack-ui__button--icon newspack-ui__button--ghost newspack-ui__modal__close">
+						<span class="screen-reader-text"><?php esc_html_e( 'Close', 'newspack-plugin' ); ?></span>
+						<?php Newspack_UI_Icons::print_svg( 'close' ); ?>
+					</button>
+				</header>
+
+				<form class="newspack-ui__modal__content" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<p>
+						<?php
+						echo esc_html(
+							sprintf(
+								/* translators: %s: lowercase singular group label. */
+								__( 'You\'ll lose the access this %s gives you, and you\'ll still manage it. You can take a seat again while one is free.', 'newspack-plugin' ),
+								$group_label_lower
+							)
+						);
+						?>
+					</p>
+					<input type="hidden" name="action" value="<?php echo esc_attr( Group_Subscription_MyAccount::SET_OWNER_SEAT_NONCE_ACTION ); ?>">
+					<input type="hidden" name="subscription_id" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
+					<input type="hidden" name="seat" value="give_up">
+					<?php wp_nonce_field( Group_Subscription_MyAccount::SET_OWNER_SEAT_NONCE_ACTION ); ?>
+					<button type="submit" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-ui__button--destructive">
+						<span><?php esc_html_e( 'Give up my seat', 'newspack-plugin' ); ?></span>
+					</button>
+					<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--wide newspack-ui__modal__close">
+						<?php esc_html_e( 'Cancel', 'newspack-plugin' ); ?>
+					</button>
+				</form>
+			</div><!-- .newspack-ui__modal__small -->
+	</dialog>
+	<?php endif; ?>
 
 	<!-- .newspack-ui__modal: disable invite link -->
 	<dialog id="newspack-my-account__group_subscription--confirm-disable-link" class="newspack-ui__modal-container">

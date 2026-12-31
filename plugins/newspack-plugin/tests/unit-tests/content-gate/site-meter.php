@@ -38,16 +38,6 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 	protected $user_ids = [];
 
 	/**
-	 * Setup before tests.
-	 */
-	public function set_up() {
-		parent::set_up();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Teardown after tests.
 	 */
 	public function tear_down() {

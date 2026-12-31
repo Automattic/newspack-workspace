@@ -116,6 +116,22 @@ class TestSubscriptionChangedAccount extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Whether a group's owner holds no seat is recorded like the gift flag: an event that
+	 * leaves it out says nothing about it, and an event that sends it replaces it.
+	 */
+	public function test_event_records_whether_the_owner_holds_no_seat() {
+		$owner_id    = self::factory()->user->create( [ 'user_email' => 'group-owner@example.com' ] );
+		$is_seatless = fn() => get_user_meta( $owner_id, Subscription_Changed::USER_SUBSCRIPTIONS_META_KEY, true )['https://a.example.test'][42]['is_owner_seatless'];
+
+		$this->subscription( 'group-owner@example.com', 'active', [ 'is_owner_seatless' => true ] )->process_in_node();
+		$this->subscription( 'group-owner@example.com' )->process_in_node();
+		$this->assertTrue( $is_seatless() );
+
+		$this->subscription( 'group-owner@example.com', 'active', [ 'is_owner_seatless' => false ] )->process_in_node();
+		$this->assertFalse( $is_seatless() );
+	}
+
+	/**
 	 * The subscription's dates and price are recorded with it, so other sites can show them.
 	 */
 	public function test_event_records_the_subscription_billing() {

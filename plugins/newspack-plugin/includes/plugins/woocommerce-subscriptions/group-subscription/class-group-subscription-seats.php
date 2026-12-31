@@ -29,9 +29,6 @@ class Group_Subscription_Seats {
 	 * Initialize hooks.
 	 */
 	public static function init() {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 		\add_filter( 'woocommerce_quantity_input_args', [ __CLASS__, 'quantity_input_args' ], 10, 2 );
 		// WooCommerce's variation script rebuilds the quantity input from the chosen
 		// variation's own data, discarding the bounds set for the parent.
@@ -139,18 +136,11 @@ class Group_Subscription_Seats {
 	 * Shared by every checkout context — the product page, the modal, the tier
 	 * picker — so the label and bounds cannot drift between them.
 	 *
-	 * The feature check is repeated here rather than left to `init()`: the tier
-	 * picker calls this directly, so a site with the feature off would render a
-	 * seats field with none of this class's guards registered behind it.
-	 *
 	 * @param \WC_Product|int $product Product object or ID.
 	 *
 	 * @return array{label:string,min:int,max:int,help:string}|null Field args, or null when the product is not per seat.
 	 */
 	public static function get_field_args( $product ) {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return null;
-		}
 		if ( ! Group_Subscription_Settings::is_per_seat( $product ) ) {
 			return null;
 		}
@@ -585,8 +575,9 @@ class Group_Subscription_Seats {
 	/**
 	 * Count the seats a group has already committed.
 	 *
-	 * Everyone in the group — the owner included — occupies a seat, and so does
-	 * every invitation still waiting to be accepted. An expired one holds nothing.
+	 * Everyone in the group occupies a seat, the owner included unless they gave theirs
+	 * up, and so does every invitation still waiting to be accepted. An expired one
+	 * holds nothing.
 	 *
 	 * @param \WC_Subscription|int $subscription Subscription object or ID.
 	 *

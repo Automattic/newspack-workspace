@@ -132,13 +132,16 @@ class Subscription_Changed extends Woo_Item_Changed {
 
 		// The billing details let other sites show this subscription's dates and price
 		// without reaching back to this one. The gift flag keeps a gift from granting its
-		// buyer access. An older node doesn't send it, so what is already recorded stays.
+		// buyer access, and the seat flag does the same for a group's owner who holds no
+		// seat. An older node doesn't send them, so what is already recorded stays.
+		$recorded = $current_value[ $this->get_site() ][ $this->get_id() ] ?? [];
 		$current_value[ $this->get_site() ][ $this->get_id() ] = [
-			'id'       => $this->get_id(),
-			'status'   => $this->get_status_after(),
-			'products' => $this->get_products(),
-			'billing'  => $this->get_billing(),
-			'is_gift'  => (bool) ( $this->data->is_gift ?? $current_value[ $this->get_site() ][ $this->get_id() ]['is_gift'] ?? false ),
+			'id'                => $this->get_id(),
+			'status'            => $this->get_status_after(),
+			'products'          => $this->get_products(),
+			'billing'           => $this->get_billing(),
+			'is_gift'           => (bool) ( $this->data->is_gift ?? $recorded['is_gift'] ?? false ),
+			'is_owner_seatless' => (bool) ( $this->data->is_owner_seatless ?? $recorded['is_owner_seatless'] ?? false ),
 		];
 
 		Debugger::log( sprintf( 'Adding meta for site %s and subscription id %d. Value: %s', $this->get_site(), $this->get_id(), wp_json_encode( $current_value, true ) ) );

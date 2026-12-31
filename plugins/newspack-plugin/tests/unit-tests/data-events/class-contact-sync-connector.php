@@ -36,15 +36,12 @@ class Newspack_Test_Contact_Sync_Connector extends \WP_UnitTestCase {
 	private $actions_snapshot = null;
 
 	/**
-	 * Load the WooCommerce doubles. Content Access fields exist only with gates on.
+	 * Load the WooCommerce doubles.
 	 */
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 		require_once dirname( __DIR__, 2 ) . '/mocks/wcs-gifting-mock.php';
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	/**

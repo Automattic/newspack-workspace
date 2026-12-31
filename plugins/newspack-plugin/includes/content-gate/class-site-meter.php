@@ -326,11 +326,6 @@ class Site_Meter {
 	 * @return void
 	 */
 	public static function maybe_adopt_gate_settings(): void {
-		// Runs on every admin request, so a site without gating must not pay for the query below.
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
-
 		if ( self::has_adopted() ) {
 			return;
 		}

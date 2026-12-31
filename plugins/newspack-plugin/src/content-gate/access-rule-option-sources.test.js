@@ -6,86 +6,116 @@ import apiFetch from '@wordpress/api-fetch';
 /**
  * Internal dependencies
  */
-import { INSTITUTION_RULE_SLUG, getAccessRuleOptionSource, invalidateAccessRuleOptions } from './access-rule-option-sources';
+import {
+	getNamedAccessRuleOption,
+	invalidateAccessRuleOptions,
+	nameAccessRuleValues,
+	onAccessRuleOptionsInvalidated,
+	searchAccessRuleOptions,
+} from './access-rule-option-sources';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 
-const INSTITUTIONS = [
-	{ id: 12, title: { raw: 'City Library' } },
-	{ id: 34, title: { raw: 'State University' } },
-];
+const RULE = 'one_time_purchase';
 
-const fetchInstitutions = () => getAccessRuleOptionSource( INSTITUTION_RULE_SLUG )();
+/**
+ * Answers like the options route: an `include` request names every even ID asked for.
+ */
+const answerLikeTheRoute = ( { path } ) => {
+	const query = new URL( path, 'https://example.test' ).searchParams;
+	const included = [ ...query.entries() ].filter( ( [ key ] ) => key.startsWith( 'include' ) ).map( ( [ , value ] ) => Number( value ) );
+	if ( included.length ) {
+		return Promise.resolve( {
+			options: included.filter( id => id % 2 === 0 ).map( id => ( { value: id, label: `Product ${ id }` } ) ),
+			has_more: false,
+		} );
+	}
+	return Promise.resolve( { options: [ { value: 7, label: `Match for ${ query.get( 'search' ) }` } ], has_more: true } );
+};
 
-describe( 'getAccessRuleOptionSource', () => {
+describe( 'access rule option sources', () => {
 	beforeEach( () => {
 		jest.clearAllMocks();
-		invalidateAccessRuleOptions( INSTITUTION_RULE_SLUG );
-		apiFetch.mockResolvedValue( INSTITUTIONS );
+		invalidateAccessRuleOptions( RULE );
+		apiFetch.mockImplementation( answerLikeTheRoute );
 	} );
 
-	it( 'has no source for a rule whose options are localised with the page', () => {
-		expect( getAccessRuleOptionSource( 'subscription' ) ).toBeUndefined();
+	// A gate can hold more products than one request may name, and every one of them has
+	// to keep its name: an unnamed ID reads as "not listed", which invites removing it.
+	it( 'names every stored value, a hundred to a request', async () => {
+		const stored = Array.from( { length: 250 }, ( _, index ) => index + 1 );
+
+		await nameAccessRuleValues( RULE, stored );
+
+		expect( apiFetch ).toHaveBeenCalledTimes( 3 );
+		expect( getNamedAccessRuleOption( RULE, 250 ) ).toEqual( { value: 250, label: 'Product 250' } );
+		expect( getNamedAccessRuleOption( RULE, 249 ) ).toBeNull();
+		expect( getNamedAccessRuleOption( RULE, 251 ) ).toBeUndefined();
 	} );
 
-	it( 'asks for the whole collection, since a truncated list would name real IDs "not listed"', async () => {
-		await expect( fetchInstitutions() ).resolves.toEqual( [
-			{ value: 12, label: 'City Library' },
-			{ value: 34, label: 'State University' },
-		] );
-		expect( apiFetch ).toHaveBeenCalledWith( { path: expect.stringContaining( 'per_page=-1' ) } );
-	} );
-
-	// `Institution::get_options()` localises published institutions only, and an
-	// institution that is not published can never grant access. Core defaults the
-	// collection to published, so this pins the two lists to the same rows rather than to
-	// the same default.
-	it( 'asks for published institutions only, matching the localised list', async () => {
-		await fetchInstitutions();
-
-		expect( apiFetch ).toHaveBeenCalledWith( { path: expect.stringContaining( 'status=publish' ) } );
-	} );
-
-	it( 'marks an institution with no access rules, which no reader can match', async () => {
-		const meta = { np_institution_email_domain: '', np_institution_ip_range: '', np_institution_reader_data: '' };
-		apiFetch.mockResolvedValue( [
-			{ id: 12, title: { raw: 'City Library' }, meta: { ...meta, np_institution_email_domain: 'library.org' } },
-			{ id: 34, title: { raw: 'State University' }, meta },
-		] );
-
-		await expect( fetchInstitutions() ).resolves.toEqual( [
-			{ value: 12, label: 'City Library' },
-			{ value: 34, label: 'State University', grants_nobody: true },
-		] );
-		expect( apiFetch ).toHaveBeenCalledWith( { path: expect.stringContaining( '_fields=id,title,meta' ) } );
-	} );
-
-	// api-fetch walks the collection a page at a time, and the block editor remounts its
-	// picker on every block selection, so a fetch per reader would be a walk per reader.
-	it( 'walks the collection once however many readers ask for it', async () => {
-		await Promise.all( [ fetchInstitutions(), fetchInstitutions() ] );
-		await fetchInstitutions();
+	// A picker per rule, a summary per gate and a block inspector that remounts on every
+	// selection all ask about the same values, and a page of gate cards asks about each
+	// gate's own in one commit.
+	it( 'sends what readers ask in one tick as one request, and asks about a value once', async () => {
+		await Promise.all( [ nameAccessRuleValues( RULE, [ 2, 4 ] ), nameAccessRuleValues( RULE, [ 4, 6 ] ) ] );
 
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
-	} );
+		expect( getNamedAccessRuleOption( RULE, 6 ) ).toEqual( { value: 6, label: 'Product 6' } );
 
-	it( 'fetches again once a write invalidates the list', async () => {
-		await fetchInstitutions();
-		invalidateAccessRuleOptions( INSTITUTION_RULE_SLUG );
+		await nameAccessRuleValues( RULE, [ 2, 6, 8 ] );
 
-		apiFetch.mockResolvedValue( [ ...INSTITUTIONS, { id: 56, title: { raw: 'Town Archive' } } ] );
-
-		await expect( fetchInstitutions() ).resolves.toContainEqual( { value: 56, label: 'Town Archive' } );
 		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+		expect( decodeURIComponent( apiFetch.mock.calls[ 1 ][ 0 ].path ) ).toMatch( /include\[0\]=8$/ );
 	} );
 
-	// A failure is what leaves the picker on the localised list, so it must not be the
-	// answer every later reader gets for the rest of the session.
-	it( 'retries after a failed request rather than caching the failure', async () => {
+	// A reader re-renders when its request settles, so it must not settle before the
+	// requests that will still bring names.
+	it( 'waits for every request before reporting that one failed', async () => {
+		apiFetch
+			.mockImplementationOnce( answerLikeTheRoute )
+			.mockRejectedValueOnce( new Error( 'Network error' ) )
+			.mockImplementationOnce( request => new Promise( resolve => setTimeout( () => resolve( answerLikeTheRoute( request ) ), 10 ) ) );
+		const stored = Array.from( { length: 250 }, ( _, index ) => index + 1 );
+
+		await expect( nameAccessRuleValues( RULE, stored ) ).rejects.toThrow( 'Network error' );
+
+		expect( getNamedAccessRuleOption( RULE, 250 ) ).toEqual( { value: 250, label: 'Product 250' } );
+		expect( getNamedAccessRuleOption( RULE, 150 ) ).toBeUndefined();
+	} );
+
+	it( 'asks again about values whose request failed', async () => {
 		apiFetch.mockRejectedValueOnce( new Error( 'Network error' ) );
 
-		await expect( fetchInstitutions() ).rejects.toThrow( 'Network error' );
-		await expect( fetchInstitutions() ).resolves.toHaveLength( 2 );
+		await expect( nameAccessRuleValues( RULE, [ 2 ] ) ).rejects.toThrow( 'Network error' );
+		expect( getNamedAccessRuleOption( RULE, 2 ) ).toBeUndefined();
+
+		await nameAccessRuleValues( RULE, [ 2 ] );
+		expect( getNamedAccessRuleOption( RULE, 2 ) ).toEqual( { value: 2, label: 'Product 2' } );
+	} );
+
+	it( 'searches once per term, and names what a search offered so a picked option has a token', async () => {
+		const [ first ] = await Promise.all( [ searchAccessRuleOptions( RULE, 'pass' ), searchAccessRuleOptions( RULE, ' pass ' ) ] );
+
+		expect( first ).toEqual( { options: [ { value: 7, label: 'Match for pass' } ], hasMore: true } );
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].path ).toContain( 'per_page=20' );
+		expect( getNamedAccessRuleOption( RULE, 7 ) ).toEqual( { value: 7, label: 'Match for pass' } );
+	} );
+
+	it( 'drops what it fetched for a rule, and tells its readers, when the rule is invalidated', async () => {
+		const listener = jest.fn();
+		const stopListening = onAccessRuleOptionsInvalidated( listener );
+		await searchAccessRuleOptions( RULE, 'pass' );
+
+		invalidateAccessRuleOptions( RULE );
+
+		expect( listener ).toHaveBeenCalledTimes( 1 );
+		expect( getNamedAccessRuleOption( RULE, 7 ) ).toBeUndefined();
+		await searchAccessRuleOptions( RULE, 'pass' );
 		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+
+		stopListening();
+		invalidateAccessRuleOptions( RULE );
+		expect( listener ).toHaveBeenCalledTimes( 1 );
 	} );
 } );

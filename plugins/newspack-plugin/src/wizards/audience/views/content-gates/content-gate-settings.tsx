@@ -38,9 +38,9 @@ export default function ContentGateSettings( {
 	isNewsletter?: boolean;
 } ) {
 	const history = useHistory();
-	const { options: accessRuleOptions, fetchedOptions } = useAccessRuleOptionLists();
 	const wizardData = useWizardData( slug ) as ContentGatesWizardData;
 	const gates = ( wizardData?.gates || [] ) as Gate[];
+	const { options: accessRuleOptions, fetchedOptions } = useAccessRuleOptionLists( [ gate ] );
 	const siteMeter = wizardData?.config?.site_meter;
 	const siteAutoSignup = wizardData?.config?.auto_signup;
 	// Premium newsletter gates are left out: their screen has no priority modal to act on a

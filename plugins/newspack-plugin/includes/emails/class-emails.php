@@ -24,6 +24,13 @@ class Emails {
 	private static $email_configs_cache = null;
 
 	/**
+	 * Theme mods before and after the changes made during the request, and who made them.
+	 *
+	 * @var array{previous?: array, updated?: array, user_id?: int}
+	 */
+	private static $queued_theme_mods = [];
+
+	/**
 	 * Reset the `get_email_configs()` request-scoped cache. Call after
 	 * mutating the `newspack_email_configs` filter mid-request (rare in
 	 * production; tests use it to assert per-filter-callback behavior
@@ -49,7 +56,7 @@ class Emails {
 		add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_block_editor_assets' ] );
 		add_filter( 'newspack_newsletters_email_editor_cpts', [ __CLASS__, 'register_email_cpt_with_email_editor' ] );
 		add_filter( 'newspack_newsletters_allowed_editor_actions', [ __CLASS__, 'register_scripts_enqueue_with_email_editor' ] );
-		add_action( 'update_option_theme_mods_' . ( wp_get_theme()->parent() ? get_stylesheet() : get_template() ), [ __CLASS__, 'maybe_update_email_templates' ], 10, 2 );
+		add_action( 'update_option_theme_mods_' . ( wp_get_theme()->parent() ? get_stylesheet() : get_template() ), [ __CLASS__, 'queue_email_templates_update' ], 10, 2 );
 		add_action( 'admin_head', [ __CLASS__, 'inject_dynamic_email_template_styles' ] );
 	}
 
@@ -1435,6 +1442,51 @@ class Emails {
 	}
 
 	/**
+	 * Queue an update of the email templates for the end of the request.
+	 *
+	 * The Customizer and the setup wizard save each color separately. Updating after
+	 * each save could make both brand colors equal for a moment, and the saved HTML
+	 * can't be told apart again after that.
+	 *
+	 * @param string|array $previous_value previous option value.
+	 * @param string|array $updated_value  updated option value.
+	 *
+	 * @return void
+	 */
+	public static function queue_email_templates_update( $previous_value, $updated_value ) {
+		if ( ! isset( $previous_value['primary_color_hex'], $updated_value['primary_color_hex'] ) ) {
+			return;
+		}
+
+		$callback = [ __CLASS__, 'update_queued_email_templates' ];
+		if ( ! self::$queued_theme_mods || ! has_action( 'shutdown', $callback ) ) {
+			self::$queued_theme_mods = [ 'previous' => $previous_value ];
+			add_action( 'shutdown', $callback );
+		}
+		self::$queued_theme_mods['updated'] = $updated_value;
+		self::$queued_theme_mods['user_id'] = get_current_user_id();
+	}
+
+	/**
+	 * Update the email templates with the color changes queued during the request.
+	 *
+	 * Runs as the user who saved the colors. A scheduled Customizer changeset has no
+	 * user by now, and saving the emails without one would strip markup from them.
+	 *
+	 * @return void
+	 */
+	public static function update_queued_email_templates() {
+		$queued                  = self::$queued_theme_mods;
+		self::$queued_theme_mods = [];
+		if ( $queued ) {
+			$current_user_id = get_current_user_id();
+			wp_set_current_user( $queued['user_id'] );
+			self::maybe_update_email_templates( $queued['previous'], $queued['updated'] );
+			wp_set_current_user( $current_user_id );
+		}
+	}
+
+	/**
 	 * Trigger an update to all email template posts when theme color is updated in customizer.
 	 * This is to force an update of dynamic properties such as theme colors.
 	 *
@@ -1453,6 +1505,11 @@ class Emails {
 		if ( ! isset( $previous_value['primary_color_hex'], $updated_value['primary_color_hex'] ) ) {
 			return;
 		}
+
+		// A site that never changed its secondary color has no theme mod for it.
+		$default_secondary_color                = function_exists( 'newspack_get_secondary_color' ) ? newspack_get_secondary_color() : '#666666';
+		$previous_value['secondary_color_hex'] ??= $default_secondary_color;
+		$updated_value['secondary_color_hex']  ??= $default_secondary_color;
 
 		if ( ( $previous_value['primary_color_hex'] !== $updated_value['primary_color_hex'] ) || ( $previous_value['secondary_color_hex'] !== $updated_value['secondary_color_hex'] ) ) {
 			$previous_palette        = json_decode( (string) get_option( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_PALETTE_META, '{}' ), true );
@@ -1486,33 +1543,124 @@ class Emails {
 				]
 			);
 
+			$brand_colors = [
+				'primary'   => [
+					'previous'      => $previous_value['primary_color_hex'],
+					'updated'       => $updated_value['primary_color_hex'],
+					'previous_text' => $previous_primary_text,
+				],
+				'secondary' => [
+					'previous'      => $previous_value['secondary_color_hex'],
+					'updated'       => $updated_value['secondary_color_hex'],
+					'previous_text' => $previous_secondary_text,
+				],
+			];
+
 			foreach ( $templates as $template ) {
 				// Find/replace the old hex values with the new ones in the rendered email HTML.
 				$email_html = get_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, true );
-				$email_html = str_replace(
-					[
-						$previous_value['primary_color_hex'],
-						$previous_primary_text,
-						newspack_adjust_brightness( $previous_value['primary_color_hex'], -40 ),
-						$previous_value['secondary_color_hex'],
-						$previous_secondary_text,
-						newspack_adjust_brightness( $previous_value['secondary_color_hex'], -40 ),
-					],
-					[
-						$updated_value['primary_color_hex'],
-						newspack_get_color_contrast( $updated_value['primary_color_hex'] ),
-						newspack_adjust_brightness( $updated_value['primary_color_hex'], -40 ),
-						$updated_value['secondary_color_hex'],
-						newspack_get_color_contrast( $updated_value['secondary_color_hex'] ),
-						newspack_adjust_brightness( $updated_value['secondary_color_hex'], -40 ),
-					],
-					$email_html
-				);
-				update_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, $email_html );
+				$email_html = self::swap_brand_colors( (string) $email_html, $brand_colors );
+				update_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
 
 				wp_update_post( [ 'ID' => $template->ID ] );
 			}
 		}
+	}
+
+	/**
+	 * Replace the previous brand colors with the updated ones in rendered email HTML.
+	 *
+	 * Every color is replaced at most once, so an updated color that equals another
+	 * previous one is left alone. Black or white text follows the brand color behind
+	 * it, or the one named by a palette class in a style rule. Text on any other
+	 * background keeps its color.
+	 *
+	 * @param string  $html         Rendered email HTML.
+	 * @param array[] $brand_colors Colors keyed by `primary` and `secondary`, each with
+	 *                              `previous`, `updated` and `previous_text`.
+	 *
+	 * @return string Updated HTML, or the original HTML if it can't be parsed.
+	 */
+	private static function swap_brand_colors( string $html, array $brand_colors ): string {
+		$brand_colors = array_filter( $brand_colors, fn( $color ) => ! empty( $color['previous'] ) && ! empty( $color['updated'] ) );
+		$hex_map      = [];
+		$owners       = [];
+		foreach ( $brand_colors as $slug => $color ) {
+			$previous             = strtolower( $color['previous'] );
+			$hex_map[ $previous ] = $hex_map[ $previous ] ?? $color['updated'];
+			$owners[ $previous ]  = $owners[ $previous ] ?? $slug;
+		}
+		foreach ( $brand_colors as $slug => $color ) {
+			$previous = newspack_adjust_brightness( $color['previous'], -40 );
+			// A very dark color darkens to black, which is also the default body text color.
+			if ( '#000000' !== $previous && ! isset( $hex_map[ $previous ] ) ) {
+				$hex_map[ $previous ] = newspack_adjust_brightness( $color['updated'], -40 );
+				$owners[ $previous ]  = $slug;
+			}
+		}
+		if ( empty( $hex_map ) ) {
+			return $html;
+		}
+
+		$hex_pattern        = '/(?:' . implode( '|', array_map( 'preg_quote', array_keys( $hex_map ) ) ) . ')(?![0-9a-f])/i';
+		$text_pattern       = '/((?:\.has-(primary|secondary)-text-color\s*\{\s*color)?:\s*|color=["\'])(black|white)(?![\w-])/';
+		$icon_pattern       = '/(newspack-newsletters\/assets\/)()(black|white)(?=-)/';
+		$background_pattern = '/(?:background(?:-color)?\s*:|bgcolor=["\'])\s*(?!transparent|none|inherit)([^;"\'\s!]+)/i';
+		$void_elements      = [ 'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr' ];
+
+		// Open elements, each with the brand color behind its content, or null.
+		$stack = [];
+
+		// Edited in place, because serializing a DOM would rewrite the Outlook conditional comments.
+		$swapped = preg_replace_callback(
+			'/<!--.*?-->|<(\/?)([a-z][a-z0-9:]*)(?:[^>"\']|"[^"]*"|\'[^\']*\')*+>|[^<]++/is',
+			function ( $matches ) use ( &$stack, $brand_colors, $hex_map, $owners, $hex_pattern, $text_pattern, $icon_pattern, $background_pattern, $void_elements ) {
+				$token  = $matches[0];
+				$parent = end( $stack );
+				$owner  = $parent ? $parent['owner'] : null;
+				$tag    = strtolower( $matches[2] ?? '' );
+
+				if ( ! $tag && 0 !== strpos( $token, '<!--' ) && ( ! $parent || 'style' !== $parent['tag'] ) ) {
+					return $token;
+				}
+
+				if ( $tag && $matches[1] ) {
+					$open = array_keys( array_column( $stack, 'tag' ), $tag, true );
+					if ( $open ) {
+						$stack = array_slice( $stack, 0, end( $open ) );
+					}
+					return $token;
+				}
+
+				if ( $tag ) {
+					if ( preg_match_all( $background_pattern, $token, $backgrounds ) ) {
+						$owner = $owners[ strtolower( end( $backgrounds[1] ) ) ] ?? null;
+					}
+					if ( ! in_array( $tag, $void_elements, true ) && '/>' !== substr( $token, -2 ) ) {
+						$stack[] = [
+							'tag'   => $tag,
+							'owner' => $owner,
+						];
+					}
+				}
+
+				$token = preg_replace_callback( $hex_pattern, fn( $hex ) => $hex_map[ strtolower( $hex[0] ) ], $token );
+				return preg_replace_callback(
+					[ $text_pattern, $icon_pattern ],
+					function ( $text ) use ( $brand_colors, $owner ) {
+						$color = $brand_colors[ $text[2] ? $text[2] : (string) $owner ] ?? null;
+						if ( ! $color || $color['previous_text'] !== $text[3] ) {
+							return $text[0];
+						}
+						return $text[1] . newspack_get_color_contrast( $color['updated'] );
+					},
+					$token
+				);
+			},
+			$html
+		);
+
+		return $swapped ?? $html;
 	}
 
 	/**

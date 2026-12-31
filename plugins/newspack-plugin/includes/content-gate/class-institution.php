@@ -182,19 +182,89 @@ class Institution {
 	 * @return array Array of [ 'label' => string, 'value' => int, 'grants_nobody'? => true ].
 	 */
 	public static function get_options() {
+		return self::build_options( [ 'posts_per_page' => -1 ] ); // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Institution CPT; config-scale.
+	}
+
+	/**
+	 * Answer the "Institutional access" picker: the institutions matching a search, or the
+	 * options naming the given IDs. Published institutions only, either way, as in
+	 * `get_options()`: an ID left out of an `include` answer grants access to nobody.
+	 *
+	 * The words typed are matched as one phrase against titles, which is how the picker
+	 * filters the suggestions it is given.
+	 *
+	 * @param array $args The request. See the `options_query` entry of `Access_Rules::register_rule()`.
+	 *
+	 * @return array Array of [ 'label' => string, 'value' => int, 'grants_nobody'? => true ].
+	 */
+	public static function query_options( array $args = [] ): array {
+		if ( ! empty( $args['include'] ) ) {
+			$include = array_values( array_unique( array_filter( array_map( 'absint', (array) $args['include'] ) ) ) );
+			return empty( $include ) ? [] : self::build_options(
+				[
+					'post__in'       => $include,
+					'posts_per_page' => count( $include ),
+				]
+			);
+		}
+		$search = trim( (string) ( $args['search'] ?? '' ) );
+		// One more than the page, so the route can tell there are more.
+		$query = [ 'posts_per_page' => max( 1, (int) ( $args['per_page'] ?? Access_Rules::OPTIONS_PER_PAGE ) ) + 1 ];
+		if ( '' === $search ) {
+			return self::build_options( $query );
+		}
+		// A search is a name, so a leading hyphen is part of it, not an exclusion.
+		add_filter( 'wp_query_search_exclusion_prefix', '__return_false' );
+		$matches = self::build_options(
+			array_merge(
+				$query,
+				[
+					's'              => $search,
+					'sentence'       => true,
+					'search_columns' => [ 'post_title' ],
+				]
+			)
+		);
+		remove_filter( 'wp_query_search_exclusion_prefix', '__return_false' );
+		// An institution named exactly what was typed goes first: in title order it could sit
+		// behind a page of longer names that hold it, with nothing more to type to reach it.
+		$exact       = self::build_options( array_merge( $query, [ 'title' => $search ] ) );
+		$exact_ids   = array_column( $exact, 'value' );
+		return array_merge(
+			$exact,
+			array_values(
+				array_filter(
+					$matches,
+					function ( $option ) use ( $exact_ids ) {
+						return ! in_array( $option['value'], $exact_ids, true );
+					}
+				)
+			)
+		);
+	}
+
+	/**
+	 * Build picker options for the published institutions a query picks, by title.
+	 *
+	 * @param array $query `WP_Query` arguments that narrow the institutions read.
+	 *
+	 * @return array Array of [ 'label' => string, 'value' => int, 'grants_nobody'? => true ].
+	 */
+	private static function build_options( array $query ): array {
 		$posts = \get_posts(
-			[
-				'post_type'              => self::POST_TYPE,
-				'post_status'            => 'publish',
-				'posts_per_page'         => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Institution CPT; config-scale.
-				'orderby'                => 'title',
-				'order'                  => 'ASC',
-				// Only the title and ID are read, and this runs on every admin page load
-				// that localises the access rules. `get_posts()` already forces
-				// `no_found_rows`, so there is no row count to suppress here.
-				'update_post_meta_cache' => false,
-				'update_post_term_cache' => false,
-			]
+			array_merge(
+				[
+					'post_type'              => self::POST_TYPE,
+					'post_status'            => 'publish',
+					'orderby'                => 'title',
+					'order'                  => 'ASC',
+					// Only the title and ID are read. `get_posts()` already forces
+					// `no_found_rows`, so there is no row count to suppress here.
+					'update_post_meta_cache' => false,
+					'update_post_term_cache' => false,
+				],
+				$query
+			)
 		);
 		// Read from the evaluator's own cache, which a miss rebuilds.
 		$institutions = \current_user_can( Institution_REST_Controller::RULES_CAPABILITY ) ? self::get_cached_institutions() : [];
@@ -495,6 +565,22 @@ class Institution {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Whether a user matches an institution through its email domain or reader
+	 * data rules, the two that are about the reader and not the visit.
+	 *
+	 * The same check as user_matches_institution() with the IP rule left out, so
+	 * the answer does not depend on who is asking or from where.
+	 *
+	 * @param int   $user_id User ID.
+	 * @param array $rules   Institution rules with keys: email_domain, reader_data.
+	 *
+	 * @return bool
+	 */
+	public static function user_matches_reader_rules( int $user_id, array $rules ): bool {
+		return (bool) self::user_matches_institution( $user_id, [ 'ip_range' => '' ] + $rules );
 	}
 
 	/**

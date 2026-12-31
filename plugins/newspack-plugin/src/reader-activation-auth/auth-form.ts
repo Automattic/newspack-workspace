@@ -38,7 +38,7 @@ interface DialogElement extends HTMLElement {
 	defaultLabelledBy?: string | null;
 }
 
-const FORM_ALLOWED_ACTIONS = [ 'signin', 'pwd', 'otp', 'success' ];
+const FORM_ALLOWED_ACTIONS = [ 'signin', 'pwd', 'otp', 'register', 'success' ];
 
 const NO_JS_FIELD = 'newspack_no_js';
 
@@ -61,6 +61,10 @@ window.newspackRAS.push( function ( readerActivation ) {
 			const emailInput = form.querySelector( 'input[name="npe"]' ) as HTMLInputElement;
 			const otpCodeInput = initOTPInput( form.querySelector< HTMLInputElement >( 'input[name="otp_code"]' ) );
 			const passwordInput = form.querySelector( 'input[name="password"]' ) as HTMLInputElement;
+			// A site's custom registration fields, printed only when a reader can see one of
+			// them. They stay disabled outside the registration step, so the browser leaves
+			// them out of validation and of the request on the sign-in steps.
+			const registrationFields = form.querySelector< HTMLFieldSetElement >( 'fieldset[data-action="register"]' );
 			const submitButtons = form.querySelectorAll< HTMLButtonElement >( '[type="submit"]' );
 			const backButtons = container.querySelectorAll< HTMLElement >( '[data-back]' );
 			const sendCodeButton = container.querySelector< HTMLButtonElement >( '[data-send-code]' );
@@ -181,6 +185,10 @@ window.newspackRAS.push( function ( readerActivation ) {
 				if ( ! action || ! FORM_ALLOWED_ACTIONS.includes( action ) ) {
 					action = 'signin';
 				}
+				// The registration step needs the fields and the email the account is for.
+				if ( 'register' === action && ( ! registrationFields || ! emailInput?.value ) ) {
+					action = 'signin';
+				}
 				// Moving to any form step ends the previous step's in-flight request, so release the
 				// loading state of every control here: startLoginFlow() sets it, every step change
 				// clears it. Same-state errors clear it in endLoginFlow() instead.
@@ -192,8 +200,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 				const newspack_grecaptcha = ( window.newspack_grecaptcha || {} ) as NewspackGrecaptchaClient;
 				if ( 'v2_invisible' === newspack_grecaptcha?.version ) {
 					// The unified signin form may result in a registration, so the captcha is rendered
-					// for it as well. Other states (otp, pwd, success) skip the captcha challenge.
-					if ( 'signin' === action ) {
+					// for it as well, and again for the registration step, which sends the request
+					// the server checks. Other states (otp, pwd, success) skip the captcha challenge.
+					if ( 'signin' === action || 'register' === action ) {
 						form.removeAttribute( 'data-skip-recaptcha' );
 						newspack_grecaptcha.render( [ form ], error => form.setMessageContent( error, true ) );
 					} else {
@@ -203,11 +212,14 @@ window.newspackRAS.push( function ( readerActivation ) {
 				if ( 'otp' === action && ! readerActivation.getOTPHash() ) {
 					return;
 				}
-				if ( 'otp' === action || 'pwd' === action ) {
+				if ( 'otp' === action || 'pwd' === action || 'register' === action ) {
 					const email = readerActivation.getReader()?.email || emailInput?.value || '';
 					container.querySelectorAll( '.email-address' ).forEach( element => {
 						element.textContent = email;
 					} );
+				}
+				if ( registrationFields ) {
+					registrationFields.disabled = 'register' !== action;
 				}
 				clearOTPRejection( otpCodeInput );
 				if ( 'pwd' !== action && passwordInput ) {
@@ -241,6 +253,8 @@ window.newspackRAS.push( function ( readerActivation ) {
 						passwordInput.focus();
 					} else if ( action === 'otp' ) {
 						otpCodeInput!.focus();
+					} else if ( action === 'register' ) {
+						( registrationFields!.querySelector< HTMLElement >( 'input:not([type="hidden"]), select, textarea' ) || emailInput ).focus();
 					} else {
 						emailInput.focus();
 					}
@@ -700,8 +714,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 					// Only the unified `signin` action can become a new registration server-side;
 					// `pwd` and `link` always require an existing user, so they skip the confirmation
 					// step. When verification is OFF and the email is new, the confirmation modal
-					// appears before the actual register POST.
-					if ( 'signin' === action ) {
+					// appears before the actual register POST. A form with a registration step shows
+					// the email there before any account exists, so that step is the confirmation.
+					if ( 'signin' === action && ! registrationFields ) {
 						maybeConfirmRegistration( {
 							email: body.get( 'npe' ) as string,
 							onProceed: submitForm,

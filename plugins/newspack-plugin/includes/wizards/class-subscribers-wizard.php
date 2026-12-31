@@ -138,20 +138,6 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
-	 * Whether this wizard is available.
-	 *
-	 * The subscribers surface is the admin face of the group-subscription / Access
-	 * Control feature, so it rides the same flag the rest of that code gates on
-	 * rather than introducing a new one — a site without Access Control has no
-	 * group data to manage here.
-	 *
-	 * @return bool
-	 */
-	public function is_feature_enabled() {
-		return Content_Gate::is_newspack_feature_enabled();
-	}
-
-	/**
 	 * Get the name for this wizard.
 	 *
 	 * @return string The wizard name.
@@ -164,9 +150,6 @@ class Subscribers_Wizard extends Wizard {
 	 * Add the Readers subpage under the Audience menu.
 	 */
 	public function add_page() {
-		if ( ! $this->is_feature_enabled() ) {
-			return;
-		}
 		add_submenu_page(
 			$this->parent_slug,
 			$this->get_name(),
@@ -181,9 +164,6 @@ class Subscribers_Wizard extends Wizard {
 	 * Register REST endpoints.
 	 */
 	public function register_api_endpoints() {
-		if ( ! $this->is_feature_enabled() ) {
-			return;
-		}
 		register_rest_route(
 			NEWSPACK_API_NAMESPACE,
 			'/wizard/' . $this->slug . '/avatars',
@@ -512,14 +492,14 @@ class Subscribers_Wizard extends Wizard {
 		}
 
 		return $filter_args + [
-			'page'       => [
+			'page'        => [
 				'type'              => 'integer',
 				'default'           => 1,
 				'minimum'           => 1,
 				'sanitize_callback' => 'absint',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'per_page'   => [
+			'per_page'    => [
 				'type'              => 'integer',
 				'default'           => 20,
 				'minimum'           => 1,
@@ -527,24 +507,24 @@ class Subscribers_Wizard extends Wizard {
 				'sanitize_callback' => 'absint',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'search'     => [
+			'search'      => [
 				'type'              => 'string',
 				'sanitize_callback' => 'sanitize_text_field',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'orderby'    => [
+			'orderby'     => [
 				'type'              => 'string',
 				'enum'              => [ 'name', 'memberSince' ],
 				'default'           => 'memberSince',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'order'      => [
+			'order'       => [
 				'type'              => 'string',
 				'enum'              => [ 'asc', 'desc' ],
 				'default'           => 'desc',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'status'     => [
+			'status'      => [
 				'type'              => 'array',
 				'items'             => [
 					'type' => 'string',
@@ -553,7 +533,7 @@ class Subscribers_Wizard extends Wizard {
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'access'     => [
+			'access'      => [
 				'type'              => 'array',
 				'items'             => [
 					'type' => 'string',
@@ -562,7 +542,7 @@ class Subscribers_Wizard extends Wizard {
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
-			'plan'       => [
+			'plan'        => [
 				'type'              => 'array',
 				'items'             => [ 'type' => 'string' ],
 				// Each name costs an unindexed post_title lookup plus a
@@ -577,16 +557,24 @@ class Subscribers_Wizard extends Wizard {
 			],
 			// Newsletter list IDs, as the Newsletters column reports them, and
 			// NO_NEWSLETTERS. See Subscribers_Filters::filter_by_newsletter().
-			'newsletter' => [
+			'newsletter'  => [
 				'type'              => 'array',
 				'items'             => [ 'type' => 'string' ],
 				'maxItems'          => 100,
 				'sanitize_callback' => 'rest_sanitize_request_arg',
 				'validate_callback' => 'rest_validate_request_arg',
 			],
+			// Institution post IDs. See Institution_Readers::filter_user_query().
+			'institution' => [
+				'type'              => 'array',
+				'items'             => [ 'type' => 'integer' ],
+				'maxItems'          => 100,
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
 			// Where a reader's subscriptions are managed: this site, or other
 			// network sites by name.
-			'managed_on' => [
+			'managed_on'  => [
 				'type'              => 'array',
 				'items'             => [ 'type' => 'string' ],
 				'maxItems'          => 100,
@@ -723,10 +711,9 @@ class Subscribers_Wizard extends Wizard {
 				'type'    => [ 'subscription', 'variable-subscription' ],
 				'status'  => 'publish',
 				'exclude' => Subscribers_Index::donation_product_ids(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- A few donation products.
-				// Unbounded, as everywhere else this plugin enumerates subscription
-				// products (Access_Rules::get_subscription_products_options,
-				// Subscriptions_Tiers::get_tier_eligible_products): a site sells a
-				// handful of plans, and a cap here would silently hide one.
+				// Unbounded, as in Subscriptions_Tiers::get_tier_eligible_products:
+				// a site sells a handful of plans, and a cap here would silently
+				// hide one.
 				'limit'   => -1,
 			]
 		);
@@ -892,6 +879,9 @@ class Subscribers_Wizard extends Wizard {
 			);
 		}
 
+		$owner_id         = (int) $subscription->get_user_id();
+		$owner_holds_seat = $owner_id && ! Group_Subscription::is_seatless_owner( $owner_id, $subscription );
+
 		return rest_ensure_response(
 			array_merge(
 				$this->prepare_group( $subscription, $settings ),
@@ -918,8 +908,11 @@ class Subscribers_Wizard extends Wizard {
 					// method can't change hands here (Group_Subscription::change_owner()).
 					'ownerChangeable'    => ! Group_Subscription::renews_automatically( $subscription ),
 					// Whether a change of owner keeps the current owner in the group as a
-					// member. An owner who can't be a member (staff) leaves it instead.
-					'ownerStaysAsMember' => (bool) $subscription->get_user_id() && Group_Subscription::is_eligible_member( (int) $subscription->get_user_id() ),
+					// member. An owner who can't be a member (staff), or who holds no seat,
+					// leaves it instead.
+					'ownerStaysAsMember' => $owner_holds_seat && Group_Subscription::is_eligible_member( (int) $subscription->get_user_id() ),
+					// Whether the owner takes one of the seats and reads through the group.
+					'ownerHoldsSeat'     => $owner_holds_seat,
 				]
 			)
 		);
@@ -1743,6 +1736,7 @@ class Subscribers_Wizard extends Wizard {
 			'groups'         => $groups,
 			'tags'           => $this->reader_tags( $user_id ),
 			'newsletters'    => $this->reader_newsletters( $user_id ),
+			'institutions'   => $this->reader_institutions( $user_id ),
 			// The saved-card list is profile-only: a list row never renders it, and
 			// resolving tokens per row would cost a query on every row of every page.
 			'paymentMethods' => $detailed ? Subscribers_Payments::payment_methods_for_user( $user_id ) : [],
@@ -2584,6 +2578,34 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
+	 * The institutions that cover a reader through their email domain and reader
+	 * data rules, each as its ID, its name and the rule that covers the reader, by
+	 * name.
+	 *
+	 * Read from the record Institution_Readers keeps, which is what the
+	 * Institution filter matches on, so a row always names the institution it was
+	 * filtered by. The record is refreshed daily, so it can trail the reader.
+	 *
+	 * @param int $user_id The reader user ID.
+	 *
+	 * @return array<array{id:int,title:string,rule:?string}>
+	 */
+	private function reader_institutions( int $user_id ): array {
+		$institutions = [];
+		foreach ( Institution_Readers::get_institution_ids( $user_id ) as $institution_id ) {
+			if ( Institution_Readers::counts_readers( $institution_id ) ) {
+				$institutions[] = [
+					'id'    => $institution_id,
+					'title' => Institution::get_decoded_name( $institution_id ),
+					'rule'  => Institution_Readers::get_covering_rule( $institution_id, $user_id ),
+				];
+			}
+		}
+		usort( $institutions, fn( $a, $b ) => strnatcasecmp( $a['title'], $b['title'] ) );
+		return $institutions;
+	}
+
+	/**
 	 * The lists the Newsletters filter offers: the site's subscription lists, in
 	 * the order the site keeps them.
 	 *
@@ -2730,6 +2752,9 @@ class Subscribers_Wizard extends Wizard {
 			'tracksDonations'         => Donations::is_platform_wc() && function_exists( 'wc_get_orders' ),
 			'hasPlans'                => $this->has_plans(),
 			'newsletterLists'         => $this->newsletter_filter_options(),
+			'institutions'            => Institution_Readers::get_filter_options(),
+			// Where the Institution column links each institution's name.
+			'institutionsUrl'         => Wizards::get_url( 'audience-content-gates' ) . '#/institutions',
 		];
 
 		// Only a user who may export needs the settings, and only they get a nonce.
@@ -2756,7 +2781,7 @@ class Subscribers_Wizard extends Wizard {
 	public function enqueue_scripts_and_styles() {
 		parent::enqueue_scripts_and_styles();
 
-		if ( ! $this->is_wizard_page() || ! $this->is_feature_enabled() ) {
+		if ( ! $this->is_wizard_page() ) {
 			return;
 		}
 

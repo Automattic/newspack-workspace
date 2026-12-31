@@ -80,6 +80,8 @@ class Group_Subscription_Settings {
 		\add_action( 'woocommerce_process_shop_order_meta', [ __CLASS__, 'save_group_subscription_meta' ], 10, 2 );
 		// Priority 20 is load-bearing: see save_group_subscription_seats().
 		\add_action( 'woocommerce_process_shop_order_meta', [ __CLASS__, 'save_group_subscription_seats' ], 20, 2 );
+		// After the seat count, so a seat added in the same save is free for the owner.
+		\add_action( 'woocommerce_process_shop_order_meta', [ __CLASS__, 'save_seat_taken_for_owner' ], 21, 1 );
 		\add_action( 'wp_ajax_newspack_group_subscription_search_users', [ __CLASS__, 'ajax_search_users' ] );
 
 		// Optionally name a group bought at checkout. Late priority so a name set on the same hook wins.
@@ -198,9 +200,6 @@ class Group_Subscription_Settings {
 	 * @return array Keyed array of custom product options.
 	 */
 	public static function add_custom_product_options( $custom_options ) {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return $custom_options;
-		}
 		$custom_options['newspack_group_subscription_enabled'] = [
 			'id'            => self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled',
 			'label'         => __( 'Group subscription', 'newspack-plugin' ),
@@ -221,9 +220,6 @@ class Group_Subscription_Settings {
 	 * @return array Keyed array of custom product pricing options.
 	 */
 	public static function add_custom_product_pricing_options( $custom_product_pricing_options ) {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return $custom_product_pricing_options;
-		}
 		$custom_product_pricing_options['newspack_group_subscription_pricing_mode'] = [
 			'id'            => self::GROUP_SUBSCRIPTION_META_PREFIX . 'pricing_mode',
 			'wrapper_class' => 'show_if_newspack_group_subscription_enabled',
@@ -306,7 +302,7 @@ class Group_Subscription_Settings {
 		if ( empty( $settings['enabled'] ) ) {
 			return $column_content;
 		}
-		// The owner occupies a seat, so pair the owner-inclusive count with the
+		// The owner occupies a seat unless they gave it up, so pair the owner-inclusive count with the
 		// owner-inclusive capacity (the limit) so this matches the member-facing card
 		// and Members tab. "Seats" rather than "members" because the owner fills one of
 		// them without being a member.
@@ -613,8 +609,11 @@ class Group_Subscription_Settings {
 			return new \WP_Error(
 				Group_Subscription_Seats::ERROR_CODE,
 				sprintf(
-					/* translators: 1: lowercase singular group label (e.g. "group", "team"), 2: the fewest seats it can have. */
-					_n( 'A %1$s needs at least %2$d seat, including the owner.', 'A %1$s needs at least %2$d seats, including the owner.', self::MIN_SEATS, 'newspack-plugin' ),
+					Group_Subscription::is_seatless_owner( (int) $subscription->get_user_id(), $subscription )
+						/* translators: 1: lowercase singular group label (e.g. "group", "team"), 2: the fewest seats it can have. */
+						? _n( 'A %1$s needs at least %2$d seat.', 'A %1$s needs at least %2$d seats.', self::MIN_SEATS, 'newspack-plugin' )
+						/* translators: 1: lowercase singular group label (e.g. "group", "team"), 2: the fewest seats it can have. */
+						: _n( 'A %1$s needs at least %2$d seat, including the owner.', 'A %1$s needs at least %2$d seats, including the owner.', self::MIN_SEATS, 'newspack-plugin' ),
 					Group_Subscription::get_label_lower( 'singular' ),
 					self::MIN_SEATS
 				),
@@ -774,9 +773,6 @@ class Group_Subscription_Settings {
 	 * @param WP_Post|WC_Subscription $post_or_subscription The post or subscription currently being edited.
 	 */
 	public static function add_group_subscription_meta_box( $post_type, $post_or_subscription ) {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 		// On the classic (non-HPOS) order editor WP core passes a WP_Post; under HPOS it
 		// passes the WC_Subscription object. Resolve either form so the metabox registers
 		// in both storage modes.
@@ -799,9 +795,6 @@ class Group_Subscription_Settings {
 	 * @param WP_Post|WC_Subscription $subscription The post or subscription currently being edited.
 	 */
 	public static function add_group_subscription_options( $subscription ) {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 		// WP core passes the metabox callback a WP_Post (classic editor) or the
 		// WC_Subscription (HPOS); normalize to a subscription before rendering.
 		$subscription = self::resolve_hook_subscription( $subscription );
@@ -820,6 +813,7 @@ class Group_Subscription_Settings {
 		// managers keep their member meta, so they render as removable member rows below, flagged
 		// so the row can show a "(manager)" label instead of being mislabelled as the owner.
 		$owner_user = $owner_id ? get_user_by( 'id', $owner_id ) : null;
+		$is_owner_seatless = Group_Subscription::is_seatless_owner( $owner_id, $subscription );
 		$member_rows = [];
 		foreach ( $members as $member_id ) {
 			if ( $member_id === $owner_id ) {
@@ -923,7 +917,7 @@ class Group_Subscription_Settings {
 							[
 								'id'                => self::GROUP_SUBSCRIPTION_META_PREFIX . 'seats',
 								'name'              => self::GROUP_SUBSCRIPTION_META_PREFIX . 'seats',
-								'label'             => __( 'Seats (including owner)', 'newspack-plugin' ),
+								'label'             => $is_owner_seatless ? __( 'Seats', 'newspack-plugin' ) : __( 'Seats (including owner)', 'newspack-plugin' ),
 								'desc_tip'          => true,
 								'description'       => __( 'The number of seats this group has bought. Changing it here resizes the subscription without charging or refunding the customer.', 'newspack-plugin' ),
 								'value'             => (int) $settings['limit'],
@@ -943,6 +937,10 @@ class Group_Subscription_Settings {
 						foreach ( $pricing_options as $option_key => $option_config ) {
 							if ( $option_key === 'newspack_group_subscription_limit' ) {
 								$option_config['value'] = $settings['limit'];
+								if ( $is_owner_seatless ) {
+									$option_config['label']       = __( 'Group subscription member limit', 'newspack-plugin' );
+									$option_config['description'] = __( 'Set the maximum number of members. The owner has no seat, so they are not counted. The minimum is 2. Set to 0 to allow an unlimited number of group members.', 'newspack-plugin' );
+								}
 								\woocommerce_wp_text_input( $option_config );
 								break;
 							}
@@ -953,6 +951,25 @@ class Group_Subscription_Settings {
 					}
 					?>
 				</div>
+				<?php if ( $owner_user && Group_Subscription::is_group( $subscription, $settings ) ) : ?>
+					<p class="show_if_newspack_group_subscription_enabled">
+						<label for="<?php echo \esc_attr( self::GROUP_SUBSCRIPTION_META_PREFIX . 'owner_seat' ); ?>">
+							<input
+								type="checkbox"
+								id="<?php echo \esc_attr( self::GROUP_SUBSCRIPTION_META_PREFIX . 'owner_seat' ); ?>"
+								name="<?php echo \esc_attr( self::GROUP_SUBSCRIPTION_META_PREFIX . 'owner_seat' ); ?>"
+								value="yes"
+								aria-describedby="<?php echo \esc_attr( self::GROUP_SUBSCRIPTION_META_PREFIX . 'owner_seat_description' ); ?>"
+								<?php checked( ! $is_owner_seatless ); ?>
+							/>
+							<?php \esc_html_e( 'The owner takes a seat and can read what this subscription includes', 'newspack-plugin' ); ?>
+						</label>
+						<span id="<?php echo \esc_attr( self::GROUP_SUBSCRIPTION_META_PREFIX . 'owner_seat_description' ); ?>" class="description" style="display: block;">
+							<?php \esc_html_e( 'Clear this if the owner only manages the group. They lose the access it gives, and their seat becomes free.', 'newspack-plugin' ); ?>
+						</span>
+						<input type="hidden" name="<?php echo \esc_attr( self::GROUP_SUBSCRIPTION_META_PREFIX . 'owner_seat_baseline' ); ?>" value="<?php echo \esc_attr( \wc_bool_to_string( ! $is_owner_seatless ) ); ?>" />
+					</p>
+				<?php endif; ?>
 			</div>
 			<div class="newspack-group-subscription__members show_if_newspack_group_subscription_enabled" >
 				<h3>
@@ -976,7 +993,7 @@ class Group_Subscription_Settings {
 						?>
 						<li>
 							<a class="newspack-group-subscription__member-user-link" href="<?php echo \esc_url( \get_edit_user_link( $owner_user->ID ) ); ?>"><?php echo \esc_html( $owner_user->user_email ); ?></a>
-							<span class="newspack-group-subscription__member-role"><?php \esc_html_e( '(owner)', 'newspack-plugin' ); ?></span>
+							<span class="newspack-group-subscription__member-role"><?php echo \esc_html( $is_owner_seatless ? __( '(owner, no seat)', 'newspack-plugin' ) : __( '(owner)', 'newspack-plugin' ) ); ?></span>
 						</li>
 						<?php
 					endif;
@@ -1102,6 +1119,12 @@ class Group_Subscription_Settings {
 			self::update_subscription_settings( $subscription, $changed );
 		}
 
+		// Freed before the seat count is saved, so the same save can lower that count.
+		// Taking a seat waits for it: see save_seat_taken_for_owner().
+		if ( isset( $_POST[ $prefix . 'owner_seat_baseline' ] ) && 'yes' === $_POST[ $prefix . 'owner_seat_baseline' ] && ! isset( $_POST[ $prefix . 'owner_seat' ] ) ) {
+			self::set_owner_seat_from_meta_box( $subscription, false );
+		}
+
 		if ( isset( $_POST[ self::EMAIL_DOMAINS_META_KEY ] ) ) {
 			$email_domains = self::sanitize_email_domains( sanitize_textarea_field( wp_unslash( $_POST[ self::EMAIL_DOMAINS_META_KEY ] ) ) );
 			if ( $email_domains !== $subscription->get_meta( self::EMAIL_DOMAINS_META_KEY, true ) ) {
@@ -1181,6 +1204,41 @@ class Group_Subscription_Settings {
 		// because this class also runs outside wp-admin.
 		if ( is_wp_error( $seat_result ) && class_exists( '\WC_Admin_Meta_Boxes' ) ) {
 			\WC_Admin_Meta_Boxes::add_error( $seat_result->get_error_message() );
+		}
+	}
+
+	/**
+	 * Give the owner a seat when staff ticked the box on the subscription edit screen.
+	 *
+	 * @param int $subscription_id Subscription ID.
+	 */
+	public static function save_seat_taken_for_owner( $subscription_id ): void {
+		if ( ! function_exists( 'wcs_is_subscription' ) || ! function_exists( 'wcs_get_subscription' ) || ! function_exists( 'wc_clean' ) || ! \wcs_is_subscription( $subscription_id ) ) {
+			return;
+		}
+		if ( empty( $_POST['woocommerce_meta_nonce'] ) || ! \wp_verify_nonce( \wc_clean( \wp_unslash( $_POST['woocommerce_meta_nonce'] ) ), 'woocommerce_save_data' ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			return;
+		}
+		$prefix = self::GROUP_SUBSCRIPTION_META_PREFIX;
+		if ( isset( $_POST[ $prefix . 'owner_seat_baseline' ], $_POST[ $prefix . 'owner_seat' ] ) && 'no' === $_POST[ $prefix . 'owner_seat_baseline' ] ) {
+			self::set_owner_seat_from_meta_box( \wcs_get_subscription( $subscription_id ), true );
+		}
+	}
+
+	/**
+	 * Set the owner's seat, and show a refusal on the next screen load.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @param bool             $holds_seat   Whether the owner is to hold a seat.
+	 */
+	private static function set_owner_seat_from_meta_box( $subscription, bool $holds_seat ): void {
+		// The same save can turn the group off, which leaves no seat to set.
+		if ( ! Group_Subscription::is_group( $subscription ) ) {
+			return;
+		}
+		$result = Group_Subscription::set_owner_seat( $subscription, $holds_seat );
+		if ( is_wp_error( $result ) && class_exists( '\WC_Admin_Meta_Boxes' ) ) {
+			\WC_Admin_Meta_Boxes::add_error( $result->get_error_message() );
 		}
 	}
 
@@ -1654,9 +1712,6 @@ class Group_Subscription_Settings {
 	 * Register the publisher-configurable group label settings.
 	 */
 	public static function register_label_settings() {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 		// Group name is unused (no settings_fields() form); registers sanitize_callback via update_option().
 		foreach ( [ 'singular', 'plural' ] as $variant ) {
 			\register_setting(

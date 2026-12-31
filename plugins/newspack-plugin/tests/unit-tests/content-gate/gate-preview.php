@@ -23,13 +23,10 @@ use Newspack\Content_Gate\Gate_Preview;
 class Test_Gate_Preview extends \WP_UnitTestCase {
 
 	/**
-	 * Define the Content Gates feature flag for this test class only.
+	 * Load the admin functions the tests call.
 	 */
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		// wp_create_post_autosave() lives in the admin include, not loaded by default in tests.
 		require_once ABSPATH . 'wp-admin/includes/post.php';
 	}

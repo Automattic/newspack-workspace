@@ -24,35 +24,15 @@ class Access_Rules {
 	private static $rules = [];
 
 	/**
-	 * Request-scoped memo for the subscription product options.
-	 *
-	 * Building the list costs a full-catalog product query plus a variation query, and
-	 * `get_access_rules()` resolves every registered rule's options callback on every
-	 * call. It is public and several admin screens localize it, so a request that reaches
-	 * it more than once pays that cost once.
-	 *
-	 * @var array|null
+	 * How many options the options route returns for one search, unless asked otherwise.
 	 */
-	private static $subscription_products_options = null;
+	const OPTIONS_PER_PAGE = 20;
 
 	/**
-	 * Request-scoped memo for the label-only subscription product options.
-	 *
-	 * Same reasoning as {@see self::$subscription_products_options}.
-	 *
-	 * @var array|null
+	 * The most options the options route returns for one search, and the most values it
+	 * names in one `include` request. A picker holding more values asks again.
 	 */
-	private static $unselectable_subscription_products_options = null;
-
-	/**
-	 * Request-scoped memo for the one-time purchase product options.
-	 *
-	 * Same reasoning as {@see self::$subscription_products_options}, over a shop's whole
-	 * simple/variable catalog.
-	 *
-	 * @var array|null
-	 */
-	private static $one_time_purchase_products_options = null;
+	const OPTIONS_MAX_PER_PAGE = 100;
 
 	/**
 	 * Valid duration units for the one-time purchase rule.
@@ -102,7 +82,9 @@ class Access_Rules {
 	 */
 	public static function init() {
 		add_action( 'init', [ __CLASS__, 'register_default_rules' ] );
+		add_action( 'rest_api_init', [ __CLASS__, 'register_rest_routes' ] );
 	}
+
 	/**
 	 * Register a rule.
 	 *
@@ -115,6 +97,17 @@ class Access_Rules {
 	 *     @type mixed    $default            The rule default value.
 	 *     @type array    $options            The rule options: a list of `[ 'value', 'label' ]`
 	 *                                        entries, or a callable returning one.
+	 *     @type callable $options_query      Optional. Answers the picker's requests for a rule
+	 *                                        whose options are too many to print into the page.
+	 *                                        Receives `[ 'search' => string, 'include' => int[],
+	 *                                        'per_page' => int ]` and returns a list of options.
+	 *                                        With `include`, it returns the option for each of
+	 *                                        those values it can name, selectable or not, and
+	 *                                        ignores the other two. Otherwise it returns the
+	 *                                        selectable options matching `search`, and may return
+	 *                                        more than `per_page`: the route keeps `per_page` and
+	 *                                        reports that there are more. A rule that declares
+	 *                                        only this sends no `options` to the editors.
 	 *     @type bool     $has_options        Optional. Whether the rule's value is one or more
 	 *                                        entries from `options` (an array), rather than free
 	 *                                        text (a string). Defaults to whether `options` was
@@ -183,12 +176,12 @@ class Access_Rules {
 		if ( ! is_callable( $config['callback'] ) ) {
 			return new \WP_Error( 'invalid_rule_callback', __( 'Rule callback is not callable.', 'newspack-plugin' ) );
 		}
-		// Derived from what the registration declared — a callable source, or a
-		// populated list — unless it declares `has_options` itself. The *resolved*
+		// Derived from what the registration declared — a callable source, a
+		// populated list, or a query — unless it declares `has_options` itself. The *resolved*
 		// list can't serve as the discriminator, since a callable legitimately
 		// resolves to an empty list while no matching entities (institutions,
 		// subscription products) exist yet.
-		$has_options = $config['has_options'] ?? ! empty( $config['options'] );
+		$has_options = $config['has_options'] ?? ( ! empty( $config['options'] ) || ! empty( $config['options_query'] ) );
 		$rule        = wp_parse_args(
 			$config,
 			[
@@ -257,15 +250,15 @@ class Access_Rules {
 	public static function register_default_rules() {
 		$rules = [
 			'subscription'      => [
-				'name'        => __( 'Active subscription', 'newspack-plugin' ),
-				'description' => __( 'Requires an active subscription to selected products.', 'newspack-plugin' ),
-				'options'     => [ __CLASS__, 'get_subscription_products_rule_options' ],
-				'callback'    => [ __CLASS__, 'has_active_subscription' ],
+				'name'          => __( 'Active subscription', 'newspack-plugin' ),
+				'description'   => __( 'Requires an active subscription to selected products.', 'newspack-plugin' ),
+				'options_query' => [ __CLASS__, 'query_subscription_products_options' ],
+				'callback'      => [ __CLASS__, 'has_active_subscription' ],
 			],
 			'one_time_purchase' => [
 				'name'              => __( 'One-time purchase', 'newspack-plugin' ),
 				'description'       => __( 'Grants access for a set period (or forever) after purchasing selected one-time products.', 'newspack-plugin' ),
-				'options'           => [ __CLASS__, 'get_one_time_purchase_products_options' ],
+				'options_query'     => [ __CLASS__, 'query_one_time_purchase_products_options' ],
 				'callback'          => [ __CLASS__, 'has_one_time_purchase' ],
 				'default'           => [
 					'product_ids'    => [],
@@ -294,7 +287,7 @@ class Access_Rules {
 			'institution'       => [
 				'name'               => __( 'Institutional access', 'newspack-plugin' ),
 				'description'        => __( 'Grant access to readers from selected institutions.', 'newspack-plugin' ),
-				'options'            => [ Institution::class, 'get_options' ],
+				'options_query'      => [ Institution::class, 'query_options' ],
 				'callback'           => [ Institution::class, 'evaluate' ],
 				'supports_anonymous' => true,
 				'requires_value'     => true,
@@ -304,6 +297,127 @@ class Access_Rules {
 		foreach ( $rules as $id => $rule ) {
 			self::register_rule( array_merge( $rule, [ 'id' => $id ] ) );
 		}
+	}
+
+	/**
+	 * Register the route the option pickers read from.
+	 */
+	public static function register_rest_routes(): void {
+		register_rest_route(
+			NEWSPACK_API_NAMESPACE,
+			'/content-gate/access-rule-options/(?P<slug>[\w-]+)',
+			[
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => [ __CLASS__, 'api_get_rule_options' ],
+				'permission_callback' => [ __CLASS__, 'api_can_read_rule_options' ],
+				'args'                => [
+					'search'   => [
+						'type'              => 'string',
+						'default'           => '',
+						'sanitize_callback' => 'sanitize_text_field',
+					],
+					'include'  => [
+						'type'     => 'array',
+						'items'    => [ 'type' => [ 'integer', 'string' ] ],
+						'default'  => [],
+						'maxItems' => self::OPTIONS_MAX_PER_PAGE,
+					],
+					'per_page' => [
+						'type'    => 'integer',
+						'default' => self::OPTIONS_PER_PAGE,
+						'minimum' => 1,
+						'maximum' => self::OPTIONS_MAX_PER_PAGE,
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * Whether the current user may read a rule's options: anyone who is shown a picker,
+	 * in the block editor's visibility panel or in the Access Control wizard.
+	 *
+	 * @return bool
+	 */
+	public static function api_can_read_rule_options(): bool {
+		return current_user_can( Block_Visibility::CONFIGURE_CAPABILITY ) || current_user_can( Capabilities::MANAGE_ACCESS_CONTROL );
+	}
+
+	/**
+	 * Answer a picker's request for a rule's options.
+	 *
+	 * With `include`, the options naming those stored values, selectable or not. A value
+	 * left out of the answer is one the rule cannot name. Otherwise one page of the
+	 * selectable options matching `search`, and whether there are more. A search that is
+	 * a number also offers the option with that ID, first, so a publisher can reach an
+	 * option by the ID its token shows.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function api_get_rule_options( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$rule  = self::$rules[ $request['slug'] ] ?? null;
+		$query = $rule['options_query'] ?? null;
+		if ( ! is_callable( $query ) ) {
+			return new \WP_Error( 'invalid_access_rule_slug', __( 'Invalid access rule slug.', 'newspack-plugin' ), [ 'status' => 404 ] );
+		}
+		$by_values = function ( $values ) use ( $query ) {
+			return array_values(
+				(array) call_user_func(
+					$query,
+					[
+						'search'   => '',
+						'include'  => $values,
+						'per_page' => count( $values ),
+					]
+				)
+			);
+		};
+		$include   = array_values( array_filter( (array) $request['include'], 'strlen' ) );
+		if ( ! empty( $include ) ) {
+			return rest_ensure_response(
+				[
+					'options'  => $by_values( $include ),
+					'has_more' => false,
+				]
+			);
+		}
+		$search   = trim( (string) $request['search'] );
+		$per_page = (int) $request['per_page'];
+		$options  = array_values(
+			(array) call_user_func(
+				$query,
+				[
+					'search'   => $search,
+					'include'  => [],
+					'per_page' => $per_page,
+				]
+			)
+		);
+		if ( ctype_digit( $search ) ) {
+			$by_id   = array_filter(
+				$by_values( [ $search ] ),
+				function ( $option ) {
+					return false !== ( $option['selectable'] ?? true );
+				}
+			);
+			$options = array_merge(
+				$by_id,
+				array_filter(
+					$options,
+					function ( $option ) use ( $search ) {
+						return (string) $option['value'] !== $search;
+					}
+				)
+			);
+		}
+		return rest_ensure_response(
+			[
+				'options'  => array_slice( $options, 0, $per_page ),
+				'has_more' => count( $options ) > $per_page,
+			]
+		);
 	}
 
 	/**
@@ -327,12 +441,18 @@ class Access_Rules {
 	 * Get the access rules with PHP callables stripped, for client-side payloads
 	 * (wp_localize_script and similar).
 	 *
+	 * A rule with an `options_query` carries `has_remote_options` in place of the callable,
+	 * which is what tells a picker to ask the options route.
+	 *
 	 * @return array The registered rules with resolved options and no callables.
 	 */
 	public static function get_access_rules_for_client() {
 		return array_map(
 			function( $rule ) {
-				unset( $rule['callback'], $rule['sanitize_callback'] );
+				if ( ! empty( $rule['options_query'] ) ) {
+					$rule['has_remote_options'] = true;
+				}
+				unset( $rule['callback'], $rule['sanitize_callback'], $rule['options_query'] );
 				return $rule;
 			},
 			self::get_access_rules()
@@ -642,18 +762,19 @@ class Access_Rules {
 	}
 
 	/**
-	 * Get subscriptions eligible for access rules.
+	 * Answer the "Active subscription" picker: the subscription products matching a search,
+	 * or the options naming the given IDs.
 	 *
-	 * Variations of a variable subscription are listed alongside their parent, because the
+	 * Variations of a variable subscription are offered alongside their parent, because the
 	 * rule evaluates them: `WC_Subscription::has_product()` matches a line item's
 	 * `variation_id` as well as its `product_id`. Selecting the parent therefore grants
 	 * access to subscribers of any of its variations, while selecting a single variation
 	 * narrows the rule to that one — gating on the annual tier of a variable subscription
-	 * but not the monthly, say. Without the variations listed, that narrower rule can be
+	 * but not the monthly, say. Without the variations offered, that narrower rule can be
 	 * held by a gate (migrated data carries variation IDs) but never configured or read
 	 * back in the editor.
 	 *
-	 * Unpublished products are listed too — `wc_get_products()` defaults to draft, pending,
+	 * Unpublished products are offered too — `wc_get_products()` defaults to draft, pending,
 	 * private and publish. Unlike institutions, whose options are published-only, a
 	 * subscription to a product the publisher has since drafted still evaluates: the line
 	 * item is what the rule matches, and it does not stop existing when the product is
@@ -668,77 +789,234 @@ class Access_Rules {
 	 * sell. Private products and variations are marked too ("[status: Private]"), so a
 	 * hidden legacy tier reads apart from a current one of the same name.
 	 *
-	 * The result is memoized per request. The list itself is still unbounded and is
-	 * serialized into every editor payload; NPPD-2132 replaces it with a searchable
-	 * picker, which is what removes that cost rather than deferring it.
+	 * A search never offers a scheduled (`future`) or trashed product. An `include` request
+	 * names one all the same, flagged `selectable => false`: a gate saved while the product
+	 * was live still holds its ID, and the rule still matches subscriptions to it, so the
+	 * picker keeps the product's name, marked with its status, in place of "not listed".
 	 *
-	 * @return array Array of [ 'label' => string, 'value' => int, 'ineligible'? => true ].
+	 * @param array $args The request. See the `options_query` entry of `register_rule()`.
+	 *
+	 * @return array Array of [ 'label' => string, 'value' => int, 'ineligible'? => true, 'selectable'? => false ].
 	 */
-	public static function get_subscription_products_options() {
-		if ( null !== self::$subscription_products_options ) {
-			return self::$subscription_products_options;
-		}
-		if ( ! function_exists( 'wc_get_products' ) ) {
-			return [];
-		}
-		$products = \wc_get_products(
-			[
-				'type'  => [ 'subscription', 'variable-subscription' ],
-				'limit' => -1,
-			]
-		);
-		self::$subscription_products_options = self::build_subscription_product_options( $products );
-		return self::$subscription_products_options;
+	public static function query_subscription_products_options( array $args = [] ): array {
+		return self::query_product_options( [ 'subscription', 'variable-subscription' ], $args, [ __CLASS__, 'build_subscription_product_options' ], true );
 	}
 
 	/**
-	 * Get subscriptions a stored rule may still name but the picker must not offer:
-	 * scheduled (`future`) and trashed products, which `wc_get_products()` leaves out by
-	 * default and so `get_subscription_products_options()` never lists.
+	 * Answer a product picker: the options for the products and variations matching a
+	 * search, or for the given IDs.
 	 *
-	 * A gate saved while such a product was live still holds its ID, and the rule still
-	 * matches subscriptions to it. Without these entries the picker could only render that
-	 * ID as "not listed"; with them it keeps the product's name, marked with its status.
-	 * They are flagged `selectable => false`, so the picker names them but never suggests
-	 * them.
+	 * A search reads one page of products by name, in name order, and offers each with its
+	 * variations. It also reads the variations whose own title or attribute summary holds
+	 * the words typed, so "Annual" finds the annual tier of a product named "Membership".
+	 * A product named exactly what was typed is offered first: in name order, "Pass" would
+	 * sit behind every "Archive pass" and "Day pass", with nothing more to type to reach it.
 	 *
-	 * @return array Array of [ 'label' => string, 'value' => int, 'ineligible' => true, 'selectable' => false ].
+	 * The words typed are matched as one phrase against names only. The picker filters the
+	 * suggestions it is given by that same phrase, so an option found any other way — by a
+	 * word in the product description, or by two words far apart — would be fetched and
+	 * then hidden.
+	 *
+	 * Each read is capped at one more than the page, variations included, so the cost of a
+	 * request does not grow with the number of variations a product has. A matched product's
+	 * variations past that cap are still reached by the search on their own title, which
+	 * WooCommerce generates as "Parent - Attribute".
+	 *
+	 * @param string[] $types             The product types the rule matches.
+	 * @param array    $args              The request. See the `options_query` entry of `register_rule()`.
+	 * @param callable $build             Builds the options for a list of products. Takes the
+	 *                                    products, the variation statuses to read, and the
+	 *                                    IDs of the variations to offer.
+	 * @param bool     $names_unavailable Whether an `include` request also names scheduled and
+	 *                                    trashed products, as options that are not selectable.
+	 *
+	 * @return array The options, parents followed by their variations.
 	 */
-	public static function get_unselectable_subscription_products_options() {
-		if ( null !== self::$unselectable_subscription_products_options ) {
-			return self::$unselectable_subscription_products_options;
-		}
+	private static function query_product_options( array $types, array $args, callable $build, bool $names_unavailable ): array {
 		if ( ! function_exists( 'wc_get_products' ) ) {
 			return [];
 		}
-		$products = \wc_get_products(
-			[
-				'type'   => [ 'subscription', 'variable-subscription' ],
-				'status' => [ 'future', 'trash' ],
-				'limit'  => -1,
-			]
-		);
-		self::$unselectable_subscription_products_options = array_map(
-			function ( $option ) {
+		$is_include = ! empty( $args['include'] );
+		$exact_ids  = [];
+		if ( $is_include ) {
+			$ids           = array_values( array_unique( array_filter( array_map( 'absint', (array) $args['include'] ) ) ) );
+			$variation_ids = $ids;
+		} else {
+			$search = trim( (string) ( $args['search'] ?? '' ) );
+			// One more than the page, so the route can tell there are more.
+			$limit = max( 1, (int) ( $args['per_page'] ?? self::OPTIONS_PER_PAGE ) ) + 1;
+			$query = [
+				'type'    => $types,
+				'limit'   => $limit,
+				'orderby' => 'title',
+				'order'   => 'ASC',
+				'return'  => 'ids',
+			];
+			if ( '' === $search ) {
+				$product_ids = \wc_get_products( $query );
+			} else {
+				$name_search = [
+					's'              => $search,
+					'sentence'       => true,
+					'search_columns' => [ 'post_title' ],
+				];
+				// A search is a name, so a leading hyphen is part of it, not an exclusion.
+				add_filter( 'wp_query_search_exclusion_prefix', '__return_false' );
+				$product_ids = \wc_get_products( array_merge( $query, $name_search ) );
+				$exact_ids   = \wc_get_products( array_merge( $query, [ 'title' => $search ] ) );
+			}
+			$product_ids   = array_values( array_unique( array_merge( $exact_ids, $product_ids ) ) );
+			$variation_ids = empty( $product_ids ) ? [] : self::get_variation_ids(
+				[
+					'post_parent__in' => $product_ids,
+					// The order they are offered in, so the cap cuts from the end.
+					'orderby'         => [
+						'post_parent__in' => 'ASC',
+						'menu_order'      => 'ASC',
+						'ID'              => 'ASC',
+					],
+				],
+				$limit
+			);
+			if ( '' !== $search ) {
+				$variable_ids = self::get_variable_product_ids( $types );
+				if ( ! empty( $variable_ids ) ) {
+					$variation_ids = array_values(
+						array_unique(
+							array_merge(
+								$variation_ids,
+								self::get_variation_ids(
+									array_merge(
+										$name_search,
+										[
+											'search_columns'  => [ 'post_title', 'post_excerpt' ],
+											'post_parent__in' => $variable_ids,
+										]
+									),
+									$limit
+								)
+							)
+						)
+					);
+				}
+				remove_filter( 'wp_query_search_exclusion_prefix', '__return_false' );
+			}
+			$ids = array_merge( $product_ids, $variation_ids );
+		}
+		if ( empty( $ids ) ) {
+			return [];
+		}
+		$parents_query = [
+			'type'    => $types,
+			'include' => array_values( array_unique( array_merge( $ids, self::get_variation_parent_ids( $variation_ids ) ) ) ),
+			'limit'   => -1,
+			'orderby' => 'title',
+			'order'   => 'ASC',
+		];
+		$options       = call_user_func( $build, \wc_get_products( $parents_query ), [ 'publish', 'private' ], $variation_ids );
+		if ( $is_include && $names_unavailable ) {
+			$unavailable = \wc_get_products( array_merge( $parents_query, [ 'status' => [ 'future', 'trash' ] ] ) );
+			foreach (
+				// WooCommerce trashes a variable product's variations along with it, so a trashed
+				// parent's saved variation IDs can only be named by reading trashed variations.
+				call_user_func( $build, $unavailable, [ 'publish', 'private', 'trash' ], $variation_ids ) as $option
+			) {
 				$option['selectable'] = false;
-				return $option;
-			},
-			// WooCommerce trashes a variable product's variations along with it, so a trashed
-			// parent's saved variation IDs can only be named by reading trashed variations.
-			self::build_subscription_product_options( $products, [ 'publish', 'private', 'trash' ] )
-		);
-		return self::$unselectable_subscription_products_options;
+				$options[]            = $option;
+			}
+		}
+		$wanted = array_flip( $ids );
+		$exact  = array_flip( $exact_ids );
+		$first  = [];
+		$rest   = [];
+		foreach ( $options as $option ) {
+			if ( isset( $exact[ $option['value'] ] ) ) {
+				$first[] = $option;
+			} elseif ( isset( $wanted[ $option['value'] ] ) ) {
+				$rest[] = $option;
+			}
+		}
+		return array_merge( $first, $rest );
 	}
 
 	/**
-	 * The "Active subscription" rule's options: every product the picker offers, followed by
-	 * the label-only entries that name stored products it no longer offers.
+	 * The IDs of the variable products among the given types.
 	 *
-	 * @return array Array of options; see `get_subscription_products_options()` and
-	 *               `get_unselectable_subscription_products_options()`.
+	 * A search narrows its variation matches to these, which keeps another product type's
+	 * variations from using up the places it reads. This is the one read that grows with
+	 * the catalog, so it is kept until a post next changes.
+	 *
+	 * @param string[] $types The product types the rule matches.
+	 *
+	 * @return int[] The product IDs.
 	 */
-	public static function get_subscription_products_rule_options() {
-		return array_merge( self::get_subscription_products_options(), self::get_unselectable_subscription_products_options() );
+	private static function get_variable_product_ids( array $types ): array {
+		$variable_types = array_values( array_intersect( $types, [ 'variable', 'variable-subscription' ] ) );
+		if ( empty( $variable_types ) ) {
+			return [];
+		}
+		$cache_key      = 'variable_product_ids:' . implode( ',', $variable_types ) . ':' . wp_cache_get_last_changed( 'posts' );
+		$ids            = wp_cache_get( $cache_key, 'newspack_access_rule_options' );
+		if ( ! is_array( $ids ) ) {
+			$ids = \wc_get_products(
+				[
+					'type'   => $variable_types,
+					'limit'  => -1,
+					'return' => 'ids',
+				]
+			);
+			wp_cache_set( $cache_key, $ids, 'newspack_access_rule_options', DAY_IN_SECONDS );
+		}
+		return $ids;
+	}
+
+	/**
+	 * Read variation IDs for a product picker. Publish and private only: see
+	 * `get_variation_posts()`.
+	 *
+	 * @param array $query The `WP_Query` arguments that pick the variations.
+	 * @param int   $limit How many to read.
+	 *
+	 * @return int[] The variation IDs.
+	 */
+	private static function get_variation_ids( array $query, int $limit ): array {
+		return \get_posts(
+			array_merge(
+				[
+					'post_type'      => 'product_variation',
+					'post_status'    => [ 'publish', 'private' ],
+					'posts_per_page' => $limit,
+					'orderby'        => 'ID',
+					'order'          => 'ASC',
+					'fields'         => 'ids',
+				],
+				$query
+			)
+		);
+	}
+
+	/**
+	 * The parent products of the variations among the given IDs.
+	 *
+	 * @param int[] $ids Product and variation IDs.
+	 *
+	 * @return int[] The parent IDs.
+	 */
+	private static function get_variation_parent_ids( array $ids ): array {
+		if ( empty( $ids ) ) {
+			return [];
+		}
+		$parents = \get_posts(
+			[
+				'post_type'      => 'product_variation',
+				'post__in'       => $ids,
+				'post_status'    => [ 'publish', 'private', 'trash' ],
+				'posts_per_page' => count( $ids ),
+				'orderby'        => 'none',
+				'fields'         => 'id=>parent',
+			]
+		);
+		return array_map( 'intval', array_values( $parents ) );
 	}
 
 	/**
@@ -755,11 +1033,12 @@ class Access_Rules {
 	 *
 	 * @param \WC_Product[] $products           The subscription products.
 	 * @param string[]      $variation_statuses Variation statuses to read. See `get_variation_posts()`.
+	 * @param int[]         $variation_ids      The variations to offer, out of those the products have.
 	 *
 	 * @return array Array of [ 'label' => string, 'value' => int, 'ineligible'? => true ].
 	 */
-	private static function build_subscription_product_options( $products, $variation_statuses = [ 'publish', 'private' ] ) {
-		$variations_by_parent = self::get_variation_posts( $products, $variation_statuses );
+	private static function build_subscription_product_options( array $products, array $variation_statuses, array $variation_ids ): array {
+		$variations_by_parent = self::get_variation_posts( $products, $variation_statuses, $variation_ids );
 		$options              = [];
 		foreach ( $products as $product ) {
 			$status     = $product->get_status();
@@ -791,30 +1070,13 @@ class Access_Rules {
 	}
 
 	/**
-	 * Flush the request-scoped product options memos.
-	 *
-	 * For tests; in production the memos are per-request by nature. A PHPUnit run is one
-	 * request for the whole suite, so `Newspack_Request_Memo_Reset` calls this before
-	 * every test to put the request boundary back where the memos assume it is.
-	 *
-	 * @return void
-	 */
-	public static function flush_product_options_memos() {
-		self::$subscription_products_options              = null;
-		self::$unselectable_subscription_products_options = null;
-		self::$one_time_purchase_products_options         = null;
-	}
-
-	/**
 	 * Fetch the variation posts of the given variable products and variable subscriptions,
 	 * keyed by parent ID.
 	 *
 	 * The post row carries everything a label needs — WooCommerce stores a variation's
 	 * generated title in `post_title` and its attribute summary in `post_excerpt` — so this
 	 * reads the posts directly rather than hydrating a `WC_Product` per variation.
-	 * Hydrating would cost a full meta read, a parent re-read and two term lookups each,
-	 * and this runs on every admin page load that localises the access rules, including
-	 * every block editor load.
+	 * Hydrating would cost a full meta read, a parent re-read and two term lookups each.
 	 *
 	 * Publish and private is the whole set WooCommerce itself reads a variable product's
 	 * children as, so it is every variation that can exist for a publisher to have sold.
@@ -825,25 +1087,27 @@ class Access_Rules {
 	 *
 	 * @param \WC_Product[] $products The products to collect variations for.
 	 * @param string[]      $statuses Variation post statuses to read.
+	 * @param int[]         $ids      The variations to read, out of those the products have.
 	 *
 	 * @return array<int, \WP_Post[]> Variation posts keyed by parent product ID.
 	 */
-	private static function get_variation_posts( $products, $statuses = [ 'publish', 'private' ] ) {
+	private static function get_variation_posts( array $products, array $statuses, array $ids ): array {
 		$parent_ids = [];
 		foreach ( $products as $product ) {
 			if ( $product->is_type( [ 'variable', 'variable-subscription' ] ) ) {
 				$parent_ids[] = $product->get_id();
 			}
 		}
-		if ( empty( $parent_ids ) ) {
+		if ( empty( $parent_ids ) || empty( $ids ) ) {
 			return [];
 		}
 		$variations = \get_posts(
 			[
 				'post_type'              => 'product_variation',
 				'post_parent__in'        => $parent_ids,
+				'post__in'               => $ids,
 				'post_status'            => $statuses,
-				'posts_per_page'         => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Variations of the products already fetched, bounded by the catalog.
+				'posts_per_page'         => count( $ids ),
 				'orderby'                => [
 					'menu_order' => 'ASC',
 					'ID'         => 'ASC',
@@ -979,6 +1243,8 @@ class Access_Rules {
 		$payment_recovery_grace = (bool) self::get_evaluation_context( 'payment_recovery_grace', true );
 
 		$ids = array_map( 'intval', WooCommerce_Connection::get_active_subscriptions_for_user( $user_id, $product_ids, $payment_recovery_grace ) );
+		// A group's owner who gave up their seat pays for the group without reading through it.
+		$ids = array_values( array_filter( $ids, fn( $id ) => ! Group_Subscription::is_seatless_owner( (int) $user_id, $id ) ) );
 		if ( $max_matches > 0 && count( $ids ) >= $max_matches ) {
 			return array_slice( array_values( array_unique( $ids ) ), 0, $max_matches );
 		}
@@ -1017,37 +1283,36 @@ class Access_Rules {
 	}
 
 	/**
-	 * Get non-subscription (one-time) products eligible for the one-time purchase rule.
+	 * Answer the "One-time purchase" picker: the non-subscription products matching a
+	 * search, or the options naming the given IDs.
 	 *
-	 * Variations of a variable product are listed after their parent, because the rule
+	 * Variations of a variable product are offered after their parent, because the rule
 	 * matches an order item's variation ID as well as its product ID: selecting the parent
 	 * admits buyers of any variation, selecting a variation admits its buyers only. This
 	 * describes this site's orders.
 	 *
 	 * Grouped products are left out: an order records the child products bought, never the
-	 * group, so a rule naming one would match nobody. The children are listed themselves.
+	 * group, so a rule naming one would match nobody. The children are offered themselves.
+	 *
+	 * @param array $args The request. See the `options_query` entry of `register_rule()`.
 	 *
 	 * @return array Product options as label/value pairs.
 	 */
-	public static function get_one_time_purchase_products_options() {
-		// TODO (NPPD-2132): unlike the subscription and institution options (also
-		// full dumps, but inherently small), a shop's catalog can be large, more so
-		// with every variation listed, and this list is serialized into every
-		// block-editor payload. Move to a bounded/REST-searchable product picker;
-		// the memo only helps within a single request.
-		if ( null !== self::$one_time_purchase_products_options ) {
-			return self::$one_time_purchase_products_options;
-		}
-		if ( ! function_exists( 'wc_get_products' ) ) {
-			return [];
-		}
-		$products             = \wc_get_products(
-			[
-				'type'  => [ 'simple', 'variable' ],
-				'limit' => -1,
-			]
-		);
-		$variations_by_parent = self::get_variation_posts( $products );
+	public static function query_one_time_purchase_products_options( array $args = [] ): array {
+		return self::query_product_options( [ 'simple', 'variable' ], $args, [ __CLASS__, 'build_one_time_purchase_product_options' ], false );
+	}
+
+	/**
+	 * Build picker options for one-time products and their variations.
+	 *
+	 * @param \WC_Product[] $products           The products.
+	 * @param string[]      $variation_statuses Variation statuses to read. See `get_variation_posts()`.
+	 * @param int[]         $variation_ids      The variations to offer, out of those the products have.
+	 *
+	 * @return array Product options as label/value pairs.
+	 */
+	private static function build_one_time_purchase_product_options( array $products, array $variation_statuses, array $variation_ids ): array {
+		$variations_by_parent = self::get_variation_posts( $products, $variation_statuses, $variation_ids );
 		$options              = [];
 		foreach ( $products as $product ) {
 			$options[] = [
@@ -1064,7 +1329,6 @@ class Access_Rules {
 				];
 			}
 		}
-		self::$one_time_purchase_products_options = $options;
 		return $options;
 	}
 

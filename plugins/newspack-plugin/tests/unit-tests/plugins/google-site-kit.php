@@ -55,13 +55,10 @@ class Newspack_Test_GoogleSiteKit_Group_Param extends WP_UnitTestCase {
 	private $original_ip_cookie;
 
 	/**
-	 * Enable the content gating feature flag and load WC mocks.
+	 * Load the WooCommerce mocks.
 	 */
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 	}
 

@@ -2,114 +2,123 @@
  * WordPress dependencies.
  */
 import { useDispatch } from '@wordpress/data';
-import { useEffect, useMemo, useState } from '@wordpress/element';
+import { useEffect, useMemo } from '@wordpress/element';
 
 /**
  * Internal dependencies.
  */
 import { WIZARD_STORE_NAMESPACE } from '../../../../../packages/components/src/wizard/store';
 import { getAccessRuleOptionsFetchFailedNotice, type AccessRuleOption } from '../../../../content-gate/access-rule-options';
-import { getAccessRuleOptionSource } from '../../../../content-gate/access-rule-option-sources';
+import { normalizeOneTimePurchaseValue } from '../../../../content-gate/components/one-time-purchase-rule-control';
+import { useNamedAccessRuleValues } from '../../../../content-gate/use-access-rule-option-picker';
 
 /**
- * Requests whose failure has already been announced.
+ * Rules whose failed request has been announced in this page's lifetime.
  *
- * The source hands every reader the same promise, and this hook has a reader per gate on
- * the landing page, so one rejection reaches all of them. The wizard store appends
- * notices unconditionally and `WizardSnackbar` announces an error assertively, so
- * without this a six-gate site raised six identical snackbars and a screen reader read
- * every one. Keyed on the promise rather than the slug because that is exactly the scope
- * wanted: the source drops a rejected entry, so a later retry is a different promise and
- * announces again.
+ * This hook has a reader per gate on the landing page, and they share one request, so one
+ * failure reaches all of them. The wizard store appends notices unconditionally and
+ * `WizardSnackbar` announces an error assertively, so without this a six-gate site raised
+ * six identical snackbars and a screen reader read every one. A rule leaves the set once
+ * its values are all named.
  */
-const announcedFailures = new WeakSet< Promise< AccessRuleOption[] > >();
+const announcedFailures = new Set< string >();
 
 /**
- * The options to name a rule's stored values with, keyed by rule slug: the list
- * localised with the page, replaced by a freshly fetched one for the rules whose options
- * are fetched.
+ * The values each rule with fetched options stores across the given gates.
  *
- * Every surface that names a stored value reads through this — the pickers and the
- * summary cards alike — so a gate reads the same way wherever it is inspected.
- * Institutions are created and deleted in this same app, so a summary built from the
- * localised snapshot would call an institution added a moment ago "not listed", which is
- * the wording that tells a publisher a value may be safe to remove.
- *
- * `fetchedOptions` holds only the lists that have arrived. A verdict drawn from an ID's
- * absence needs those: the snapshot is missing every institution added since page load.
- *
- * @return The options for each rule, and the freshly fetched ones alone.
+ * @param gates The gates.
+ * @param rules The registered rules.
  */
-export function useAccessRuleOptionLists(): {
+const getStoredValues = ( gates: Gate[], rules: AccessRules ): Record< string, Array< string | number > > => {
+	const values: Record< string, Array< string | number > > = {};
+	Object.keys( rules )
+		.filter( slug => rules[ slug ]?.has_remote_options )
+		.forEach( slug => ( values[ slug ] = [] ) );
+	gates.forEach( gate =>
+		[ ...( gate.registration?.access_rules ?? [] ), ...( gate.custom_access?.access_rules ?? [] ) ].flat().forEach( rule => {
+			if ( ! values[ rule.slug ] ) {
+				return;
+			}
+			const stored = 'one_time_purchase' === rule.slug ? normalizeOneTimePurchaseValue( rule.value ).product_ids : rule.value;
+			if ( Array.isArray( stored ) ) {
+				values[ rule.slug ].push( ...stored );
+			}
+		} )
+	);
+	return values;
+};
+
+/**
+ * The options to name the gates' stored rule values with, keyed by rule slug.
+ *
+ * A rule whose options are fetched gets the options naming the values these gates store,
+ * and nothing else: its list is too long to hold. Any other rule gets the list localised
+ * with the page.
+ *
+ * Every surface that names a stored value reads through this — the summary cards and the
+ * save panel alike — so a gate reads the same way wherever it is inspected.
+ *
+ * `fetchedOptions` holds only the fetched rules whose every value has an answer. A verdict
+ * drawn from an ID's absence needs those: until the server has answered, a missing name
+ * says nothing about whether the institution still exists.
+ *
+ * @param gates           The gates whose rules are to be named.
+ * @param announceFailure Whether a failed request raises a notice.
+ *
+ * @return The options for each rule, and the fully answered fetched ones alone.
+ */
+export function useAccessRuleOptionLists(
+	gates: Gate[],
+	announceFailure = true
+): {
 	options: Record< string, AccessRuleOption[] >;
 	fetchedOptions: Record< string, AccessRuleOption[] >;
 } {
 	const rules = window.newspackAudienceContentGates?.available_access_rules ?? {};
 	const { addNotice } = useDispatch( WIZARD_STORE_NAMESPACE );
-	const [ fetchedOptions, setFetchedOptions ] = useState< Record< string, AccessRuleOption[] > >( {} );
-	// Joined so the effect's dependency is a value, not a fresh array each render.
-	const fetchedSlugs = Object.keys( rules )
-		.filter( slug => getAccessRuleOptionSource( slug ) )
+	const stored = getStoredValues( gates, rules );
+	const { options: namedOptions, named, failed } = useNamedAccessRuleValues( stored );
+	// The rules these gates hold values for, as a string so the effect can depend on it.
+	const asked = Object.keys( stored )
+		.filter( slug => stored[ slug ].length )
 		.join( ',' );
 
 	useEffect( () => {
-		let cancelled = false;
-		fetchedSlugs
+		// A rule that has since been answered in full may fail again later, and that
+		// failure is news. Only a reader that asked about the rule can say it was answered.
+		asked
 			.split( ',' )
-			.filter( Boolean )
+			.filter( slug => slug in named )
+			.forEach( slug => announcedFailures.delete( slug ) );
+		failed
+			.filter( slug => announceFailure && ! announcedFailures.has( slug ) )
 			.forEach( slug => {
-				const request = getAccessRuleOptionSource( slug )?.();
-				if ( ! request ) {
-					return;
-				}
-				request
-					.then( options => {
-						if ( ! cancelled ) {
-							setFetchedOptions( current => ( { ...current, [ slug ]: options } ) );
-						}
-					} )
-					.catch( () => {
-						// An unmounted reader announces nothing, and it must not claim the
-						// announcement either – a reader still on screen makes it instead.
-						if ( cancelled || announcedFailures.has( request ) ) {
-							return;
-						}
-						announcedFailures.add( request );
-						addNotice( {
-							message: getAccessRuleOptionsFetchFailedNotice(),
-							type: 'error',
-							id: `rule-options-error-${ slug }`,
-						} );
-					} );
+				announcedFailures.add( slug );
+				addNotice( {
+					message: getAccessRuleOptionsFetchFailedNotice(),
+					type: 'error',
+					id: `rule-options-error-${ slug }`,
+				} );
 			} );
-		return () => {
-			cancelled = true;
-		};
-	}, [ fetchedSlugs, addNotice ] );
+	}, [ failed, named, asked, announceFailure, addNotice ] );
 
 	const options = useMemo(
-		() =>
-			Object.fromEntries(
-				Object.entries( rules ).map( ( [ slug, rule ] ) => [
-					slug,
-					// A response that came back empty is used as it is: the site really
-					// does have no institutions left, and falling back to the page-load
-					// snapshot would leave deleted ones named and selectable. Only a
-					// failed fetch keeps the snapshot, and it says so in a notice.
-					fetchedOptions[ slug ] ?? rule?.options ?? [],
-				] )
-			),
+		() => Object.fromEntries( Object.entries( rules ).map( ( [ slug, rule ] ) => [ slug, namedOptions[ slug ] ?? rule?.options ?? [] ] ) ),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[ fetchedOptions ]
+		[ namedOptions ]
 	);
-	return { options, fetchedOptions };
+	return { options, fetchedOptions: named };
 }
 
 /**
- * The options for each rule, for a reader that only names stored values.
+ * The options for each rule, for the gate editor, which names stored values beside the
+ * pickers that hold them. A picker says under its own field when a request failed, so
+ * this reader raises no notice of its own.
+ *
+ * @param gates The gates whose rules are to be named.
  *
  * @return The options for each rule.
  */
-export function useAccessRuleOptions(): Record< string, AccessRuleOption[] > {
-	return useAccessRuleOptionLists().options;
+export function useAccessRuleOptions( gates: Gate[] ): Record< string, AccessRuleOption[] > {
+	return useAccessRuleOptionLists( gates, false ).options;
 }

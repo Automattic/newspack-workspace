@@ -134,9 +134,6 @@ class Test_Subscribers_Integrations extends WP_UnitTestCase {
 	 * The profile endpoint carries the integrations.
 	 */
 	public function test_profile_endpoint_returns_integrations() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		do_action( 'rest_api_init' );
 		$this->enable_fields( [ 'city' => [ 'name' => 'City' ] ] );
 		Contact_Pull::store_contact_data( $this->user_id, $this->integration, [ 'city' => 'Lisbon' ] );

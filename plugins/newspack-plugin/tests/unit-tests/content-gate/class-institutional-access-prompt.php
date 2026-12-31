@@ -27,16 +27,6 @@ class Test_Institutional_Access_Prompt extends WP_UnitTestCase {
 	const LAYOUT = '<p>Subscribe to keep reading.</p>';
 
 	/**
-	 * Setup.
-	 */
-	public function set_up() {
-		parent::set_up();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Teardown.
 	 */
 	public function tear_down() {

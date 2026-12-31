@@ -110,9 +110,6 @@ class Test_Group_Subscription_Checkout_Prompt extends WP_UnitTestCase {
 	 * "newpack", so a well-meant rename would silently drop the modal prompt.
 	 */
 	public function test_prompt_is_hooked_into_both_confirmation_screens() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		Group_Subscription_Checkout_Prompt::init();
 
 		$this->assertNotFalse( has_action( 'woocommerce_before_thankyou', [ Group_Subscription_Checkout_Prompt::class, 'render_for_order_id' ] ) );

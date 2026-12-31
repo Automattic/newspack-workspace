@@ -28,6 +28,18 @@ if ( ! class_exists( 'Newspack\Data_Events' ) ) {
 		public static $mock_dispatch_return = true;
 
 		/**
+		 * Data of each dispatched event, in order, keyed by action name.
+		 *
+		 * @var array<string, array[]>
+		 */
+		public static $dispatched = [];
+
+		/**
+		 * Mock execute_queued_dispatches.
+		 */
+		public static function execute_queued_dispatches() {}
+
+		/**
 		 * Mock dispatch.
 		 *
 		 * @param string $action_name   Action name.
@@ -37,6 +49,7 @@ if ( ! class_exists( 'Newspack\Data_Events' ) ) {
 		 * @return mixed
 		 */
 		public static function dispatch( $action_name, $data = [], $use_client_id = true ) {
+			self::$dispatched[ $action_name ][] = $data;
 			return self::$mock_dispatch_return;
 		}
 

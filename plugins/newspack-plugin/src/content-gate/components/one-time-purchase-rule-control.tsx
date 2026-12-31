@@ -18,18 +18,8 @@ import { Stack } from '@wordpress/ui';
 /**
  * Internal dependencies.
  */
-import {
-	type TokenItem,
-	formatAccessRuleOptionLabel,
-	getAccessRuleOptionTokens,
-	getAccessRuleTokenFieldMessages,
-	getMissingOptionLabel,
-	isAccessRuleOptionInput,
-	MAX_OPTION_SUGGESTIONS,
-	resolveAccessRuleOptionTokens,
-	type AccessRuleOption,
-} from '../access-rule-options';
-import UnlistedValuesNotice from './unlisted-values-notice';
+import { useAccessRuleOptionPicker } from '../use-access-rule-option-picker';
+import AccessRuleOptionsNotices from './access-rule-options-notices';
 import './one-time-purchase-rule-control.scss';
 
 const RULE_SLUG = 'one_time_purchase';
@@ -68,17 +58,21 @@ export function normalizeOneTimePurchaseValue( value: unknown ): OneTimePurchase
 export default function OneTimePurchaseRuleControl( {
 	value,
 	onChange,
-	options,
 	productsLabel = '',
 	TokenField = CoreFormTokenField,
 }: {
 	value: unknown;
 	onChange: ( value: OneTimePurchaseValue ) => void;
-	options: AccessRuleOption[];
 	productsLabel?: string;
 	TokenField?: React.ComponentType< React.ComponentProps< typeof CoreFormTokenField > >;
 } ) {
 	const currentValue = normalizeOneTimePurchaseValue( value );
+	const picker = useAccessRuleOptionPicker( {
+		slug: RULE_SLUG,
+		value: currentValue.product_ids,
+		onChange: product_ids => onChange( { ...currentValue, product_ids } ),
+		isRemote: true,
+	} );
 	const isFiniteDuration = 'days' === currentValue.duration_unit || 'months' === currentValue.duration_unit;
 
 	let durationHelp: string = __( 'How long a purchase grants access, counted from the order date.', 'newspack-plugin' );
@@ -90,31 +84,8 @@ export default function OneTimePurchaseRuleControl( {
 
 	return (
 		<>
-			<TokenField
-				label={ productsLabel }
-				value={ getAccessRuleOptionTokens( options, currentValue.product_ids, getMissingOptionLabel( RULE_SLUG ) ) }
-				suggestions={ options.map( formatAccessRuleOptionLabel ) }
-				maxSuggestions={ MAX_OPTION_SUGGESTIONS }
-				onChange={ ( tokens: ( string | TokenItem )[] ) =>
-					onChange( {
-						...currentValue,
-						product_ids: resolveAccessRuleOptionTokens( tokens, options, { slug: RULE_SLUG, stored: currentValue.product_ids } ),
-					} )
-				}
-				// FormTokenField accepts free-typed tokens by default, and one that
-				// isn't a known product would map to nothing and silently vanish on
-				// the next render. Reject it at entry instead — and since a rejection
-				// renders nothing, say what the field wants in the announcement, and
-				// let Enter commit the highlighted suggestion so typing a product name
-				// selects it rather than being rejected.
-				__experimentalValidateInput={ ( input: string ) => isAccessRuleOptionInput( input, options, RULE_SLUG ) }
-				messages={ getAccessRuleTokenFieldMessages( RULE_SLUG ) }
-				__experimentalAutoSelectFirstMatch
-				__experimentalExpandOnFocus
-				__next40pxDefaultSize
-				__nextHasNoMarginBottom
-			/>
-			<UnlistedValuesNotice slug={ RULE_SLUG } options={ options } value={ currentValue.product_ids } />
+			<TokenField label={ productsLabel } { ...picker.fieldProps } __next40pxDefaultSize __nextHasNoMarginBottom />
+			<AccessRuleOptionsNotices slug={ RULE_SLUG } picker={ picker } value={ currentValue.product_ids } />
 			<Stack align="flex-start" gap="sm" style={ { marginTop: '8px' } }>
 				<div className="newspack-one-time-purchase-rule__field">
 					<SelectControl

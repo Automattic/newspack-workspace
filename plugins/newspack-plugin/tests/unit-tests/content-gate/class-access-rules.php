@@ -61,13 +61,6 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 	 */
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
-		// Gating is flag-gated, and these tests exercise enforcement. Defined here
-		// rather than relied on from another class: constants are process-wide, so
-		// without this the group passes only when an alphabetically-earlier class
-		// happens to define it first, and `n test-php --group ...` fails on its own.
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 
 		// Include WC mocks.
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
@@ -862,7 +855,7 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 	 *
 	 * @group Access_Rules
 	 */
-	public function test_get_subscription_products_options_includes_variations() {
+	public function test_subscription_products_options_includes_variations() {
 		wc_create_mock_product(
 			[
 				'id'   => 900,
@@ -880,14 +873,14 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 		$monthly_variation_id = $this->create_variation_post( 901, 'Membership - Monthly' );
 		$annual_variation_id  = $this->create_variation_post( 901, 'Membership - Annual' );
 
-		$options_by_value = array_column( Access_Rules::get_subscription_products_options(), 'label', 'value' );
+		$options_by_value = array_column( Access_Rules::query_subscription_products_options( [ 'per_page' => 100 ] ), 'label', 'value' );
 
 		$this->assertSame(
 			[
-				900                   => 'Supporter',
 				901                   => 'Membership',
 				$monthly_variation_id => 'Membership - Monthly',
 				$annual_variation_id  => 'Membership - Annual',
+				900                   => 'Supporter',
 			],
 			$options_by_value,
 			'Options should list simple subscriptions, variable subscription parents, and each parent\'s variations.'
@@ -903,7 +896,7 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 	 *
 	 * @group Access_Rules
 	 */
-	public function test_get_subscription_products_options_includes_private_variations_only() {
+	public function test_subscription_products_options_includes_private_variations_only() {
 		wc_create_mock_product(
 			[
 				'id'   => 910,
@@ -914,7 +907,7 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 		$private_variation_id = $this->create_variation_post( 910, 'Membership - Retired', '', 'private' );
 		$this->create_variation_post( 910, 'Membership - Draft', '', 'draft' );
 
-		$values = array_column( Access_Rules::get_subscription_products_options(), 'value' );
+		$values = array_column( Access_Rules::query_subscription_products_options( [ 'per_page' => 100 ] ), 'value' );
 
 		$this->assertSame( [ 910, $private_variation_id ], $values, 'A private variation should be listed; a draft one should not.' );
 	}
@@ -925,7 +918,7 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 	 *
 	 * @group Access_Rules
 	 */
-	public function test_get_subscription_products_options_ignores_non_subscription_variations() {
+	public function test_subscription_products_options_ignores_non_subscription_variations() {
 		wc_create_mock_product(
 			[
 				'id'   => 915,
@@ -935,7 +928,7 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 		);
 		$this->create_variation_post( 915, 'Tote bag - Large' );
 
-		$values = array_column( Access_Rules::get_subscription_products_options(), 'value' );
+		$values = array_column( Access_Rules::query_subscription_products_options( [ 'per_page' => 100 ] ), 'value' );
 
 		$this->assertSame( [], $values, 'A plain variable product and its variations should not be listed.' );
 	}
@@ -952,7 +945,7 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 	 *
 	 * @group Access_Rules
 	 */
-	public function test_get_subscription_products_options_names_variations_titled_like_their_parent() {
+	public function test_subscription_products_options_names_variations_titled_like_their_parent() {
 		wc_create_mock_product(
 			[
 				'id'   => 920,
@@ -966,7 +959,7 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 		// Titled like the parent with no attribute summary to fall back on.
 		$bare_variation_id = $this->create_variation_post( 920, 'Membership' );
 
-		$options_by_value = array_column( Access_Rules::get_subscription_products_options(), 'label', 'value' );
+		$options_by_value = array_column( Access_Rules::query_subscription_products_options( [ 'per_page' => 100 ] ), 'label', 'value' );
 
 		$this->assertSame(
 			[
@@ -993,7 +986,7 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 	 *
 	 * @group Access_Rules
 	 */
-	public function test_get_subscription_products_options_includes_unpublished_products() {
+	public function test_subscription_products_options_includes_unpublished_products() {
 		wc_create_mock_product(
 			[
 				'id'     => 930,
@@ -1011,7 +1004,7 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 			]
 		);
 
-		$values = array_column( Access_Rules::get_subscription_products_options(), 'value' );
+		$values = array_column( Access_Rules::query_subscription_products_options( [ 'per_page' => 100 ] ), 'value' );
 
 		$this->assertSame( [ 930 ], $values, 'A draft subscription should be listed; a trashed one should not.' );
 	}
@@ -1026,7 +1019,7 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 	 *
 	 * @group Access_Rules
 	 */
-	public function test_get_subscription_products_options_marks_unpublished_statuses() {
+	public function test_subscription_products_options_marks_unpublished_statuses() {
 		$statuses_by_id = [
 			960 => 'publish',
 			961 => 'private',
@@ -1072,9 +1065,10 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 		);
 		$hidden_tier_id = $this->create_variation_post( 966, 'Legacy membership - Annual' );
 
-		$options = array_column( Access_Rules::get_subscription_products_options(), null, 'value' );
+		$options = array_column( Access_Rules::query_subscription_products_options( [ 'per_page' => 100 ] ), null, 'value' );
 
-		$this->assertSame(
+		// Compared without regard to order: the options come in name order.
+		$this->assertEquals(
 			[
 				960                         => 'Publish tier',
 				961                         => 'Private tier [status: Private]',
@@ -1090,14 +1084,14 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 			],
 			array_column( $options, 'label', 'value' )
 		);
-		$this->assertSame( [ 962, 963, 964, $variation_id, $draft_private_variation_id ], array_keys( array_filter( array_column( $options, 'ineligible', 'value' ) ) ), 'Only non-eligible products and their variations are flagged.' );
+		$this->assertEqualsCanonicalizing( [ 962, 963, 964, $variation_id, $draft_private_variation_id ], array_keys( array_filter( array_column( $options, 'ineligible', 'value' ) ) ), 'Only non-eligible products and their variations are flagged.' );
 	}
 
 	/**
 	 * A gate saved while a product was live keeps naming it after the product is
-	 * scheduled or trashed, since the rule still matches subscriptions to it. The rule's
-	 * options carry those products as label-only entries; the list the picker offers, and
-	 * that the CLI audit mirrors, does not.
+	 * scheduled or trashed, since the rule still matches subscriptions to it. A request
+	 * for those IDs names them as entries that cannot be picked; a search, which is what
+	 * the picker offers and the CLI audit mirrors, leaves them out.
 	 *
 	 * @group Access_Rules
 	 */
@@ -1118,9 +1112,9 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 			);
 		}
 
-		$rule_options = array_column( Access_Rules::get_access_rules()['subscription']['options'], null, 'value' );
+		$rule_options = array_column( Access_Rules::query_subscription_products_options( [ 'include' => [ 970, 971, 972 ] ] ), null, 'value' );
 
-		$this->assertSame( [ 970 ], array_column( Access_Rules::get_subscription_products_options(), 'value' ), 'The offered list leaves out scheduled and trashed products.' );
+		$this->assertSame( [ 970 ], array_column( Access_Rules::query_subscription_products_options( [ 'per_page' => 100 ] ), 'value' ), 'The offered list leaves out scheduled and trashed products.' );
 		$this->assertSame( [ 970, 971, 972 ], array_keys( $rule_options ) );
 		$this->assertArrayNotHasKey( 'selectable', $rule_options[970] );
 		$this->assertSame(
@@ -1154,47 +1148,10 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 		);
 		$variation_id = $this->create_variation_post( 980, 'Retired membership - Annual', '', 'trash' );
 
-		$rule_options = array_column( Access_Rules::get_access_rules()['subscription']['options'], null, 'value' );
+		$rule_options = array_column( Access_Rules::query_subscription_products_options( [ 'include' => [ 980, $variation_id ] ] ), null, 'value' );
 
 		$this->assertSame( 'Retired membership - Annual [trash]', $rule_options[ $variation_id ]['label'] ?? null );
 		$this->assertFalse( $rule_options[ $variation_id ]['selectable'] );
-	}
-
-	/**
-	 * The options are built once per request. `get_access_rules()` resolves every registered
-	 * rule's options callback on every call, and more than one admin screen localizes it, so
-	 * without the memo a request reaching it twice runs the full-catalog product query and
-	 * its variation query twice.
-	 *
-	 * @group Access_Rules
-	 */
-	public function test_get_subscription_products_options_is_memoized_per_request() {
-		wc_create_mock_product(
-			[
-				'id'   => 940,
-				'type' => 'subscription',
-				'name' => 'Supporter',
-			]
-		);
-		$first = Access_Rules::get_subscription_products_options();
-
-		wc_create_mock_product(
-			[
-				'id'   => 941,
-				'type' => 'subscription',
-				'name' => 'Patron',
-			]
-		);
-
-		$this->assertSame( $first, Access_Rules::get_subscription_products_options(), 'A second call within the request should reuse the built options.' );
-
-		Access_Rules::flush_product_options_memos();
-
-		$this->assertSame(
-			[ 940, 941 ],
-			array_column( Access_Rules::get_subscription_products_options(), 'value' ),
-			'Flushing the memo should rebuild the options.'
-		);
 	}
 
 	/**
@@ -1206,7 +1163,7 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 	 *
 	 * @group Access_Rules
 	 */
-	public function test_get_subscription_products_options_names_variations_of_a_renamed_parent() {
+	public function test_subscription_products_options_names_variations_of_a_renamed_parent() {
 		wc_create_mock_product(
 			[
 				'id'   => 925,
@@ -1218,7 +1175,7 @@ class Newspack_Test_Access_Rules extends WP_UnitTestCase {
 		$monthly_variation_id = $this->create_variation_post( 925, 'Supporter', 'Term: Monthly' );
 		$annual_variation_id  = $this->create_variation_post( 925, 'Supporter - Annual', 'Term: Annual' );
 
-		$options_by_value = array_column( Access_Rules::get_subscription_products_options(), 'label', 'value' );
+		$options_by_value = array_column( Access_Rules::query_subscription_products_options( [ 'per_page' => 100 ] ), 'label', 'value' );
 
 		$this->assertSame(
 			[

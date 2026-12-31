@@ -527,7 +527,7 @@ class Complimentary_Access_Reports {
 	private static function get_list_filter_value(): string {
 		$requested = self::get_requested_list_filter();
 		if ( '' === $requested ) {
-			return Content_Gate::is_newspack_feature_enabled() && self::has_stamped_records() ? 'exclude' : '';
+			return self::has_stamped_records() ? 'exclude' : '';
 		}
 		return 'all' === $requested ? '' : $requested;
 	}
@@ -560,13 +560,11 @@ class Complimentary_Access_Reports {
 	/**
 	 * Render the "Complimentary" filter above the subscription and order lists.
 	 *
-	 * Shown with content gates, where products can be flagged; the filter itself works anywhere.
-	 *
 	 * @param string $type  Order type or post type of the list.
 	 * @param string $which Which table nav, `top` or `bottom`.
 	 */
 	public static function render_list_filter( $type, $which = 'top' ): void {
-		if ( 'top' !== $which || ! in_array( $type, [ 'shop_order', 'shop_subscription' ], true ) || ! Content_Gate::is_newspack_feature_enabled() ) {
+		if ( 'top' !== $which || ! in_array( $type, [ 'shop_order', 'shop_subscription' ], true ) ) {
 			return;
 		}
 		$current = self::get_list_filter_value();

@@ -145,7 +145,7 @@ final class Subscribers_Filters {
 
 	/**
 	 * The WP_User_Query args that list readers: the reader roles, the search, the sort,
-	 * and the Newsletters filter.
+	 * and the Newsletters and Institution filters.
 	 *
 	 * No paging, and no `include` or `exclude`: the caller pages, and adds the sets
 	 * resolve() returns.
@@ -160,7 +160,10 @@ final class Subscribers_Filters {
 	 * args is filtered, the export's one per chunk included. It leaves a query
 	 * without the var alone.
 	 *
-	 * @param array $params The request's params. Reads `search`, `orderby`, `order` and `newsletter`.
+	 * The Institution filter works the same way, through `newspack_institutions`
+	 * and Institution_Readers::filter_user_query().
+	 *
+	 * @param array $params The request's params. Reads `search`, `orderby`, `order`, `newsletter` and `institution`.
 	 *
 	 * @return array
 	 */
@@ -188,6 +191,12 @@ final class Subscribers_Filters {
 		if ( $newsletter_values ) {
 			$query_args['newspack_newsletter_lists'] = $newsletter_values;
 			\add_action( 'pre_user_query', [ __CLASS__, 'filter_by_newsletter' ] );
+		}
+
+		$institution_ids = array_values( array_unique( array_filter( array_map( 'absint', array_filter( (array) ( $params['institution'] ?? null ), 'is_scalar' ) ) ) ) );
+		if ( $institution_ids ) {
+			$query_args['newspack_institutions'] = $institution_ids;
+			\add_action( 'pre_user_query', [ Institution_Readers::class, 'filter_user_query' ] );
 		}
 
 		return $query_args;
@@ -909,7 +918,7 @@ final class Subscribers_Filters {
 	 * @param int $user_id The reader's user ID.
 	 *
 	 * @return array<int,array{subscription:\WC_Subscription,access_through:string,group_name:string}> In subscription-ID order.
-	 *               access_through is 'owner', 'gift recipient' or 'group member'; group_name is '' for a non-group subscription.
+	 *               access_through is a value from Subscription_Readers::readers(); group_name is '' for a non-group subscription.
 	 */
 	public function reader_subscriptions( int $user_id ): array {
 		if ( ! function_exists( 'wcs_get_users_subscriptions' ) || ! function_exists( 'wcs_get_subscription' ) ) {

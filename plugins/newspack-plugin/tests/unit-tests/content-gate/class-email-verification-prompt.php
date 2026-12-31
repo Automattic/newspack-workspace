@@ -35,9 +35,6 @@ class Test_Email_Verification_Prompt extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
 	}
 

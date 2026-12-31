@@ -7,7 +7,7 @@
  * sites routinely reuse names like "Annual" or "Monthly" across legacy and current
  * product tiers. Tokens are therefore rendered as `<name> (#<id>)`, so that every token
  * identifies exactly one option, the ID is visible when verifying a gate's
- * configuration, and typing an ID narrows the suggestions — while the name stays the
+ * configuration, and typing an ID finds its option — while the name stays the
  * part that reads first.
  *
  * This also keeps selection round-tripping correct. Tokens travel through
@@ -38,23 +38,28 @@ import type { FormTokenField } from '@wordpress/components';
  * `grants_nobody` marks an option that can match no reader: an institution with no access
  * rules. It stays selectable, and its token says so.
  */
-export type AccessRuleOption = { value: string | number; label: string; ineligible?: boolean; selectable?: boolean; grants_nobody?: boolean };
+export type AccessRuleOption = {
+	value: string | number;
+	label: string;
+	ineligible?: boolean;
+	selectable?: boolean;
+	grants_nobody?: boolean;
+};
 
 export type TokenItem = Exclude< NonNullable< ComponentProps< typeof FormTokenField >[ 'value' ] >[ number ], string >;
 
 /**
- * How many suggestions a picker renders when nothing has been typed.
+ * How many suggestions a picker over a list localised with the page renders when nothing
+ * has been typed. A rule with fetched options is searched on the server instead and never
+ * holds more than a page of them.
  *
  * `FormTokenField` defaults to 100, which is a display cap rather than a fetch cap: it
  * ranks by the typed query before slicing, so an option past the cap is still reachable
  * by name or ID. But with `__experimentalExpandOnFocus` the unfiltered list is what a
- * publisher sees on focus, and a site with more than 100 institutions read that as the
- * rest not existing. This raises the cap far enough that browsing works at realistic list
- * sizes while still bounding the DOM — the suggestion list is not virtualised, so it
+ * publisher sees on focus, and a list of more than 100 read as the rest not existing.
+ * This raises the cap far enough that browsing works at realistic list sizes while still
+ * bounding the DOM — the suggestion list is not virtualised, so it
  * renders one node per suggestion. Past it, an option is reached by typing its name or ID.
- *
- * This moves the cliff rather than removing it. NPPD-2132 removes it, by making the picker
- * query the server as the publisher types instead of rendering a whole list up front.
  */
 export const MAX_OPTION_SUGGESTIONS = 500;
 
@@ -376,14 +381,48 @@ export function getAccessRuleTokenFieldMessages( slug: string ) {
 /**
  * Notice for a rule whose fetched options could not be loaded.
  *
- * The picker falls back to the list localised with the page, which was complete when the
- * page loaded and is the better fallback — but it may no longer name every item, and a
- * publisher editing against it should be told so rather than left to assume otherwise.
+ * The values the rule stores are kept and still saved, but some may show without a name
+ * and the suggestions may be missing, and a publisher should be told why.
  *
  * @return The notice text.
  */
 export function getAccessRuleOptionsFetchFailedNotice(): string {
-	return __( 'Failed to load options. The list may be outdated.', 'newspack-plugin' );
+	return __(
+		'Failed to load options. Some names or suggestions may be missing. The saved values are not affected. Search again, or reload the page, to retry.',
+		'newspack-plugin'
+	);
+}
+
+/**
+ * The line under a picker that shows fewer options than there are.
+ *
+ * @param isSearch Whether the options shown answer something the publisher typed.
+ *
+ * @return The notice text.
+ */
+export function getMoreAccessRuleOptionsNotice( isSearch: boolean ): string {
+	return isSearch
+		? __( 'Showing the first matches. Type more of the name, or the ID, to narrow the list.', 'newspack-plugin' )
+		: __( 'Showing the first options. Search by name or ID to find the rest.', 'newspack-plugin' );
+}
+
+/**
+ * What a picker says while the search for what was typed has no answer yet.
+ *
+ * @return The notice text.
+ */
+export function getAccessRuleOptionsSearchingNotice(): string {
+	return __( 'Searching…', 'newspack-plugin' );
+}
+
+/**
+ * What the field says when input is committed before its search has answered: the input
+ * was not taken, and when to try again.
+ *
+ * @return The message.
+ */
+export function getAccessRuleOptionsStillSearchingMessage(): string {
+	return __( 'Still searching. Press Enter again when the results appear.', 'newspack-plugin' );
 }
 
 /**

@@ -76,10 +76,6 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 		if ( ! post_type_exists( \Newspack\Newsletters\Subscription_Lists::CPT ) ) {
 			register_post_type( \Newspack\Newsletters\Subscription_Lists::CPT );
 		}
-		// The wizard rides the Access Control feature flag; enable it so its routes register.
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	/**
@@ -2350,6 +2346,36 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 		);
 		$this->assertSame( [ 'vip', 'lapsed' ], $tags_by_id[ $json_reader ], 'A JSON-encoded value is decoded, and duplicates collapse.' );
 		$this->assertSame( [], $tags_by_id[ $bare_reader ] );
+	}
+
+	/**
+	 * The Institution filter lists the readers an institution covers, and each
+	 * row names the institution and the rule that covers the reader.
+	 */
+	public function test_institution_filter_lists_covered_readers_with_the_covering_rule() {
+		$this->login_admin();
+		$verified_reader   = $this->create_reader( 'Verified' );
+		$unverified_reader = $this->create_reader( 'Unverified' );
+		update_user_meta( $verified_reader, \Newspack\Reader_Activation::EMAIL_VERIFIED, true );
+		// The fixture readers all have an address on test.com.
+		$institution_id = \Newspack\Institution::create( 'Example University', '', [ 'email_domain' => 'test.com' ] );
+		\Newspack\Institution_Readers::queue( $institution_id );
+		\Newspack\Institution_Readers::run();
+
+		$this->assertSame( [ $verified_reader ], $this->filtered_ids( [ 'institution' => [ $institution_id ] ] ) );
+
+		$institutions_by_id = array_column( $this->dispatch()->get_data()['items'], 'institutions', 'id' );
+		$this->assertSame(
+			[
+				[
+					'id'    => $institution_id,
+					'title' => 'Example University',
+					'rule'  => 'email_domain',
+				],
+			],
+			$institutions_by_id[ $verified_reader ]
+		);
+		$this->assertSame( [], $institutions_by_id[ $unverified_reader ] );
 	}
 
 	/**

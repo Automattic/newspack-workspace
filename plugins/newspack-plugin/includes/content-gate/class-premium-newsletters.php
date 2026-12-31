@@ -87,6 +87,23 @@ class Premium_Newsletters {
 	const MAX_QUEUE_SIZE = 500;
 
 	/**
+	 * How many times a reader's access check is tried before it is given up on.
+	 * A check that fails stays queued for the next scheduled run, so with hourly
+	 * runs this rides out an ESP outage of about four hours.
+	 */
+	const MAX_CHECK_ATTEMPTS = 5;
+
+	/**
+	 * Code of the failed access checks in the Newspack log.
+	 */
+	const FAILED_CHECK_LOG_CODE = 'newspack_premium_newsletters_access_check';
+
+	/**
+	 * Seconds a queue change waits for another request's change to finish.
+	 */
+	const QUEUE_LOCK_WAIT = 5;
+
+	/**
 	 * Queue-entry source tags. Each access-check queue entry records which event
 	 * enqueued it so that downstream logic (e.g. consulting the renewal snapshot)
 	 * can be scoped to the originating event instead of leaking into unrelated
@@ -238,6 +255,7 @@ class Premium_Newsletters {
 		// naming them, so the membership write itself has to trigger their check.
 		add_action( 'added_user_meta', [ __CLASS__, 'maybe_enqueue_group_membership_check' ], 10, 3 );
 		add_action( 'deleted_user_meta', [ __CLASS__, 'maybe_enqueue_group_membership_check' ], 10, 3 );
+		add_action( 'newspack_group_subscription_owner_seat_changed', [ __CLASS__, 'handle_owner_seat_changed' ], 10, 2 );
 
 		// Nor does handing a gift to another reader, or turning a group on or off.
 		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'handle_readers_changed' ], 10, 3 );
@@ -1058,7 +1076,11 @@ class Premium_Newsletters {
 	 * @param string   $context The context of the action.
 	 *
 	 * @return bool|\WP_Error True when there was nothing to do or the contacts API
-	 *                       reported success, WP_Error from the contacts API on failure.
+	 *                       reported success, WP_Error when the ESP could not say
+	 *                       which lists the reader is on or refused the change, or
+	 *                       when the provider can't change lists at all. That
+	 *                       last error means nothing reached the ESP, and that
+	 *                       trying again would fail the same way.
 	 */
 	private static function add_and_remove_lists( $email, $lists_to_add, $lists_to_remove, $context = 'Updating premium newsletter lists' ) {
 		if ( ! self::is_newsletters_available() ) {
@@ -1067,11 +1089,29 @@ class Premium_Newsletters {
 		if ( empty( $lists_to_add ) && empty( $lists_to_remove ) ) {
 			return true;
 		}
+		if ( ! Newspack_Newsletters_Subscription::has_subscription_management() ) {
+			return new \WP_Error( Reader_Activation\Integrations\ESP::LIST_MANAGEMENT_UNSUPPORTED_ERROR_CODE, 'The email service provider cannot change a contact\'s lists.' );
+		}
 		$lists_to_add    = array_map( [ __CLASS__, 'get_public_id' ], $lists_to_add );
 		$lists_to_remove = array_map( [ __CLASS__, 'get_public_id' ], $lists_to_remove );
 		$current_lists   = Newspack_Newsletters_Subscription::get_contact_lists( $email );
+		if ( is_wp_error( $current_lists ) ) {
+			return $current_lists;
+		}
 		if ( ! is_array( $current_lists ) ) {
 			$current_lists = [];
+		}
+		// Providers answer a failed lookup with an empty list, the same as for a
+		// reader they have no contact for. Removing nothing is right only for the
+		// second, so a reader who seems to be on no list is looked up by contact.
+		// This catches a provider that is down for both requests. It does not catch
+		// a list request that fails after the contact was found, as ActiveCampaign's
+		// separate one can: only the provider can report that.
+		if ( empty( $current_lists ) && ! empty( array_filter( $lists_to_remove ) ) ) {
+			$contact = Newspack_Newsletters_Subscription::get_contact_data( $email );
+			if ( is_wp_error( $contact ) && ! self::is_contact_not_found_error( $contact ) ) {
+				return $contact;
+			}
 		}
 
 		// No need to add the user to lists they are already subscribed to.
@@ -1085,6 +1125,24 @@ class Premium_Newsletters {
 		}
 
 		return Newspack_Newsletters_Contacts::add_and_remove_lists( $email, $lists_to_add, $lists_to_remove, $context );
+	}
+
+	/**
+	 * Whether an error from the ESP's contact lookup means it has no such contact,
+	 * not that the lookup failed.
+	 *
+	 * Mailchimp, ActiveCampaign and Constant Contact each use their own code
+	 * for it, and all three end in `_contact_not_found`. A provider with no such
+	 * code has every lookup error treated as a failure. The same codes are listed
+	 * one by one in Reader_Activation\Integrations\ESP, so a new provider's code
+	 * goes there too.
+	 *
+	 * @param \WP_Error $error The error the contact lookup returned.
+	 *
+	 * @return bool
+	 */
+	public static function is_contact_not_found_error( \WP_Error $error ): bool {
+		return str_ends_with( (string) $error->get_error_code(), '_contact_not_found' );
 	}
 
 	/**
@@ -1345,20 +1403,23 @@ class Premium_Newsletters {
 	 *                        the check may add; for SOURCE_RENEWAL they are added
 	 *                        even though the renewal snapshot cannot name them.
 	 *
-	 * @return void
+	 * @return true|\WP_Error True when the reader's lists are as they should be,
+	 *                        WP_Error when the ESP failed and the check has to run
+	 *                        again, or when the provider can't change lists at
+	 *                        all: see add_and_remove_lists().
 	 */
 	private static function check_access( $user_id, $source = '', $lists = [] ) {
 		// Bail before any per-user or per-list lookup: see is_access_control_active().
 		if ( ! self::is_access_control_active() ) {
-			return;
+			return true;
 		}
 		$user = get_user_by( 'id', $user_id );
 		if ( ! $user ) {
-			return;
+			return true;
 		}
 		$restricted_lists = self::get_restricted_lists() ?? [];
 		if ( empty( $restricted_lists ) ) {
-			return;
+			return true;
 		}
 		$is_renewal_check = self::SOURCE_RENEWAL === $source;
 		$subscribed_lists = $is_renewal_check
@@ -1448,10 +1509,11 @@ class Premium_Newsletters {
 		if ( $is_renewal_check && ! is_wp_error( $result ) ) {
 			delete_user_meta( $user_id, self::SUBSCRIBED_LISTS_META_KEY );
 		}
+		return is_wp_error( $result ) ? $result : true;
 	}
 
 	/**
-	 * Normalize a queue entry into [ user_id, source, lists ].
+	 * Normalize a queue entry into [ user_id, source, lists, attempts ].
 	 *
 	 * Entries persisted by older versions of this class were bare integers; current
 	 * entries are arrays carrying the originating event source. This helper hides
@@ -1459,15 +1521,61 @@ class Premium_Newsletters {
 	 *
 	 * @param mixed $entry Queue entry.
 	 *
-	 * @return array{0:int,1:string,2:int[]} [ user_id, source, lists ]. user_id is 0 for
-	 *                                       invalid entries; lists holds the lists
-	 *                                       the reader gained from integration data.
+	 * @return array{0:int,1:string,2:int[],3:int} [ user_id, source, lists, attempts ].
+	 *                                             user_id is 0 for invalid entries;
+	 *                                             lists holds the lists the reader
+	 *                                             gained from integration data;
+	 *                                             attempts counts the checks that
+	 *                                             failed for this entry.
 	 */
-	private static function normalize_queue_entry( $entry ) {
+	private static function normalize_queue_entry( mixed $entry ): array {
 		if ( is_array( $entry ) ) {
-			return [ (int) ( $entry['user_id'] ?? 0 ), (string) ( $entry['source'] ?? '' ), array_map( 'intval', (array) ( $entry['lists'] ?? [] ) ) ];
+			return [
+				(int) ( $entry['user_id'] ?? 0 ),
+				(string) ( $entry['source'] ?? '' ),
+				array_map( 'intval', (array) ( $entry['lists'] ?? [] ) ),
+				max( 0, (int) ( $entry['attempts'] ?? 0 ) ),
+			];
 		}
-		return [ (int) $entry, '', [] ];
+		return [ (int) $entry, '', [], 0 ];
+	}
+
+	/**
+	 * Name of the database lock that guards the queue. Lock names are shared by
+	 * every site on the database server, so it includes this site's options table.
+	 *
+	 * @return string
+	 */
+	private static function get_queue_lock_name(): string {
+		global $wpdb;
+		return 'newspack_pn_queue_' . md5( DB_NAME . $wpdb->options );
+	}
+
+	/**
+	 * Change the queue while no other request can.
+	 *
+	 * The queue is one option, so every change reads it, edits it and writes it
+	 * back. Two requests doing that at the same moment, such as several orders
+	 * completing together, would each write back a copy without the other's
+	 * reader. The lock makes them take turns. A request that can't get it in time
+	 * changes the queue anyway: dropping its own reader for certain is worse than
+	 * the chance of overwriting another.
+	 *
+	 * @param callable $change Reads and writes the queue.
+	 *
+	 * @return mixed What $change returns.
+	 */
+	private static function with_queue_lock( callable $change ): mixed {
+		global $wpdb;
+		$lock_name = self::get_queue_lock_name();
+		$is_locked = '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', $lock_name, self::QUEUE_LOCK_WAIT ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		try {
+			return $change();
+		} finally {
+			if ( $is_locked ) {
+				$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $lock_name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+		}
 	}
 
 	/**
@@ -1498,16 +1606,20 @@ class Premium_Newsletters {
 	 *                    normalize_queue_entry().
 	 */
 	private static function take_from_queue( int $user_id ): ?array {
-		$queue = self::read_queue();
-		foreach ( $queue as $index => $queued_entry ) {
-			$entry = self::normalize_queue_entry( $queued_entry );
-			if ( $entry[0] === $user_id ) {
-				unset( $queue[ $index ] );
-				update_option( self::QUEUE_OPTION, array_values( $queue ), false );
-				return $entry;
+		return self::with_queue_lock(
+			static function () use ( $user_id ) {
+				$queue = self::read_queue();
+				foreach ( $queue as $index => $queued_entry ) {
+					$entry = self::normalize_queue_entry( $queued_entry );
+					if ( $entry[0] === $user_id ) {
+						unset( $queue[ $index ] );
+						update_option( self::QUEUE_OPTION, array_values( $queue ), false );
+						return $entry;
+					}
+				}
+				return null;
 			}
-		}
-		return null;
+		);
 	}
 
 	/**
@@ -1541,14 +1653,22 @@ class Premium_Newsletters {
 	 * snapshot, which never holds a list gained since, so the gained lists are
 	 * kept on whichever entry survives until a renewal check can use them.
 	 *
+	 * A check that failed comes back through here with its attempts so far, and
+	 * meets whatever was queued for its reader meanwhile on the same terms. The
+	 * count belongs to one event: whenever a failed check and a newer event for
+	 * the same reader meet, whichever entry survives starts counting again. A
+	 * check that has used up its attempts is queued only when it meets one.
+	 *
 	 * @param int[]  $user_ids The IDs of the users to schedule the access check for.
 	 * @param string $source   Source event tag (one of the SOURCE_* constants, or
 	 *                         empty string for an untagged enqueue).
 	 * @param int[]  $lists    For SOURCE_INTEGRATION_ACCESS_GAINED, the lists gained.
+	 *                         For a failed check, the lists its entry carried.
+	 * @param int    $attempts For a failed check, how many times it has failed.
 	 *
 	 * @return void
 	 */
-	private static function add_users_to_queue( array $user_ids, string $source = '', array $lists = [] ): void {
+	private static function add_users_to_queue( array $user_ids, string $source = '', array $lists = [], int $attempts = 0 ): void {
 		// Guarded at the chokepoint rather than per handler: the renewal handler
 		// reaches this directly rather than through maybe_enqueue_access_check(), and
 		// any new entry point would otherwise have to remember on its own. Nothing
@@ -1561,7 +1681,25 @@ class Premium_Newsletters {
 		if ( empty( $user_ids ) ) {
 			return;
 		}
+		self::with_queue_lock(
+			static function () use ( $user_ids, $source, $lists, $attempts ) {
+				self::merge_into_queue( $user_ids, $source, $lists, $attempts );
+			}
+		);
+	}
 
+	/**
+	 * Read the queue, merge entries for the given users into it and write it back.
+	 * See add_users_to_queue(), which calls this while it holds the queue's lock.
+	 *
+	 * @param int[]  $user_ids User IDs, already validated.
+	 * @param string $source   Source event tag.
+	 * @param int[]  $lists    Lists the entry carries.
+	 * @param int    $attempts How many times the check has failed.
+	 *
+	 * @return void
+	 */
+	private static function merge_into_queue( array $user_ids, string $source, array $lists, int $attempts ): void {
 		$queue = self::read_queue();
 
 		foreach ( $user_ids as $user_id ) {
@@ -1581,7 +1719,7 @@ class Premium_Newsletters {
 
 			// Gained lists stay with whichever entry survives: a renewal check queued
 			// later needs them, however many other entries came between.
-			$gained_lists = self::SOURCE_INTEGRATION_ACCESS_GAINED === $source ? array_map( 'intval', $lists ) : [];
+			$gained_lists = self::SOURCE_INTEGRATION_ACCESS_GAINED === $source || $attempts ? array_map( 'intval', $lists ) : [];
 			$gained_lists = array_values( array_unique( array_merge( $existing_lists, $gained_lists ) ) );
 			$new_entry    = [
 				'user_id' => $user_id,
@@ -1592,6 +1730,12 @@ class Premium_Newsletters {
 			}
 
 			if ( null === $existing_index ) {
+				if ( $attempts >= self::MAX_CHECK_ATTEMPTS ) {
+					continue;
+				}
+				if ( $attempts ) {
+					$new_entry['attempts'] = $attempts;
+				}
 				$queue[] = $new_entry;
 			} elseif ( self::SOURCE_INTEGRATION_ACCESS_GAINED === $source ) {
 				if ( self::SOURCE_INTEGRATION_ACCESS_GAINED !== $existing_source && ! self::is_remove_only_source( $existing_source ) ) {
@@ -1604,6 +1748,13 @@ class Premium_Newsletters {
 				// Never downgrade an existing renewal entry, and never let a remove-only
 				// entry replace a check that can add lists.
 				$queue[ $existing_index ] = $new_entry;
+			} elseif ( $attempts && $gained_lists !== $existing_lists && is_array( $queue[ $existing_index ] ) ) {
+				// The entry queued since the failed check started outranks it, and
+				// takes over the gained lists it carried.
+				$queue[ $existing_index ]['lists'] = $gained_lists;
+			}
+			if ( null !== $existing_index && is_array( $queue[ $existing_index ] ) ) {
+				unset( $queue[ $existing_index ]['attempts'] );
 			}
 		}
 
@@ -1716,8 +1867,10 @@ class Premium_Newsletters {
 	 *
 	 * Each entry is processed in its own try/catch so a single bad entry (e.g. a
 	 * deleted list post referenced from the restriction rules) cannot abort the
-	 * rest of the batch. If a transient ESP failure occurs check_access() leaves the
-	 * renewal snapshot in place so the next enqueue for that user still respects it.
+	 * rest of the batch. A check that fails, because the ESP did or because it
+	 * threw, goes back on the queue for a later run: see handle_failed_check().
+	 * check_access() leaves the renewal snapshot in place meanwhile, so the retry
+	 * still respects it.
 	 *
 	 * @param int[] $skip_user_ids Readers whose entries stay in the queue.
 	 *
@@ -1732,21 +1885,55 @@ class Premium_Newsletters {
 			if ( ! $user_id || ! $entry ) {
 				continue;
 			}
-			[ , $source, $lists ] = $entry;
+			[ , $source, $lists, $attempts ] = $entry;
 			try {
-				self::check_access( $user_id, $source, $lists );
+				$result  = self::check_access( $user_id, $source, $lists );
+				$failure = is_wp_error( $result ) && Reader_Activation\Integrations\ESP::LIST_MANAGEMENT_UNSUPPORTED_ERROR_CODE !== $result->get_error_code() ? $result->get_error_message() : null;
 			} catch ( \Throwable $e ) {
-				Logger::log(
-					sprintf(
-						'Access check for user %d failed: %s',
-						$user_id,
-						$e->getMessage()
-					),
-					'PREMIUM-NEWSLETTERS'
-				);
+				$failure = $e->getMessage();
+			}
+			if ( null !== $failure ) {
+				self::handle_failed_check( $user_id, $source, $lists, $attempts + 1, $failure );
 			}
 		}
 		return $user_ids;
+	}
+
+	/**
+	 * Log a failed access check and hand it back to the queue, which drops a
+	 * check that has used up its attempts: see add_users_to_queue().
+	 *
+	 * Every failure goes to the persistent Newspack log, under the reader's
+	 * address: a reader who lost access stays on a paid list while their check
+	 * fails, and nothing else reports it.
+	 *
+	 * @param int    $user_id  Reader whose check failed.
+	 * @param string $source   Source event tag of the failed entry.
+	 * @param int[]  $lists    Lists the failed entry carried.
+	 * @param int    $attempts How many times the check has failed, this one included.
+	 * @param string $reason   What went wrong.
+	 *
+	 * @return void
+	 */
+	private static function handle_failed_check( int $user_id, string $source, array $lists, int $attempts, string $reason ): void {
+		$gives_up = $attempts >= self::MAX_CHECK_ATTEMPTS;
+		$message  = $gives_up
+			? sprintf( 'Premium newsletter access check for user %1$d failed %2$d times and will not run again unless a newer event queues one. Their lists at the ESP may not match their access. Last error: %3$s', $user_id, $attempts, $reason )
+			: sprintf( 'Premium newsletter access check for user %1$d failed (attempt %2$d of %3$d) and will run again: %4$s', $user_id, $attempts, self::MAX_CHECK_ATTEMPTS, $reason );
+		Logger::error( $message, 'PREMIUM-NEWSLETTERS' );
+		$user = get_user_by( 'id', $user_id );
+		Logger::newspack_log(
+			self::FAILED_CHECK_LOG_CODE,
+			$message,
+			[
+				'file'       => 'newspack_premium_newsletters',
+				'user_email' => $user ? $user->user_email : '',
+			],
+			'error'
+		);
+		// A check that has given up is still merged: an event queued for the reader
+		// since may be weaker, and must not lose what this one could do.
+		self::add_users_to_queue( [ $user_id ], $source, $lists, $attempts );
 	}
 
 	/**
@@ -1898,7 +2085,7 @@ class Premium_Newsletters {
 		);
 		// An access check that ran while the modal was open has already added them.
 		$removed = self::add_and_remove_lists( $reader->user_email, [], $declined, 'Premium newsletter declined in the sign-up modal' );
-		if ( is_wp_error( $removed ) ) {
+		if ( is_wp_error( $removed ) && Reader_Activation\Integrations\ESP::LIST_MANAGEMENT_UNSUPPORTED_ERROR_CODE !== $removed->get_error_code() ) {
 			Logger::error( sprintf( 'Could not take reader %d off the newsletters they declined: %s', $reader->ID, $removed->get_error_message() ), 'PREMIUM-NEWSLETTERS' );
 		}
 	}
@@ -2256,6 +2443,16 @@ class Premium_Newsletters {
 			return;
 		}
 		self::add_user_to_queue( (int) $user_id, self::SOURCE_GROUP_MEMBERSHIP );
+	}
+
+	/**
+	 * Queue an access check for a group's owner who took a seat or gave theirs up.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $owner_id     The owner.
+	 */
+	public static function handle_owner_seat_changed( $subscription, $owner_id ): void {
+		self::add_user_to_queue( (int) $owner_id, self::SOURCE_GROUP_MEMBERSHIP );
 	}
 
 	/**

@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Group_Subscription;
 use Newspack\Subscription_Readers;
 
 require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
@@ -70,6 +71,19 @@ class Newspack_Test_Subscription_Readers extends WP_UnitTestCase {
 			],
 			Subscription_Readers::readers( $subscription, Subscription_Readers::group( $subscription ) )
 		);
+	}
+
+	/**
+	 * A group's owner with no seat keeps their row, for the print list, under a value
+	 * that doesn't claim access.
+	 */
+	public function test_readers_group_owner_without_a_seat() {
+		$fixtures     = $this->seed_export_fixtures();
+		$subscription = wcs_get_subscription( $fixtures['subscriptions']['heidi_group'] );
+		Group_Subscription::set_owner_seat( $subscription, false );
+
+		$readers = Subscription_Readers::readers( $subscription, Subscription_Readers::group( $subscription ) );
+		$this->assertSame( 'owner (no seat)', $readers[ $fixtures['users']['heidi'] ] );
 	}
 
 	/**

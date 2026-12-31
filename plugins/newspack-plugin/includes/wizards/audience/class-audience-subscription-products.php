@@ -219,11 +219,10 @@ class Audience_Subscription_Products extends Wizard {
 	 */
 	public function api_get_products() {
 		$response = [
-			'products'                    => [],
-			'currency'                    => self::get_currency(),
-			'policy_source_is_mock'       => Subscription_Policy_Resolver::IS_MOCK,
-			'available_categories'        => self::get_all_product_categories(),
-			'group_subscriptions_enabled' => self::group_subscription_available(),
+			'products'              => [],
+			'currency'              => self::get_currency(),
+			'policy_source_is_mock' => Subscription_Policy_Resolver::IS_MOCK,
+			'available_categories'  => self::get_all_product_categories(),
 		];
 
 		if ( ! function_exists( 'wc_get_products' ) ) {
@@ -453,20 +452,6 @@ class Audience_Subscription_Products extends Wizard {
 	const BILLING_PERIOD_ATTRIBUTE_NAME = 'Billing period';
 
 	/**
-	 * Whether the group-subscription (multi-seat) feature is available.
-	 *
-	 * The canonical product editor only exposes the group-subscription fields when this
-	 * content-gate feature is enabled ({@see Group_Subscription_Settings}), while the
-	 * enforcement layer honors the meta regardless — so this wizard must not write the
-	 * group meta unless the feature is on.
-	 *
-	 * @return bool
-	 */
-	private static function group_subscription_available() {
-		return class_exists( 'Newspack\Content_Gate' ) && Content_Gate::is_newspack_feature_enabled();
-	}
-
-	/**
 	 * The variation attribute key for the plan-selection ("Billing period") attribute.
 	 *
 	 * WooCommerce derives a variation attribute's key from `sanitize_title()` of its name, so the
@@ -659,7 +644,7 @@ class Audience_Subscription_Products extends Wizard {
 		$product->update_meta_data( '_subscription_period_interval', $interval );
 		$product->update_meta_data( '_subscription_length', 0 );
 		self::set_donation_flag( $product, $is_donation );
-		if ( self::group_subscription_available() && ! empty( $params['is_group_subscription'] ) ) {
+		if ( ! empty( $params['is_group_subscription'] ) ) {
 			$product->update_meta_data( self::GROUP_ENABLED_META, wc_bool_to_string( true ) );
 			$product->update_meta_data( self::GROUP_LIMIT_META, isset( $params['group_member_limit'] ) ? max( 0, (int) $params['group_member_limit'] ) : 0 );
 		}
@@ -745,7 +730,7 @@ class Audience_Subscription_Products extends Wizard {
 			$variation->update_meta_data( '_subscription_period', $plan['period'] );
 			$variation->update_meta_data( '_subscription_period_interval', $plan['interval'] );
 			$variation->update_meta_data( '_subscription_length', 0 );
-			if ( self::group_subscription_available() && $plan['group_enabled'] ) {
+			if ( $plan['group_enabled'] ) {
 				$variation->update_meta_data( self::GROUP_ENABLED_META, wc_bool_to_string( true ) );
 				$variation->update_meta_data( self::GROUP_LIMIT_META, $plan['group_limit'] );
 			}
@@ -901,11 +886,9 @@ class Audience_Subscription_Products extends Wizard {
 			$product->update_meta_data( '_subscription_price', wc_format_decimal( $price ) );
 			$product->update_meta_data( '_subscription_period', $period );
 			$product->update_meta_data( '_subscription_period_interval', $interval );
-			if ( self::group_subscription_available() ) {
-				$product->update_meta_data( self::GROUP_ENABLED_META, wc_bool_to_string( ! empty( $params['is_group_subscription'] ) ) );
-				if ( ! empty( $params['is_group_subscription'] ) ) {
-					$product->update_meta_data( self::GROUP_LIMIT_META, isset( $params['group_member_limit'] ) ? max( 0, (int) $params['group_member_limit'] ) : 0 );
-				}
+			$product->update_meta_data( self::GROUP_ENABLED_META, wc_bool_to_string( ! empty( $params['is_group_subscription'] ) ) );
+			if ( ! empty( $params['is_group_subscription'] ) ) {
+				$product->update_meta_data( self::GROUP_LIMIT_META, isset( $params['group_member_limit'] ) ? max( 0, (int) $params['group_member_limit'] ) : 0 );
 			}
 			$product->save();
 		}
@@ -1040,7 +1023,7 @@ class Audience_Subscription_Products extends Wizard {
 			// Preserve divergent group settings on existing variations (see above); new variations
 			// (no id yet) always take the submitted value.
 			$preserve_group_settings = $plan['id'] && $group_settings_diverge;
-			if ( self::group_subscription_available() && ! $preserve_group_settings ) {
+			if ( ! $preserve_group_settings ) {
 				$variation->update_meta_data( self::GROUP_ENABLED_META, wc_bool_to_string( $plan['group_enabled'] ) );
 				if ( $plan['group_enabled'] ) {
 					$variation->update_meta_data( self::GROUP_LIMIT_META, $plan['group_limit'] );

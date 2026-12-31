@@ -135,7 +135,7 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 	 * it must be true for a gated post even for users who themselves have access.
 	 */
 	public function test_post_has_restrictions_reflects_gates() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$gated_post_id = self::factory()->post->create();
 
 		$this->assertFalse(
@@ -167,7 +167,7 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 	 * A post exempted from access control has no restrictions.
 	 */
 	public function test_post_has_restrictions_respects_exemption() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$exempt_post_id = self::factory()->post->create();
 		$this->create_regwall_gate_for_posts();
 		update_post_meta( $exempt_post_id, Content_Restriction_Control::IS_EXEMPT_META_KEY, true );
@@ -184,7 +184,7 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 	 * while Access Control enforces nothing. Pins parity with is_post_restricted().
 	 */
 	public function test_post_has_restrictions_stands_down_when_gating_inactive() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$gated_post_id = self::factory()->post->create();
 		$this->create_regwall_gate_for_posts();
 
@@ -205,7 +205,7 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 	/**
 	 * (Re)register meta + strip filters for a test.
 	 */
-	private function enable_gates_and_register() {
+	private function register_exemption_meta() {
 		Content_Restriction_Control::register_meta();
 		rest_get_server(); // Ensure REST server + core routes are initialized.
 	}
@@ -215,7 +215,7 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 	 * meta should simply be dropped instead of hard-failing the whole save.
 	 */
 	public function test_lower_role_save_with_exempt_meta_is_not_blocked() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$author  = self::factory()->user->create( [ 'role' => 'contributor' ] );
 		$post_id = self::factory()->post->create(
 			[
@@ -244,7 +244,7 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 	 * exempt meta via a REST save.
 	 */
 	public function test_editor_can_still_set_exempt_meta() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$editor  = self::factory()->user->create( [ 'role' => 'editor' ] );
 		$post_id = self::factory()->post->create( [ 'post_type' => 'post' ] );
 		wp_set_current_user( $editor );
@@ -267,7 +267,7 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 	 * That stale value must not undo the exemption the toggle just saved.
 	 */
 	public function test_custom_fields_form_cannot_undo_the_exemption() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		require_once ABSPATH . 'wp-admin/includes/post.php';
 		$editor  = self::factory()->user->create( [ 'role' => 'editor' ] );
 		$post_id = self::factory()->post->create( [ 'post_type' => 'post' ] );
@@ -312,7 +312,7 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 	 * whoever can edit other people's posts.
 	 */
 	public function test_skipping_access_checks_does_not_grant_the_exempt_meta() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$author  = self::factory()->user->create( [ 'role' => 'author' ] );
 		$post_id = self::factory()->post->create(
 			[
@@ -345,7 +345,7 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 	 * not it can edit that post.
 	 */
 	public function test_accounts_that_skip_access_checks_read_gated_posts() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$this->create_paid_gate_for( [ 'post' ] );
 		$post_id    = self::factory()->post->create();
 		$held_id    = self::factory()->user->create( [ 'role' => 'author' ] );
@@ -366,7 +366,7 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 	 * Staff are never gated, including on a post type they cannot edit.
 	 */
 	public function test_staff_read_gated_posts_of_a_type_they_cannot_edit() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		register_post_type(
 			'np_test_locked',
 			[
@@ -397,7 +397,7 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 	 * would have no way through.
 	 */
 	public function test_verification_wall_holds_readers_only() {
-		$this->enable_gates_and_register();
+		$this->register_exemption_meta();
 		$gate          = Content_Gate::get_gate( $this->create_regwall_gate_for_posts( true ) );
 		$is_restricted = function ( $user_id ) use ( $gate ) {
 			return Content_Restriction_Control::evaluate_gate( $gate, $user_id )['restricted'];

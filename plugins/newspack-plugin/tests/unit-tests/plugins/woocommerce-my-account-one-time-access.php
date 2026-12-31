@@ -63,9 +63,6 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		global $orders_database, $subscriptions_database;
 		$orders_database        = [];
 		$subscriptions_database = [];

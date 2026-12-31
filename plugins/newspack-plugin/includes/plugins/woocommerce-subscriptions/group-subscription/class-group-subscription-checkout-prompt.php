@@ -39,10 +39,6 @@ class Group_Subscription_Checkout_Prompt {
 	 * Register hooks.
 	 */
 	public static function init(): void {
-		// The group page this prompt links to exists only behind the Access Control feature flag.
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 		\add_action( 'woocommerce_before_thankyou', [ __CLASS__, 'render_for_order_id' ], 10, 1 );
 		// The modal checkout replaces WooCommerce's thank-you template, so the hook above
 		// never fires inside the modal. Its template fires this one only for a valid order key.

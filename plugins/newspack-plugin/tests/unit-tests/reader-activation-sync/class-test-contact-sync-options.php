@@ -46,11 +46,8 @@ class Test_Contact_Sync_Options extends WP_UnitTestCase {
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
-		// Feature flag + sync-allowed constants. Defines leak process-wide, but
-		// these only *enable* behavior so they can't neutralize other tests.
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
+		// Defines leak process-wide, but these only *enable* syncing, so they can't
+		// neutralize other tests.
 		if ( ! defined( 'NEWSPACK_ALLOW_READER_SYNC' ) ) {
 			define( 'NEWSPACK_ALLOW_READER_SYNC', true );
 		}

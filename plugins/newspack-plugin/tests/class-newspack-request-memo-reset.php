@@ -71,7 +71,6 @@ class Newspack_Request_Memo_Reset implements BeforeTestHook {
 	 * @return void
 	 */
 	public function executeBeforeTest( string $test ): void { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Defined by PHPUnit's BeforeTestHook.
-		Access_Rules::flush_product_options_memos();
 		Access_Rules::flush_one_time_purchase_memo();
 		User_Gate_Access::reset_memo();
 		Reader_Data_Trust::reset_cache();

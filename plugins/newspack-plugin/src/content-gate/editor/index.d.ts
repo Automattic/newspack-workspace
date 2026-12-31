@@ -26,6 +26,8 @@ type AccessRuleConfig = {
 	placeholder?: string;
 	options?: AccessRuleOption[];
 	has_options: boolean;
+	// Whether the options are searched on the server instead of listed in `options`.
+	has_remote_options?: boolean;
 	empty_grants_access?: boolean;
 	empty_denies_access?: boolean;
 	requires_value?: boolean;

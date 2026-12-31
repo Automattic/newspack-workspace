@@ -21,9 +21,10 @@ jest.mock( '@wordpress/api-fetch', () => ( { __esModule: true, default: ( ...arg
 
 // One object for the life of the suite: the list's fetch callback closes over these, and
 // a fresh object per render would re-run the fetch effect on every render.
+const mockSetHeaderData = jest.fn();
 jest.mock( '@wordpress/data', () => {
 	const dispatch = {
-		setHeaderData: jest.fn(),
+		setHeaderData: ( ...args ) => mockSetHeaderData( ...args ),
 		addNotice: jest.fn(),
 	};
 	return { useDispatch: () => dispatch };
@@ -37,7 +38,10 @@ jest.mock( '@wordpress/components', () => {
 	const Passthrough = ( { children } ) => React.createElement( 'div', null, children );
 	// A real button, so the delete confirmation's click handler can be exercised.
 	const Button = ( { children, onClick, disabled } ) => React.createElement( 'button', { onClick, disabled }, children );
-	return { Button, Spinner: Passthrough };
+	// The tooltip's text is left out, as it is until the pointer is over the count.
+	const Tooltip = ( { children } ) => children;
+	const VisuallyHidden = ( { children } ) => React.createElement( 'span', null, children );
+	return { Button, Notice: Passthrough, Spinner: Passthrough, Tooltip, VisuallyHidden };
 } );
 
 jest.mock( '@wordpress/dataviews', () => ( {
@@ -55,6 +59,9 @@ jest.mock( '../../../../../../packages/components/src', () => {
 			return React.createElement( 'div', null, 'DataViews' );
 		},
 		Router: { useHistory: () => ( { push: jest.fn() } ) },
+		formatCount: count => count.toLocaleString( 'en-US' ),
+		formatSiteDate: seconds => new Date( seconds * 1000 ).toISOString().slice( 0, 10 ),
+		formatSiteDateTime: seconds => new Date( seconds * 1000 ).toISOString(),
 	};
 } );
 
@@ -141,5 +148,152 @@ describe( 'Institutions list — no access rules', () => {
 
 		renderTitle( {} );
 		expect( screen.getByText( 'No access rules' ) ).toBeInTheDocument();
+	} );
+} );
+
+describe( 'Institutions list — readers', () => {
+	const institution = ( readers, ipRange = '' ) => ( {
+		id: 7,
+		title: { raw: 'City Library' },
+		meta: { np_institution_email_domain: 'library.org', np_institution_ip_range: ipRange },
+		readers,
+	} );
+	const IP_NOTE = 'Readers who get access through the IP ranges are not counted here. Usage shows their pageviews.';
+
+	beforeEach( () => {
+		window.newspackAudience = { readers_url: 'https://example.test/wp-admin/admin.php?page=readers' };
+	} );
+
+	afterEach( () => {
+		delete window.newspackAudience;
+		jest.useRealTimers();
+	} );
+
+	const renderReaders = async ( readers, ipRange ) => {
+		mockApiFetch.mockResolvedValue( [] );
+		render( <Institutions /> );
+		await waitFor( () => expect( mockDataViewsProps.current ).not.toBeNull() );
+		const field = mockDataViewsProps.current.fields.find( ( { id } ) => id === 'readers' );
+		return render( field.render( { item: institution( readers, ipRange ) } ) ).container;
+	};
+
+	it( 'links the count to the Readers list, filtered to the institution', async () => {
+		await renderReaders( { count: 1200, counted_at: 1798545600, is_refreshing: false } );
+
+		expect( screen.getByRole( 'link', { name: '1,200 readers matching City Library' } ) ).toHaveAttribute(
+			'href',
+			'https://example.test/wp-admin/admin.php?page=readers#/?institution=7'
+		);
+	} );
+
+	it.each( [
+		[ 'no link for an institution that covers no reader', { count: 0, counted_at: 1798545600, is_refreshing: false }, '0 readers' ],
+		[ 'no count for an institution without an email domain or reader data rule', null, '—' ],
+		[ 'a placeholder until the first count is in', { count: null, counted_at: null, is_refreshing: true }, 'Counting…' ],
+	] )( 'shows %s', async ( _, readers, text ) => {
+		const cell = await renderReaders( readers );
+
+		expect( cell.textContent ).toBe( text );
+		expect( cell.querySelector( 'a' ) ).toBeNull();
+	} );
+
+	it( 'shows the count as a minimum when the institution also has IP ranges, whose readers are not counted', async () => {
+		const cell = await renderReaders( { count: 1200, counted_at: 1798545600, is_refreshing: true }, '203.0.113.0/24' );
+
+		expect( cell.textContent ).toBe( `≥ 1,200 readers${ IP_NOTE }Updating…` );
+		// The symbol is spelled out for screen readers, and the link is kept.
+		expect( screen.getByRole( 'link', { name: 'At least 1,200 readers matching City Library' } ) ).toHaveAttribute(
+			'href',
+			'https://example.test/wp-admin/admin.php?page=readers#/?institution=7'
+		);
+	} );
+
+	it( 'shows a count of zero without the minimum sign, and still says IP ranges are not counted', async () => {
+		const cell = await renderReaders( { count: 0, counted_at: 1798545600, is_refreshing: false }, '203.0.113.0/24' );
+
+		expect( cell.textContent ).toBe( `0 readers${ IP_NOTE }` );
+	} );
+
+	it( 'says the counts are not live and when they were taken, and asks again while one is being refreshed', async () => {
+		jest.useFakeTimers();
+		const counted = { count: 3, counted_at: 1798545600, is_refreshing: false };
+		mockApiFetch.mockReset();
+		mockApiFetch
+			.mockResolvedValueOnce( [ institution( { ...counted, is_refreshing: true } ) ] )
+			.mockResolvedValueOnce( [ institution( { ...counted, count: 4 } ) ] );
+
+		render( <Institutions /> );
+		await act( async () => {} );
+		expect( screen.getByText( /Reader counts are not live/ ) ).toHaveTextContent( /Last updated: .*2026/ );
+		expect( mockApiFetch ).toHaveBeenCalledTimes( 1 );
+
+		await act( async () => {
+			jest.advanceTimersByTime( 5000 );
+		} );
+		expect( mockApiFetch ).toHaveBeenCalledTimes( 2 );
+
+		// The refresh is over, so the list stops asking.
+		await act( async () => {
+			jest.advanceTimersByTime( 60000 );
+		} );
+		expect( mockApiFetch ).toHaveBeenCalledTimes( 2 );
+	} );
+} );
+
+describe( 'Institutions list — usage', () => {
+	const NOW = Date.UTC( 2027, 0, 31 );
+	const DAY = 86400;
+	const usage = ( pageviews, startedDaysAgo ) => ( {
+		pageviews,
+		updated_at: NOW / 1000,
+		started_at: NOW / 1000 - startedDaysAgo * DAY,
+	} );
+	const institution = ( id, ipUsage ) => ( { id, title: { raw: 'City Library' }, meta: {}, readers: null, ip_usage: ipUsage } );
+
+	beforeEach( () => {
+		jest.spyOn( Date, 'now' ).mockReturnValue( NOW );
+		window.newspackAudience = { institution_usage_url: 'https://example.test/usage.csv' };
+		mockSetHeaderData.mockClear();
+	} );
+
+	afterEach( () => {
+		jest.restoreAllMocks();
+		delete window.newspackAudience;
+	} );
+
+	const renderList = async institutions => {
+		mockApiFetch.mockReset();
+		mockApiFetch.mockResolvedValue( institutions );
+		render( <Institutions /> );
+		await screen.findByText( 'DataViews' );
+	};
+	const headerLinks = () => mockSetHeaderData.mock.lastCall[ 0 ].actions.map( ( { href } ) => href );
+
+	it( 'shows pageviews for an institution with IP ranges, and a dash for one without', async () => {
+		await renderList( [ institution( 1, usage( 1200, 90 ) ), institution( 2, null ) ] );
+		const { render: renderUsage } = mockDataViewsProps.current.fields.find( ( { id } ) => id === 'usage' );
+
+		expect( render( renderUsage( { item: institution( 1, usage( 1200, 90 ) ) } ) ).container.textContent ).toBe( '1,200 pageviews' );
+		expect( render( renderUsage( { item: institution( 2, null ) } ) ).container.textContent ).toBe( '—' );
+	} );
+
+	it( 'says when the numbers were updated, and when counting started until it covers the 30 days', async () => {
+		await renderList( [ institution( 1, usage( 0, 3 ) ) ] );
+		expect( screen.getByText( /Usage is the number of pageviews/ ) ).toHaveTextContent(
+			'Last updated: 2027-01-31T00:00:00.000Z. Counting started on 2027-01-28.'
+		);
+	} );
+
+	it( 'leaves the start out once counting covers the 30 days', async () => {
+		await renderList( [ institution( 1, usage( 0, 31 ) ) ] );
+		expect( screen.getByText( /Usage is the number of pageviews/ ) ).not.toHaveTextContent( 'Counting started' );
+	} );
+
+	it( 'offers the CSV only when an institution has usage to report', async () => {
+		await renderList( [ institution( 1, usage( 5, 90 ) ) ] );
+		expect( headerLinks() ).toContain( 'https://example.test/usage.csv' );
+
+		await renderList( [ institution( 1, null ) ] );
+		expect( headerLinks() ).not.toContain( 'https://example.test/usage.csv' );
 	} );
 } );

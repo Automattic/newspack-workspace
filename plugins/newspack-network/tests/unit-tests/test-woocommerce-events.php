@@ -5,11 +5,15 @@
  * @package Newspack_Network
  */
 
+use Newspack\Data_Events;
+use Newspack\Group_Subscription;
 use Newspack_Network\Woocommerce\Events;
 use Newspack_Network\Woocommerce\Product_Admin;
 
 require_once dirname( __DIR__ ) . '/mocks/wc-order-functions.php';
 require_once dirname( __DIR__ ) . '/mocks/class-wcs-gifting.php';
+require_once dirname( __DIR__ ) . '/mocks/class-group-subscription.php';
+require_once __DIR__ . '/content-distribution/mock-data-events.php';
 
 /**
  * What subscription and order events tell the network about their products.
@@ -143,6 +147,13 @@ class TestWoocommerceEvents extends WP_UnitTestCase {
 		$customer_id = null === $customer_id ? $this->customer_id : $customer_id;
 		return new class( $id, $items, $status, $created, $customer_id ) {
 			/**
+			 * Meta values by key.
+			 *
+			 * @var array
+			 */
+			public $meta = [];
+
+			/**
 			 * Constructor.
 			 *
 			 * @param int    $id          ID.
@@ -253,12 +264,13 @@ class TestWoocommerceEvents extends WP_UnitTestCase {
 			}
 
 			/**
-			 * Meta, none of which is set.
+			 * Meta, none of which is set unless a test sets it.
 			 *
-			 * @return string
+			 * @param string $key Meta key.
+			 * @return mixed
 			 */
-			public function get_meta() {
-				return '';
+			public function get_meta( $key = '' ) {
+				return $this->meta[ $key ] ?? '';
 			}
 
 			/**
@@ -283,6 +295,54 @@ class TestWoocommerceEvents extends WP_UnitTestCase {
 
 		$this->assertTrue( Events::subscription_changed( 42, 'pending', 'active', $this->order( 42, [], 'active' ) )['is_gift'] ?? null );
 		$this->assertFalse( Events::subscription_changed( 43, 'pending', 'active', $this->order( 43, [], 'active' ) )['is_gift'] ?? null );
+	}
+
+	/**
+	 * A subscription event says whether it is a group whose owner holds no seat, so
+	 * other sites can keep it from granting that owner access.
+	 */
+	public function test_subscription_event_says_whether_its_owner_holds_no_seat() {
+		$group    = $this->order( 42, [], 'active' );
+		$owner_id = (int) $group->get_customer_id();
+		$GLOBALS['newspack_network_test_group']['seatless_owners'] = [ 42 => $owner_id ];
+
+		$this->assertTrue( Events::subscription_changed( 42, 'active', 'active', $group )['is_owner_seatless'] );
+		$this->assertFalse( Events::subscription_changed( 43, 'active', 'active', $this->order( 43, [], 'active' ) )['is_owner_seatless'] );
+	}
+
+	/**
+	 * An owner's seat change is sent at once, and no two are identical: the hub drops an
+	 * event that repeats a recent one, which would leave the wrong choice on other sites.
+	 */
+	public function test_each_owner_seat_change_is_sent_as_its_own_event() {
+		$group    = $this->order( 42, [], 'active' );
+		$owner_id = (int) $group->get_customer_id();
+		Data_Events::$dispatched = [];
+
+		$GLOBALS['newspack_network_test_group']['seatless_owners'] = [ 42 => $owner_id ];
+		Events::push_owner_seat_change( $group );
+		Events::push_owner_seat_change( $group );
+
+		$sent = Data_Events::$dispatched['newspack_node_subscription_changed'];
+		$this->assertSame( [ true, true ], array_column( $sent, 'is_owner_seatless' ) );
+		$this->assertNotEquals( $sent[0], $sent[1] );
+	}
+
+	/**
+	 * Turning a group on or off sends its subscription only when the owner gave up their
+	 * seat, since it changes nothing for one who holds a seat. While the group is off,
+	 * they read as any subscriber does.
+	 */
+	public function test_group_toggle_sends_only_an_owner_without_a_seat() {
+		$group                   = $this->order( 42, [], 'active' );
+		Data_Events::$dispatched = [];
+
+		Events::push_seatless_owner( $group );
+		$this->assertSame( [], Data_Events::$dispatched );
+
+		$group->meta[ Group_Subscription::SEATLESS_OWNER_META_KEY ] = $group->get_customer_id();
+		Events::push_seatless_owner( $group );
+		$this->assertSame( [ false ], array_column( Data_Events::$dispatched['newspack_node_subscription_changed'], 'is_owner_seatless' ) );
 	}
 
 	/**

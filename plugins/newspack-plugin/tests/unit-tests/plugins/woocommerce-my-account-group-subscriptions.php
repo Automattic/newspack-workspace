@@ -32,9 +32,6 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		$subscriptions_database = [];
 		$products_database      = [];
 		update_option( 'date_format', 'F j, Y' );
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	/**
@@ -262,6 +259,10 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertSame( 'After that, you and the 2 other members of Harbor Street Desk lose access unless you renew.', My_Account_UI_V1::get_cancel_access_sentence( $shared ) );
 		$this->assertSame( 'After that, your access ends unless you renew.', My_Account_UI_V1::get_cancel_access_sentence( $alone ) );
+
+		// An owner with no seat has no access of their own to lose.
+		Group_Subscription::set_owner_seat( $shared, false );
+		$this->assertSame( 'After that, the 2 members of Harbor Street Desk lose access unless you renew.', My_Account_UI_V1::get_cancel_access_sentence( $shared ) );
 	}
 
 	/**

@@ -363,7 +363,7 @@ class GoogleSiteKit {
 	 * Build the GA4 `group` parameter value for a user.
 	 *
 	 * The value is a sorted, comma-delimited list of anonymized identifiers for
-	 * active group subscriptions the user owns or is a member of, plus institutions
+	 * active group subscriptions the user is a member of, or owns with a seat, plus institutions
 	 * whose rules the user matches via any means.
 	 *
 	 * We emit anonymized IDs (`Group {sub_id}`, `Institution {inst_id}`) rather than

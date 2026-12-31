@@ -195,6 +195,7 @@ export interface GroupSubscription {
 	owner?: GroupOwnerRef | null;
 	ownerId?: number;
 	ownerStaysAsMember?: boolean;
+	ownerHoldsSeat?: boolean;
 	ownerChangeable?: boolean;
 	canManage?: boolean;
 	isComplimentary?: boolean;
@@ -365,6 +366,8 @@ export interface SubscriberRow {
 	lastSeen?: string;
 	tags?: string[];
 	newsletters?: Array< { id: string | number; title: string | null } >;
+	// The institutions that cover the reader through their email domain and reader data rules.
+	institutions?: Array< { id: number; title: string; rule: 'email_domain' | 'reader_data' | null } >;
 	groups?: GroupMembershipRef[];
 	subscriptions?: SubscriptionRef[];
 }
@@ -414,6 +417,7 @@ export interface ListQueryParams {
 	access?: string[];
 	managed_on?: string[];
 	newsletter?: string[];
+	institution?: string[];
 	product?: string[];
 }
 
@@ -477,6 +481,7 @@ export interface GroupActions {
 	disableInviteLink: () => Promise< unknown >;
 	setManagerRole: ( userId: number | string, role: string ) => Promise< unknown >;
 	setSeatLimit: ( limit: number ) => Promise< unknown >;
+	setOwnerSeat: ( holdsSeat: boolean ) => Promise< unknown >;
 	changeOwner: ( userId: number | string ) => Promise< unknown >;
 	searchReaders: ( search: string ) => Promise< Array< { id: number; text: string; name: string } > >;
 	resolveReaderId: ( email: string ) => Promise< number | null >;

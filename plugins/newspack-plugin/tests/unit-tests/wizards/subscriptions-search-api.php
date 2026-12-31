@@ -21,14 +21,10 @@ class Test_Subscriptions_Search_API extends \WP_UnitTestCase {
 	const ROUTE = '/newspack/v1/wizard/newspack-audience-subscriptions/subscriptions-search';
 
 	/**
-	 * Enable the content gates flag and load the WooCommerce mocks, which the
-	 * routes' availability check reads.
+	 * Load the WooCommerce mocks, which the routes' availability check reads.
 	 */
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 	}
 

@@ -362,13 +362,6 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 		$group_sub = $this->create_group_subscription( $owner_id );
 		$this->add_member( $member_id, $group_sub );
 
-		// Wire the cleanup exactly as Group_Subscription_MyAccount::init() does. init() is
-		// gated behind the Access Control feature flag (off in the test bootstrap), so
-		// register it here to exercise the priority-5 ordering against WCS's delete_user
-		// cascade (priority 10).
-		$cleanup = [ Group_Subscription_MyAccount::class, 'remove_deleted_user_from_groups' ];
-		add_action( 'delete_user', $cleanup, 5 );
-
 		$still_member_at_cascade_time = null;
 		$capture                      = function () use ( &$still_member_at_cascade_time, $member_id, $group_sub ) {
 			$still_member_at_cascade_time = Group_Subscription::user_is_member( $member_id, $group_sub );
@@ -378,7 +371,6 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 			wp_delete_user( $member_id );
 		} finally {
 			remove_action( 'delete_user', $capture, 8 );
-			remove_action( 'delete_user', $cleanup, 5 );
 		}
 
 		$this->assertFalse(

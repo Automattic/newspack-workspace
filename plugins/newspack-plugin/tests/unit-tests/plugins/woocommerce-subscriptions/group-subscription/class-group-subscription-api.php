@@ -39,12 +39,6 @@ class Test_Group_Subscription_API extends WP_UnitTestCase {
 		global $subscriptions_database;
 		$subscriptions_database = [];
 		$this->owner_id         = self::factory()->user->create( [ 'role' => 'subscriber' ] );
-		// The routes register only behind the Access Control flag. Without this the
-		// dispatch tests would 404 rather than exercise the permission callback, and
-		// whether the constant is set would depend on which test file ran first.
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	/**

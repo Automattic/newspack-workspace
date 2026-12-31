@@ -46,18 +46,6 @@ class Test_Metering extends \WP_UnitTestCase {
 	private static $reader_email = 'reader@metering-test.com';
 
 	/**
-	 * Turn the gating feature on, so the restriction path these tests wire up is
-	 * reachable when this class runs on its own. The constant is process-wide and
-	 * other content-gate suites define it too, so this only fixes the ordering.
-	 */
-	public static function setUpBeforeClass(): void {
-		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Teardown after tests.
 	 */
 	public function tear_down() {
