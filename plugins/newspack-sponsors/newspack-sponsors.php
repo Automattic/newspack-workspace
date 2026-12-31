@@ -28,3 +28,4 @@ require_once NEWSPACK_SPONSORS_PLUGIN_FILE . '/includes/class-settings.php';
 require_once NEWSPACK_SPONSORS_PLUGIN_FILE . '/includes/class-editor.php';
 require_once NEWSPACK_SPONSORS_PLUGIN_FILE . '/includes/theme-helpers.php';
 require_once NEWSPACK_SPONSORS_PLUGIN_FILE . '/includes/class-byline.php';
+require_once NEWSPACK_SPONSORS_PLUGIN_FILE . '/includes/class-body-links.php';

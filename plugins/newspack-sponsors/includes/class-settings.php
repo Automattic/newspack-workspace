@@ -30,9 +30,9 @@ final class Settings {
 	 */
 	public static function get_default_settings() {
 		$defaults = [
-			'byline'     => __( 'Sponsored by', 'newspack-sponsors' ),
-			'flag'       => __( 'Sponsored', 'newspack-sponsors' ),
-			'disclaimer' => sprintf(
+			'byline'          => __( 'Sponsored by', 'newspack-sponsors' ),
+			'flag'            => __( 'Sponsored', 'newspack-sponsors' ),
+			'disclaimer'      => sprintf(
 				// Translators: Default value for Sponsor Disclaimer field.
 				__(
 					'Advertiser content: This content was commissioned and paid for by [sponsor name]. The news and editorial staff of %s had no role in the creation or production of this story.',
@@ -40,7 +40,8 @@ final class Settings {
 				),
 				get_bloginfo( 'name' )
 			),
-			'suppress'   => false,
+			'suppress'        => false,
+			'mark_body_links' => false,
 		];
 
 		return $defaults;
@@ -56,10 +57,11 @@ final class Settings {
 	public static function get_settings( $setting = null ) {
 		$defaults = self::get_default_settings();
 		$settings = [
-			'byline'     => get_option( 'newspack_sponsors_default_byline', $defaults['byline'] ),
-			'flag'       => get_option( 'newspack_sponsors_default_flag', $defaults['flag'] ),
-			'disclaimer' => get_option( 'newspack_sponsors_default_disclaimer', $defaults['disclaimer'] ),
-			'suppress'   => get_option( 'newspack_sponsors_suppress_ads', $defaults['suppress'] ),
+			'byline'          => get_option( 'newspack_sponsors_default_byline', $defaults['byline'] ),
+			'flag'            => get_option( 'newspack_sponsors_default_flag', $defaults['flag'] ),
+			'disclaimer'      => get_option( 'newspack_sponsors_default_disclaimer', $defaults['disclaimer'] ),
+			'suppress'        => get_option( 'newspack_sponsors_suppress_ads', $defaults['suppress'] ),
+			'mark_body_links' => get_option( 'newspack_sponsors_mark_body_links', $defaults['mark_body_links'] ),
 		];
 
 		// Guard against empty strings, which can happen if an option is set and then unset.
@@ -108,6 +110,13 @@ final class Settings {
 				'value' => $defaults['suppress'],
 				'key'   => 'newspack_sponsors_suppress_ads',
 				'type'  => 'checkbox',
+			],
+			[
+				'label'       => __( 'Mark External Links as Sponsored', 'newspack-sponsors' ),
+				'description' => __( 'Adds rel="sponsored nofollow" to external links in the body of sponsored posts. Applies only to native content with a sponsor assigned directly to the post.', 'newspack-sponsors' ),
+				'value'       => $defaults['mark_body_links'],
+				'key'         => 'newspack_sponsors_mark_body_links',
+				'type'        => 'checkbox',
 			],
 		];
 	}
@@ -165,7 +174,7 @@ final class Settings {
 				[ __CLASS__, 'newspack_sponsors_settings_callback' ],
 				'newspack-sponsors-settings-admin',
 				'newspack_sponsors_options_group',
-				$setting
+				$setting + [ 'label_for' => $setting['key'] ]
 			);
 		}
 	}
@@ -176,17 +185,18 @@ final class Settings {
 	 * @param array $setting Settings array.
 	 */
 	public static function newspack_sponsors_settings_callback( $setting ) {
-		$key   = $setting['key'];
-		$type  = $setting['type'];
-		$value = ( '' !== get_option( $key, false ) ) ? get_option( $key, false ) : $setting['value'];
+		$key            = $setting['key'];
+		$type           = $setting['type'];
+		$description_id = empty( $setting['description'] ) ? '' : $key . '-description';
+		$value          = ( '' !== get_option( $key, false ) ) ? get_option( $key, false ) : $setting['value'];
 
 		if ( 'checkbox' === $type ) {
 			printf(
-				'<input type="checkbox" id="%s" name="%s" %s />',
+				'<input type="checkbox" id="%s" name="%s" %s %s />',
 				esc_attr( $key ),
 				esc_attr( $key ),
 				! empty( $value ) ? 'checked' : '',
-				esc_attr( $key )
+				$description_id ? 'aria-describedby="' . esc_attr( $description_id ) . '"' : ''
 			);
 		} elseif ( 'textarea' === $type ) {
 			printf(
@@ -202,6 +212,10 @@ final class Settings {
 				esc_attr( $key ),
 				esc_attr( $value )
 			);
+		}
+
+		if ( $description_id ) {
+			printf( '<p class="description" id="%s">%s</p>', esc_attr( $description_id ), esc_html( $setting['description'] ) );
 		}
 	}
 }

@@ -10,6 +10,7 @@ interface NewspackSponsorsSettings {
 	flag: string;
 	disclaimer: string;
 	suppress: boolean;
+	mark_body_links: boolean;
 }
 
 interface NewspackSponsorsData {
