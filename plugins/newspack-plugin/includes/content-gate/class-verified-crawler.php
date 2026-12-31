@@ -31,14 +31,13 @@ defined( 'ABSPATH' ) || exit;
  * by Batcache and goes out marked uncacheable for any cache after PHP, and the
  * edge rules bypass the edge cache for crawler requests. Each crawler visit to
  * a gated post therefore costs a PHP render. In the other direction, Batcache
- * answers before plugins load, so a block in wp-config.php adds the token
- * verdict to the Batcache key. Without it, a crawler that arrives while a
- * reader's copy is cached gets that copy. The block keys on the verdict rather
- * than the header value, so a forged header shares the readers' cache entry.
+ * answers before plugins load, so the edge rules also set X-WP-Nonce on marked
+ * requests: Batcache skips any request with that header, so a crawler never
+ * gets a reader's cached copy. REST requests are left out of that rule, where
+ * WordPress would reject the nonce.
  *
- * The token, the wp-config.php block and the edge rules are set up per site
- * with the Team OS crawler-full-text skill, which also refreshes Google's
- * ranges.
+ * Newspack's platform tooling sets up the token and the edge rules per site,
+ * and keeps Google's ranges in the rules current.
  *
  * Covers Access Control gates. On sites gating with WooCommerce Memberships,
  * Memberships restricts the content through its own hooks, and the crawler
@@ -105,10 +104,9 @@ class Verified_Crawler {
 			 *
 			 * Returning true lets the request read gated posts in full, so a
 			 * callback must not trust anything the client can forge, such as
-			 * the User-Agent. Batcache answers before plugins load, and the
-			 * wp-config vary checks the header token only, so a request
-			 * verified only by this filter still gets a reader's cached copy
-			 * while one is warm.
+			 * the User-Agent. The edge rules keep the page caches out of the way
+			 * only for requests they mark, so a request this filter alone lets in
+			 * can still get a reader's cached copy.
 			 *
 			 * @param bool $is_verified Whether the marker header carries the site's token.
 			 */
