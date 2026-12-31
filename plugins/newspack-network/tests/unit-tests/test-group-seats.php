@@ -5,12 +5,17 @@
  * @package Newspack_Network
  */
 
+use Newspack\Data_Events;
+use Newspack\Group_Subscription;
+use Newspack_Network\Site_Role;
 use Newspack_Network\Woocommerce_Subscriptions\Group_Seats;
 
 require_once dirname( __DIR__ ) . '/mocks/class-group-subscription.php';
 require_once dirname( __DIR__ ) . '/mocks/class-group-subscription-settings.php';
 require_once dirname( __DIR__ ) . '/mocks/wcs-functions.php';
 require_once dirname( __DIR__ ) . '/mocks/class-wcs-gifting.php';
+require_once dirname( __DIR__ ) . '/mocks/action-scheduler.php';
+require_once __DIR__ . '/content-distribution/mock-data-events.php';
 
 /**
  * How a site reports changes to the seats on its group subscriptions.
@@ -46,16 +51,18 @@ class TestGroupSeats extends WP_UnitTestCase {
 	 * A stand-in group subscription.
 	 *
 	 * @param string $status Status.
+	 * @param int    $id     ID.
 	 * @return object
 	 */
-	private function subscription( $status ) {
-		return new class( $status ) {
+	private function subscription( $status, $id = 90 ) {
+		return new class( $status, $id ) {
 			/**
 			 * Constructor.
 			 *
 			 * @param string $status Status.
+			 * @param int    $id     ID.
 			 */
-			public function __construct( public $status ) {}
+			public function __construct( public $status, public $id ) {}
 
 			/**
 			 * ID.
@@ -63,7 +70,44 @@ class TestGroupSeats extends WP_UnitTestCase {
 			 * @return int
 			 */
 			public function get_id() {
-				return 90;
+				return $this->id;
+			}
+
+			/**
+			 * The owner, set by tests that need one.
+			 *
+			 * @var int
+			 */
+			public $owner_id = 0;
+
+			/**
+			 * Owner.
+			 *
+			 * @return int
+			 */
+			public function get_customer_id() {
+				return $this->owner_id;
+			}
+
+			/**
+			 * Meta: an owner here has always given up their seat.
+			 *
+			 * @param string $key Meta key.
+			 * @return int|string
+			 */
+			public function get_meta( $key ) {
+				return Group_Subscription::SEATLESS_OWNER_META_KEY === $key ? $this->owner_id : '';
+			}
+
+			/**
+			 * The rest of what a subscription event reads, left empty.
+			 *
+			 * @param string $name Method name.
+			 * @param array  $args Arguments.
+			 * @return null
+			 */
+			public function __call( $name, $args ) {
+				return null;
 			}
 
 			/**
@@ -323,5 +367,105 @@ class TestGroupSeats extends WP_UnitTestCase {
 		Group_Seats::dispatch_queued();
 
 		$this->assertSame( [ [ $user_id, 11 ] ], $this->reported );
+	}
+
+	/**
+	 * Run the scheduled actions, those they schedule included, and return their hooks.
+	 *
+	 * @return string[]
+	 */
+	private function run_scheduled() {
+		$hooks = [];
+		while ( ! empty( $GLOBALS['newspack_network_test_group']['scheduled'] ) ) {
+			list( $hook, $args ) = array_shift( $GLOBALS['newspack_network_test_group']['scheduled'] );
+			do_action_ref_array( $hook, $args );
+			$hooks[] = $hook;
+		}
+		return $hooks;
+	}
+
+	/**
+	 * Saving a product's group setting reports nothing in that request; it schedules one
+	 * background action, and only on a site that belongs to a network.
+	 */
+	public function test_product_toggle_is_left_to_the_background() {
+		do_action( 'newspack_group_subscription_product_toggled', 7 );
+		$this->assertArrayNotHasKey( 'scheduled', $GLOBALS['newspack_network_test_group'] );
+
+		update_option( Site_Role::OPTION_NAME, Site_Role::NODE_ROLE );
+		do_action( 'newspack_group_subscription_product_toggled', 7 );
+
+		$this->assertSame( [ [ Group_Seats::PRODUCT_GROUPS_HOOK, [ 7, 0 ] ] ], $GLOBALS['newspack_network_test_group']['scheduled'] );
+	}
+
+	/**
+	 * The background work reports the active groups that follow the product: their seats,
+	 * and the owner who gave theirs up. A group with its own setting, and one whose status
+	 * gives no access, are left alone.
+	 */
+	public function test_product_toggle_reports_only_active_groups_that_follow_the_product() {
+		$statuses = [
+			90 => 'active',
+			91 => 'active',
+			92 => 'on-hold',
+		];
+		$members  = [];
+		foreach ( $statuses as $id => $status ) {
+			$subscription           = $this->subscription( $status, $id );
+			$subscription->owner_id = self::factory()->user->create();
+			$members[ $id ]         = self::factory()->user->create();
+			$GLOBALS['newspack_network_test_group']['subscriptions'][ $id ] = $subscription;
+			add_user_meta( $members[ $id ], Group_Seats::MEMBER_META_KEY, $id );
+		}
+		$GLOBALS['newspack_network_test_group']['follows'] = [
+			90 => 7,
+			92 => 7,
+		];
+		Group_Seats::dispatch_queued();
+		$this->reported          = [];
+		Data_Events::$dispatched = [];
+
+		Group_Seats::schedule_product_group_seats( 7 );
+		$this->run_scheduled();
+
+		$this->assertSame( [ [ $members[90], 90 ] ], $this->reported );
+		$this->assertSame( [ 90 ], array_column( Data_Events::$dispatched['newspack_node_subscription_changed'], 'id' ) );
+	}
+
+	/**
+	 * A worker that read the product or the subscription before another request changed
+	 * them reads them again. Written straight to the database, as another request's
+	 * change looks to this one.
+	 */
+	public function test_group_report_does_not_use_what_the_worker_read_earlier() {
+		global $wpdb;
+		$product_id      = self::factory()->post->create();
+		$subscription_id = self::factory()->post->create();
+		foreach ( [ $product_id, $subscription_id ] as $id ) {
+			get_post( $id );
+			$wpdb->update( $wpdb->posts, [ 'post_title' => 'Changed' ], [ 'ID' => $id ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+
+		Group_Seats::report_product_group_seats( $product_id, $subscription_id );
+
+		$this->assertSame( 'Changed', get_post( $product_id )->post_title );
+		$this->assertSame( 'Changed', get_post( $subscription_id )->post_title );
+	}
+
+	/**
+	 * A run looks at a limited number of groups, and the next one continues where it stopped.
+	 */
+	public function test_product_toggle_covers_many_groups_over_several_runs() {
+		$ids = range( 101, 101 + Group_Seats::GROUPS_PER_RUN );
+		foreach ( $ids as $id ) {
+			$GLOBALS['newspack_network_test_group']['subscriptions'][ $id ] = $this->subscription( 'active', $id );
+			$GLOBALS['newspack_network_test_group']['follows'][ $id ]       = 7;
+		}
+
+		Group_Seats::schedule_product_group_seats( 7 );
+		$hooks = array_count_values( $this->run_scheduled() );
+
+		$this->assertSame( 1, $hooks[ Group_Seats::PRODUCT_GROUPS_HOOK ] );
+		$this->assertSame( count( $ids ), $hooks[ Group_Seats::PRODUCT_GROUP_SEATS_HOOK ] );
 	}
 }

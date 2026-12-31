@@ -182,8 +182,8 @@ class Events {
 	 * Sends a group subscription whose owner took a seat or gave theirs up to the
 	 * network. Its status is both before and after.
 	 *
-	 * A group switched off through its product, or by a plan change, sends nothing here.
-	 * The other sites learn of it with the subscription's next event.
+	 * A group switched off by a plan change sends nothing here. The other sites learn of
+	 * it with the subscription's next event.
 	 *
 	 * @param \WC_Subscription $subscription The group subscription.
 	 * @return void
@@ -196,6 +196,27 @@ class Events {
 		// seat given up twice in a row distinct.
 		$event['owner_seat_changed_at'] = microtime( true );
 		Data_Events::dispatch( 'newspack_node_subscription_changed', $event );
+	}
+
+	/**
+	 * Sends a group subscription to the network if its owner gave up their seat, for a
+	 * change that turned the group on or off: it changes whether they read through it.
+	 *
+	 * Asks for the owner's choice as stored, because is_owner_seatless() is false for
+	 * any subscription whose group is off.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @return void
+	 */
+	public static function push_seatless_owner( $subscription ): void {
+		$owner_id = (int) $subscription->get_customer_id();
+		if (
+			$owner_id
+			&& defined( 'Newspack\Group_Subscription::SEATLESS_OWNER_META_KEY' )
+			&& (int) $subscription->get_meta( \Newspack\Group_Subscription::SEATLESS_OWNER_META_KEY, true ) === $owner_id
+		) {
+			self::push_owner_seat_change( $subscription );
+		}
 	}
 
 	/**
