@@ -19,6 +19,16 @@ import StoryFieldPanel from '../components/story-field-panel';
 import { useFields } from '../hooks';
 import '../style.scss';
 
+/**
+ * A post edit that only tells the editor the post has unsaved changes.
+ *
+ * Story Budget fields are not saved as part of the post: the `isSavingPost` effect below saves
+ * them through this plugin's API when the post saves. Without an edit of its own, the editor
+ * sees nothing to save and keeps Save draft and Update disabled. Core's posts endpoint ignores
+ * this unknown key when it arrives with the post.
+ */
+const POST_EDITED_FLAG = 'newspack_story_budget_edited';
+
 const StoryBudgetPanel = () => {
 	// A story draft: `{}` until the first `setEditedStory( story )` below populates it. Typed as a
 	// loose bag (matching the original untyped JS) rather than `Story`, since `Story.id` is required
@@ -48,6 +58,19 @@ const StoryBudgetPanel = () => {
 
 	const { createErrorNotice } = useDispatch( noticesStore );
 	const { saveStory } = useDispatch( storeNamespace );
+	const { editPost } = useDispatch( editorStore );
+
+	/**
+	 * Mark the post as edited while the panel holds unsaved Story Budget changes, so the editor
+	 * enables saving, and remove the mark once it doesn't.
+	 *
+	 * @param isEdited Whether the panel holds unsaved changes.
+	 */
+	const setPostEdited = ( isEdited: boolean ) => {
+		// An `undefined` value removes the edit. `undoIgnore` keeps the mark out of the undo history,
+		// which would otherwise undo the mark without undoing the field change.
+		editPost( { [ POST_EDITED_FLAG ]: isEdited || undefined }, { undoIgnore: true } );
+	};
 
 	useEffect( () => {
 		if ( storyError ) {
@@ -60,6 +83,9 @@ const StoryBudgetPanel = () => {
 
 	useEffect( () => {
 		setEditedStory( story );
+		// The panel now shows the saved story, so nothing in it is left to save. This also removes
+		// the mark after an autosave saved the fields: an autosave doesn't send it or remove it.
+		setPostEdited( false );
 	}, [ story ] );
 
 	useEffect( () => {
@@ -97,7 +123,11 @@ const StoryBudgetPanel = () => {
 						} ) as ComponentField[]
 					}
 					story={ editedStory as ComponentStory }
-					onChange={ setEditedStory }
+					onChange={ ( newStory: ComponentStory ) => {
+						setEditedStory( newStory );
+						// Same comparison the save effect above uses to pick the fields to save.
+						setPostEdited( editableFields.some( field => newStory[ field.slug ] !== story?.[ field.slug ] ) );
+					} }
 					rowAnchor="panel"
 				/>
 			) : null }
