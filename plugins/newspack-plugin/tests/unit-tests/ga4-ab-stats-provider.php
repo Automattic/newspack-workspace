@@ -98,7 +98,7 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 	 * The readers request counts distinct users who saw one of the prompts.
 	 */
 	public function test_readers_request_filters_seen_events_for_the_prompts() {
-		$request = GA4_AB_Stats_Provider::build_readers_request( [ 12, 13 ], self::START, self::END, 'totalUsers', false );
+		$request = GA4_AB_Stats_Provider::build_readers_request( 't', [ 12, 13 ], self::START, self::END, 'totalUsers', false );
 		$this->assertSame( [ [ 'name' => 'customEvent:newspack_popup_id' ] ], $request['dimensions'] );
 		$this->assertSame( [ [ 'name' => 'totalUsers' ] ], $request['metrics'] );
 		$this->assertSame(
@@ -116,11 +116,12 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 				[ 'eventName', 'EXACT', 'np_prompt_interaction' ],
 				[ 'customEvent:action', 'EXACT', 'seen' ],
 				[ 'customEvent:newspack_popup_id', 'in', [ '12', '13' ] ],
+				[ 'customEvent:ab_test_id', 'EXACT', 't' ],
 			],
 			$this->clauses( $request )
 		);
 
-		$split = GA4_AB_Stats_Provider::build_readers_request( [ 12 ], self::START, self::END, 'eventCount', true );
+		$split = GA4_AB_Stats_Provider::build_readers_request( 't', [ 12 ], self::START, self::END, 'eventCount', true );
 		$this->assertSame( [ [ 'name' => 'customEvent:newspack_popup_id' ], [ 'name' => 'customEvent:logged_in' ] ], $split['dimensions'] );
 		$this->assertSame( [ [ 'name' => 'eventCount' ] ], $split['metrics'] );
 	}
@@ -129,7 +130,7 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 	 * One conversion request per goal, two for form submissions, none without a goal.
 	 */
 	public function test_conversion_requests_per_goal() {
-		$build = fn( $goal ) => GA4_AB_Stats_Provider::build_conversion_requests( $goal, [ 12 ], self::START, self::END, 'totalUsers' );
+		$build = fn( $goal ) => GA4_AB_Stats_Provider::build_conversion_requests( $goal, 't', [ 12 ], self::START, self::END, 'totalUsers' );
 
 		$this->assertCount( 0, $build( '' ) );
 		$this->assertCount( 1, $build( 'link_click' ) );
@@ -142,6 +143,7 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 				[ 'eventName', 'EXACT', 'np_prompt_interaction' ],
 				[ 'customEvent:action', 'EXACT', 'clicked' ],
 				[ 'customEvent:newspack_popup_id', 'in', [ '12' ] ],
+				[ 'customEvent:ab_test_id', 'EXACT', 't' ],
 			],
 			$this->clauses( $build( 'link_click' )[0] )
 		);
@@ -152,6 +154,7 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 				[ 'eventName', 'EXACT', 'np_modal_checkout_interaction' ],
 				[ 'customEvent:action', 'EXACT', 'form_submission_success' ],
 				[ 'customEvent:newspack_popup_id', 'in', [ '12' ] ],
+				[ 'customEvent:ab_test_id', 'EXACT', 't' ],
 			],
 			$this->clauses( $forms[1] )
 		);
@@ -163,6 +166,26 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 		foreach ( $build( 'form_submission' ) as $request ) {
 			$this->assertSame( [ [ 'name' => 'customEvent:newspack_popup_id' ] ], $request['dimensions'] );
 		}
+		foreach ( [ 'link_click', 'form_submission', 'donation', 'subscription' ] as $goal ) {
+			foreach ( $build( $goal ) as $request ) {
+				$this->assertContains( [ 'customEvent:ab_test_id', 'EXACT', 't' ], $this->clauses( $request ), $goal );
+			}
+		}
+	}
+
+	/**
+	 * The window gains a day on each side, and a test ending yesterday or later ends it at GA4's `today`.
+	 */
+	public function test_window_is_widened_a_day_each_side() {
+		$this->assertSame( [ '2026-09-30', '2026-10-29' ], GA4_AB_Stats_Provider::widen_window( self::START, self::END ) );
+		$this->assertSame( [ '2024-12-31', '2026-01-01' ], GA4_AB_Stats_Provider::widen_window( '2025-01-01', '2025-12-31' ) );
+
+		$today        = gmdate( 'Y-m-d' );
+		$yesterday    = gmdate( 'Y-m-d', strtotime( '-1 day' ) );
+		$two_days_ago = gmdate( 'Y-m-d', strtotime( '-2 days' ) );
+		$this->assertSame( 'today', GA4_AB_Stats_Provider::widen_window( self::START, $today )[1] );
+		$this->assertSame( 'today', GA4_AB_Stats_Provider::widen_window( self::START, $yesterday )[1] );
+		$this->assertSame( $yesterday, GA4_AB_Stats_Provider::widen_window( self::START, $two_days_ago )[1] );
 	}
 
 	/**
@@ -250,6 +273,51 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 		);
 		$counts   = $provider->get_counts( $this->fixture_test(), 'form_submission', self::START, self::END );
 		$this->assertSame( 4, $calls );
+		$this->assertSame( [], $counts['variants'] );
+	}
+
+	/**
+	 * Every report get_counts runs matches the test's own ID over the widened window.
+	 */
+	public function test_every_report_matches_the_test_id_over_the_widened_window() {
+		$requests = [];
+		$provider = new GA4_AB_Stats_Provider(
+			function ( $property_id, $request ) use ( &$requests ) {
+				$requests[] = $request;
+				return $this->response( [] );
+			}
+		);
+		$provider->get_counts( $this->fixture_test(), 'form_submission', self::START, self::END );
+		$this->assertCount( 4, $requests );
+		foreach ( $requests as $request ) {
+			$this->assertContains( [ 'customEvent:ab_test_id', 'EXACT', 't' ], $this->clauses( $request ) );
+			$this->assertSame(
+				[
+					[
+						'startDate' => '2026-09-30',
+						'endDate'   => '2026-10-29',
+					],
+				],
+				$request['dateRanges']
+			);
+		}
+	}
+
+	/**
+	 * A test without an ID runs no reports, since they would count traffic from outside it.
+	 */
+	public function test_a_test_without_an_id_runs_no_reports() {
+		$calls    = 0;
+		$provider = new GA4_AB_Stats_Provider(
+			function () use ( &$calls ) {
+				++$calls;
+				return $this->response( [ [ 12, 100 ] ] );
+			}
+		);
+		$test = $this->fixture_test();
+		unset( $test['test_id'] );
+		$counts = $provider->get_counts( $test, 'link_click', self::START, self::END );
+		$this->assertSame( 0, $calls );
 		$this->assertSame( [], $counts['variants'] );
 	}
 
