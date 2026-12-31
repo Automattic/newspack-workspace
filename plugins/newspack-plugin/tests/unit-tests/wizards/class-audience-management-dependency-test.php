@@ -32,18 +32,6 @@ use Newspack\Premium_Newsletters_Wizard;
 class Audience_Management_Dependency_Test extends WP_UnitTestCase {
 
 	/**
-	 * The content gate feature is flag-gated, and register_api_endpoints() returns
-	 * early without it. A constant cannot be unset once defined, which is fine —
-	 * every test here wants the feature on.
-	 */
-	public static function set_up_before_class() {
-		parent::set_up_before_class();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Reset the current user, and the REST server that the route-wiring test
 	 * registers routes on, so neither leaks into the rest of the process.
 	 */

@@ -277,9 +277,6 @@ class Test_Group_Subscription_Owner_Seat extends WP_UnitTestCase {
 	 * Staff change the seat over REST; the owner's own route is the My Account form.
 	 */
 	public function test_rest_route_is_for_staff() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		do_action( 'rest_api_init' );
 		$request = new WP_REST_Request( 'POST', '/' . Group_Subscription_API::NAMESPACE . '/owner-seat' );
 		$request->set_param( 'subscription_id', $this->group->get_id() );

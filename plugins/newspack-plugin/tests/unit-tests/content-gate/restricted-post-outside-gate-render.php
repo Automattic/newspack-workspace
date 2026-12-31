@@ -62,16 +62,6 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 	private $gate_layout_id;
 
 	/**
-	 * The feature constant is process-wide once defined.
-	 */
-	public static function setUpBeforeClass(): void {
-		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * A published registration gate restricting all posts, and an anonymous reader.
 	 */
 	public function set_up() {

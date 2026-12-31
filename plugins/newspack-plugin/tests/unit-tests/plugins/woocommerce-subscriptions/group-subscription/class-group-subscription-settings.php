@@ -355,9 +355,6 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	 * @return bool Whether the group subscription metabox was registered.
 	 */
 	private function register_metabox_returns_registered( $hook_arg ) {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		global $wp_meta_boxes;
 		$original_meta_boxes = $wp_meta_boxes;
 		$wp_meta_boxes       = [];
@@ -763,10 +760,6 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	 * member-limit field is scoped to per-team mode.
 	 */
 	public function test_pricing_options_include_mode_and_seat_bounds() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-
 		$options = Group_Subscription_Settings::add_custom_product_pricing_options( [] );
 
 		$this->assertSame( 'select', $options['newspack_group_subscription_pricing_mode']['type'] );
@@ -782,9 +775,6 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	 * seat, as 1, with the field's minimum lowered to match so the form still submits.
 	 */
 	public function test_existing_seat_minimum_below_two_renders_as_stored() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		$meta_key = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'min_seats';
 
 		$product_id = self::factory()->post->create();
@@ -824,9 +814,6 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	 * the editor shows 2, and turning groups and per-seat pricing on saves 2.
 	 */
 	public function test_seat_minimum_of_one_on_a_product_without_seats_moves_to_two() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		$prefix   = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX;
 		$meta_key = $prefix . 'min_seats';
 
@@ -969,9 +956,6 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	 * current minimum of 2.
 	 */
 	public function test_existing_seat_minimum_of_one_survives_a_save() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		$meta_key = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'min_seats';
 
 		$legacy    = wc_create_mock_product(
@@ -1024,9 +1008,6 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	 * field saves 2.
 	 */
 	public function test_blank_seat_minimum_saves_at_floor() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		$meta_key = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'min_seats';
 
 		$product   = wc_create_mock_product(
@@ -1060,9 +1041,6 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	 * form submittable; it must never replace a minimum a publisher chose for per-seat pricing.
 	 */
 	public function test_seat_minimum_above_floor_is_kept() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		$meta_key = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'min_seats';
 
 		$product_id = self::factory()->post->create();
@@ -1196,9 +1174,6 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	 * @return string The rendered markup.
 	 */
 	private function render_metabox( $subscription ) {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		ob_start();
 		Group_Subscription_Settings::add_group_subscription_options( $subscription );
 		return ob_get_clean();

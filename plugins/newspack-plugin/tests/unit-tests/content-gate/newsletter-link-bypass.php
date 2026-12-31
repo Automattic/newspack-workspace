@@ -39,13 +39,10 @@ class Test_Newsletter_Link_Bypass extends \WP_UnitTestCase {
 	private $paid_category;
 
 	/**
-	 * Load the newsletter list stubs and turn gating on.
+	 * Load the newsletter list and WooCommerce mocks.
 	 */
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		require_once dirname( __DIR__, 2 ) . '/mocks/newsletters-namespaced-mocks.php';
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 		if ( ! post_type_exists( Subscription_Lists::CPT ) ) {

@@ -46,13 +46,6 @@ class Test_RAS_Contact_Sync_Tally extends WP_UnitTestCase {
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
-		// Makes the Content Access field available so the field-scoped runs below
-		// compute a real (non-WC) field. See run_sync(). Defining this leaks
-		// process-wide, but a sibling CLI test already does so, and it only enables a
-		// field so it cannot neutralize other tests.
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	public function set_up() {

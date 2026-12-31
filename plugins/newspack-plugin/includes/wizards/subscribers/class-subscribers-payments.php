@@ -39,8 +39,8 @@ class Subscribers_Payments {
 	 * Register the payment-action routes.
 	 *
 	 * Called from Subscribers_Wizard::register_api_endpoints(), so these routes
-	 * exist exactly when the wizard's own routes do (feature flag on) and share
-	 * its permission check (Capabilities::MANAGE_ACCESS_CONTROL).
+	 * exist exactly when the wizard's own routes do and share its permission check
+	 * (Capabilities::MANAGE_ACCESS_CONTROL).
 	 *
 	 * @param callable $permission_callback The wizard's api_permissions_check.
 	 */

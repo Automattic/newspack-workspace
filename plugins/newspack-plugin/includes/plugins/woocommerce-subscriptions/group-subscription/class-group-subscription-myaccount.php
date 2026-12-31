@@ -64,16 +64,6 @@ class Group_Subscription_MyAccount {
 	 * Register hooks for the My Account group subscription UI.
 	 */
 	public static function init() {
-		// Gate the entire reader-facing group management surface behind the
-		// Access Control feature flag. None of these hooks need to run on sites
-		// that haven't been migrated, and the `group` endpoint / management
-		// flows should not exist there. The flag composes with the
-		// `is_group_page_available()` redirect in `resolve_group_landing()`, which the
-		// post-checkout prompt also checks before linking to the group page: the
-		// flag is the outer gate, the Memberships check the inner redirect.
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 		add_action( 'init', [ __CLASS__, 'flush_rewrite_rules' ] );
 		add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_manage_members_endpoint' ] );
 		add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_group_endpoint' ] );
@@ -100,12 +90,8 @@ class Group_Subscription_MyAccount {
 	/**
 	 * Flush rewrite rules for My Account endpoints for group subscriptions.
 	 *
-	 * The `group` endpoint is now only registered (via `add_group_endpoint()`)
-	 * when the Access Control feature flag is on. The option version is bumped
-	 * so the first request after the flag turns on re-flushes and regenerates
-	 * the endpoint's rewrite rule, regardless of any rules persisted by an
-	 * earlier ungated release. On flag-off sites this never runs (the hook is
-	 * not registered), so the option stays unset and a later flag flip flushes.
+	 * Runs once per site. The option version is bumped when an endpoint changes, so the
+	 * next request regenerates the rewrite rules.
 	 */
 	public static function flush_rewrite_rules() {
 		$rewrite_rules_updated_option_name = 'newspack_group_subscription_rewrite_rules_updated_v3';
@@ -648,7 +634,7 @@ class Group_Subscription_MyAccount {
 				);
 			}
 		}
-		if ( $manages && Content_Gate::is_newspack_feature_enabled() && self::is_group_page_available() ) {
+		if ( $manages && self::is_group_page_available() ) {
 			$parts[] = sprintf(
 				'<a href="%1$s" class="newspack-ui__link newspack-my-account__overview-nowrap">%2$s</a>',
 				\esc_url( self::get_group_url( $subscription ) ),

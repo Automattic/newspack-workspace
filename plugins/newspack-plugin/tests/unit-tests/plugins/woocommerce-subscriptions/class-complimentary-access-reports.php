@@ -234,9 +234,6 @@ class Newspack_Test_Complimentary_Access_Reports extends WP_UnitTestCase {
 	 * A list stored as posts leaves comps out unless its "Complimentary" filter asks for them.
 	 */
 	public function test_list_filter_narrows_the_posts_list() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		set_current_screen( 'edit-shop_subscription' );
 		$list_ids = function ( $filter ) {
 			unset( $_GET[ Complimentary_Access_Reports::LIST_FILTER_PARAM ] );

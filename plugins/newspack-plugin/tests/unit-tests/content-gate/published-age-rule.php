@@ -319,9 +319,6 @@ class Test_Published_Age_Rule extends WP_UnitTestCase {
 	 * Only a user who can exempt a post can set its time window: a contributor's save drops the key.
 	 */
 	public function test_contributor_cannot_set_post_time_window() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		Content_Restriction_Control::register_meta();
 		$contributor_id = self::factory()->user->create( [ 'role' => 'contributor' ] );
 		$post_id        = self::factory()->post->create(
@@ -354,9 +351,6 @@ class Test_Published_Age_Rule extends WP_UnitTestCase {
 	 * The editor echoes an unset time window back as `[]` with every meta edit; that save stores no row.
 	 */
 	public function test_echoed_empty_time_window_stores_no_row() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		Content_Restriction_Control::register_meta();
 		$post_id = self::factory()->post->create();
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );

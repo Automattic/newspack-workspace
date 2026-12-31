@@ -12,8 +12,7 @@
  * enforcement path. It did not before this suite existed: block-level access
  * control evaluated gate rules itself and kept hiding blocks, and the premium
  * newsletter access check read "not restricted" as "grant access" and pushed
- * that to the ESP. Both were reachable with the feature constant undefined too,
- * so neither was specific to Audience Management.
+ * that to the ESP.
  *
  * Each test therefore pins one enforcement path against
  * {@see Content_Gate::is_gating_active()} in both directions. A new enforcement
@@ -58,13 +57,10 @@ use Newspack\Premium_Newsletters;
 class Gating_Inertness_Test extends WP_UnitTestCase {
 
 	/**
-	 * Content gates are flag-gated; the CPT must be registered for gate posts to exist.
+	 * Load the newsletter mocks.
 	 */
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		// Only the un-namespaced mock: it supplies Newspack_Newsletters_Subscription so
 		// the renewal case's snapshot write has something to write. The namespaced one
 		// defines a partial Subscription_List that breaks Test_Newsletters_Access.
@@ -147,10 +143,10 @@ class Gating_Inertness_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The predicate itself: both conditions independently stand gating down.
+	 * The predicate itself: gating stands down while Audience Management is off.
 	 */
 	public function test_is_gating_active_requires_audience_management() {
-		$this->assertTrue( Content_Gate::is_gating_active(), 'Expected gating active with the feature flag and Audience Management on.' );
+		$this->assertTrue( Content_Gate::is_gating_active(), 'Expected gating active with Audience Management on.' );
 
 		$this->disable_audience_management();
 

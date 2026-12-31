@@ -36,9 +36,6 @@ class Newspack_Test_Gate_Access_Reader_Data extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		global $subscriptions_database;
 		$subscriptions_database = [];
 

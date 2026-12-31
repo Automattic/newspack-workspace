@@ -80,10 +80,6 @@ class Premium_Newsletters_Wizard extends Wizard {
 	 * Register the endpoints needed for the wizard screens.
 	 */
 	public function register_api_endpoints() {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
-
 		register_rest_route(
 			NEWSPACK_API_NAMESPACE,
 			'/wizard/' . $this->slug,
@@ -218,7 +214,7 @@ class Premium_Newsletters_Wizard extends Wizard {
 	 * Enqueue scripts and styles.
 	 */
 	public function enqueue_scripts_and_styles() {
-		if ( ! $this->is_wizard_page() || ! Content_Gate::is_newspack_feature_enabled() ) {
+		if ( ! $this->is_wizard_page() ) {
 			return;
 		}
 
@@ -257,10 +253,6 @@ class Premium_Newsletters_Wizard extends Wizard {
 	 */
 	public function add_page() {
 		global $submenu, $_registered_pages;
-
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 
 		// Register the page via an empty parent so it routes through admin.php.
 		// This creates hookname 'admin_page_newspack-premium-newsletters' and gives

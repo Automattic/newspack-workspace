@@ -130,8 +130,6 @@ class Audience_Wizard extends Wizard {
 
 		$data['content_banner'] = Content_Banner_Style::get_wizard_data();
 
-		$data['is_newspack_feature_enabled'] = Content_Gate::is_newspack_feature_enabled();
-
 		// Bootstrap only the cheap inputs the Emails tab needs to decide
 		// visibility + render its chip bar. Deliberately NOT seeding the
 		// email list: api_get_email_settings() -> Emails::get_emails()
@@ -406,9 +404,6 @@ class Audience_Wizard extends Wizard {
 
 		// Group settings: publisher-overridable singular/plural labels, and whether groups bought
 		// at checkout are named after the buyer's billing details.
-		// The callbacks short-circuit on Content_Gate::is_newspack_feature_enabled() so
-		// stale clients hitting the route after a flag flip get a descriptive error
-		// instead of reading or writing the option directly.
 		register_rest_route(
 			NEWSPACK_API_NAMESPACE,
 			'/wizard/' . $this->slug . '/group-labels',
@@ -1145,13 +1140,9 @@ class Audience_Wizard extends Wizard {
 	 * both come from Group_Subscription, which owns the option keys and the defaults.
 	 * Also returns whether groups bought at checkout are named after the buyer.
 	 *
-	 * @return WP_REST_Response|WP_Error
+	 * @return WP_REST_Response
 	 */
 	public function api_get_group_labels() {
-		$disabled = self::group_labels_feature_disabled_error();
-		if ( $disabled ) {
-			return $disabled;
-		}
 		return rest_ensure_response(
 			[
 				'label_singular'         => Group_Subscription::get_label_override( 'singular' ),
@@ -1169,13 +1160,9 @@ class Audience_Wizard extends Wizard {
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 *
-	 * @return WP_REST_Response|WP_Error
+	 * @return WP_REST_Response
 	 */
 	public function api_update_group_labels( $request ) {
-		$disabled = self::group_labels_feature_disabled_error();
-		if ( $disabled ) {
-			return $disabled;
-		}
 		$params = $request->get_params();
 		foreach ( [
 			'label_singular' => 'singular',
@@ -1196,23 +1183,6 @@ class Audience_Wizard extends Wizard {
 			update_option( Group_Subscription_Settings::NAME_FROM_BILLING_OPTION, (bool) $params['name_from_billing'] );
 		}
 		return $this->api_get_group_labels();
-	}
-
-	/**
-	 * Shared guard for the /group-labels callbacks: returns a 403 WP_Error when
-	 * the Newspack Content Gate feature flag is off, or null when it's on.
-	 *
-	 * @return WP_Error|null
-	 */
-	private static function group_labels_feature_disabled_error() {
-		if ( Content_Gate::is_newspack_feature_enabled() ) {
-			return null;
-		}
-		return new WP_Error(
-			'newspack_content_gate_disabled',
-			__( 'Group subscription label settings are unavailable: the Newspack Content Gate feature is not enabled on this site.', 'newspack-plugin' ),
-			[ 'status' => 403 ]
-		);
 	}
 
 	/**

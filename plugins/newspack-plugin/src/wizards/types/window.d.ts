@@ -47,9 +47,7 @@ declare global {
 			has_memberships: boolean;
 			new_subscription_lists_url: string;
 			reader_activation_url: string;
-			// Setup screen (views/setup). `is_newspack_feature_enabled` gates the
-			// Advanced Settings tab (Group labels); the rest feed the Setup form.
-			is_newspack_feature_enabled?: boolean;
+			// Setup screen (views/setup).
 			can_use_salesforce?: boolean;
 			// Salesforce OAuth redirect URL, used by the Salesforce settings component.
 			salesforce_redirect_url?: string;

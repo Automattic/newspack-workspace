@@ -40,16 +40,10 @@ class Newspack_Test_GoogleSiteKit_Access_Source extends WP_UnitTestCase {
 	private $institution_ids = [];
 
 	/**
-	 * Enable the content gating feature flag.
-	 *
-	 * Without it `get_custom_event_parameters()` never reaches the resolver, so
-	 * the metering test below would pass without exercising anything.
+	 * Load the WooCommerce mocks.
 	 */
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 	}
 

@@ -44,16 +44,6 @@ class Test_Feed_Restriction extends \WP_UnitTestCase {
 	private $gate_id;
 
 	/**
-	 * Enable the Content Gates feature flag for this class only.
-	 */
-	public static function setUpBeforeClass(): void {
-		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Set up a published registration-mode gate restricting all posts, plus a
 	 * gated post, consumed as an anonymous reader with restrict_feeds enabled.
 	 */

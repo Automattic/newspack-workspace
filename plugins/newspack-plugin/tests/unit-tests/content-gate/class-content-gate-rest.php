@@ -51,16 +51,6 @@ class Test_Content_Gate_Rest extends \WP_UnitTestCase {
 	protected $gate_id;
 
 	/**
-	 * Define the feature flag for this class only.
-	 */
-	public static function setUpBeforeClass(): void {
-		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Create one gated post, one open post, and a published gate bound to the
 	 * gated post through a specific_posts rule.
 	 *
@@ -1000,10 +990,9 @@ class Test_Content_Gate_Rest extends \WP_UnitTestCase {
 	 * alone is not sufficient evidence).
 	 *
 	 * Without that guard, filter_rest_response() reaches the
-	 * `rest_send_nocache_headers` opt-in for every REST-exposed post type as
-	 * soon as the feature flag is on, regardless of whether anything on the
-	 * site could restrict a post -- an attachment read (`/wp/v2/media`) is
-	 * enough to flip it.
+	 * `rest_send_nocache_headers` opt-in for every REST-exposed post type,
+	 * regardless of whether anything on the site could restrict a post -- an
+	 * attachment read (`/wp/v2/media`) is enough to flip it.
 	 */
 	public function test_rest_reads_do_not_force_nocache_headers_without_a_restriction_source() {
 		wp_update_post(

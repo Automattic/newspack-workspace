@@ -62,10 +62,6 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 		parent::set_up_before_class();
 		require_once dirname( __DIR__, 3 ) . '/mocks/wc-mocks.php';
 		require_once dirname( __DIR__, 3 ) . '/mocks/wcs-gifting-mock.php';
-		// The wizard rides the Access Control feature flag; enable it so its routes register.
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	/**

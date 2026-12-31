@@ -144,8 +144,7 @@ final class CSV_Exports {
 	 *
 	 * The readers export needs both the Readers screen's capability and the
 	 * store's, since it carries what each guards: who the readers are, and
-	 * their billing details. It also needs the content gates feature, which
-	 * the Readers screen itself depends on.
+	 * their billing details.
 	 *
 	 * @param string $type Export type: 'subscriptions', 'users' or 'readers'.
 	 * @return bool
@@ -163,7 +162,6 @@ final class CSV_Exports {
 		if ( 'readers' === $type ) {
 			return class_exists( 'WooCommerce' )
 				&& function_exists( 'wcs_get_subscriptions' )
-				&& Content_Gate::is_newspack_feature_enabled()
 				&& \current_user_can( 'manage_woocommerce' )
 				&& \current_user_can( Capabilities::MANAGE_ACCESS_CONTROL );
 		}

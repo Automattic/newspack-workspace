@@ -200,9 +200,6 @@ class Group_Subscription_Settings {
 	 * @return array Keyed array of custom product options.
 	 */
 	public static function add_custom_product_options( $custom_options ) {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return $custom_options;
-		}
 		$custom_options['newspack_group_subscription_enabled'] = [
 			'id'            => self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled',
 			'label'         => __( 'Group subscription', 'newspack-plugin' ),
@@ -223,9 +220,6 @@ class Group_Subscription_Settings {
 	 * @return array Keyed array of custom product pricing options.
 	 */
 	public static function add_custom_product_pricing_options( $custom_product_pricing_options ) {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return $custom_product_pricing_options;
-		}
 		$custom_product_pricing_options['newspack_group_subscription_pricing_mode'] = [
 			'id'            => self::GROUP_SUBSCRIPTION_META_PREFIX . 'pricing_mode',
 			'wrapper_class' => 'show_if_newspack_group_subscription_enabled',
@@ -779,9 +773,6 @@ class Group_Subscription_Settings {
 	 * @param WP_Post|WC_Subscription $post_or_subscription The post or subscription currently being edited.
 	 */
 	public static function add_group_subscription_meta_box( $post_type, $post_or_subscription ) {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 		// On the classic (non-HPOS) order editor WP core passes a WP_Post; under HPOS it
 		// passes the WC_Subscription object. Resolve either form so the metabox registers
 		// in both storage modes.
@@ -804,9 +795,6 @@ class Group_Subscription_Settings {
 	 * @param WP_Post|WC_Subscription $subscription The post or subscription currently being edited.
 	 */
 	public static function add_group_subscription_options( $subscription ) {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 		// WP core passes the metabox callback a WP_Post (classic editor) or the
 		// WC_Subscription (HPOS); normalize to a subscription before rendering.
 		$subscription = self::resolve_hook_subscription( $subscription );
@@ -1724,9 +1712,6 @@ class Group_Subscription_Settings {
 	 * Register the publisher-configurable group label settings.
 	 */
 	public static function register_label_settings() {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 		// Group name is unused (no settings_fields() form); registers sanitize_callback via update_option().
 		foreach ( [ 'singular', 'plural' ] as $variant ) {
 			\register_setting(

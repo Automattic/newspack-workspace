@@ -170,9 +170,7 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 					path: '/my-account',
 					breadcrumbs: [ ...ROOT, { label: __( 'My Account', 'newspack-plugin' ) } ],
 				},
-				// "Advanced settings" hosts the Group labels override, which only makes
-				// sense when the Newspack Content Gate / Group subscriptions feature is on.
-				newspackAudience.is_newspack_feature_enabled && {
+				{
 					label: __( 'Advanced Settings', 'newspack-plugin' ),
 					path: '/advanced-settings',
 					breadcrumbs: [ ...ROOT, { label: __( 'Advanced Settings', 'newspack-plugin' ) } ],
@@ -252,9 +250,7 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 					/>
 					<Route path="/content-gating" render={ () => <ContentGating { ...props } /> } />
 					<Route path="/payment" render={ () => <Payment { ...props } /> } />
-					{ newspackAudience.is_newspack_feature_enabled && (
-						<Route path="/advanced-settings" render={ () => <AdvancedSettings { ...props } /> } />
-					) }
+					<Route path="/advanced-settings" render={ () => <AdvancedSettings { ...props } /> } />
 					<Redirect from="/groups" to="/advanced-settings" />
 					<Route
 						path="/my-account"

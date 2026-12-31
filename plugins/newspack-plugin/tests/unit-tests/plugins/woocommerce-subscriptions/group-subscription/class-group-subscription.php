@@ -37,10 +37,6 @@ class Test_Group_Subscription extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		// The metabox render is gated behind the Access Control feature flag.
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		global $subscriptions_database, $products_database;
 		$subscriptions_database = [];
 		$products_database      = [];

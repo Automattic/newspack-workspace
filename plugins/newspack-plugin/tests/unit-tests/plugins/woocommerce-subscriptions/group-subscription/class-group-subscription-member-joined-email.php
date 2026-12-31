@@ -39,8 +39,6 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 		reset_phpmailer_instance();
 		wp_set_current_user( 0 );
 		$this->register_email_config( [ Group_Subscription_Member_Joined_Email::class, 'add_email_config' ] );
-		// The class registers its hooks at plugin load, before any test defines the Access Control flag.
-		add_action( 'newspack_group_subscription_member_joined', [ Group_Subscription_Member_Joined_Email::class, 'send' ], 10, 2 );
 		$this->email_post_id = $this->create_email_post(
 			Group_Subscription_Member_Joined_Email::EMAIL_TYPE,
 			'*MEMBER_NAME* joined *GROUP_NAME*',
@@ -55,7 +53,6 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 		global $subscriptions_database;
 		$subscriptions_database = [];
 		delete_option( Group_Subscription::get_label_option_key( 'singular' ) );
-		remove_action( 'newspack_group_subscription_member_joined', [ Group_Subscription_Member_Joined_Email::class, 'send' ], 10 );
 		$this->tear_down_lifecycle_emails();
 		wp_set_current_user( 0 );
 		unset( $_GET['action'], $_GET['subscription'], $_GET['key'] );
@@ -356,13 +353,9 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With the Access Control flag the email is offered, as a reader-revenue email.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
+	 * The email is offered as a reader-revenue email.
 	 */
-	public function test_registered_with_the_access_control_flag() {
-		define( 'NEWSPACK_CONTENT_GATES', true );
+	public function test_init_registers_the_email_and_its_sending() {
 		remove_all_filters( 'newspack_email_configs' );
 		remove_all_actions( 'newspack_group_subscription_member_joined' );
 		Group_Subscription_Member_Joined_Email::init();

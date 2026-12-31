@@ -72,9 +72,6 @@ class Newspack_Test_Member_Body_Class extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		// Access_Rules keeps registered rules in a static, so register once per process.
 		if ( ! isset( Access_Rules::get_registered_rules()[ self::RULE ] ) ) {
 			Access_Rules::register_rule(

@@ -18,16 +18,6 @@ use Newspack\Recaptcha;
 class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 
 	/**
-	 * The feature constant is process-wide once defined.
-	 */
-	public static function setUpBeforeClass(): void {
-		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * The gate's own handles, dropped before each test so it starts clean.
 	 */
 	private const STAGED_HANDLES = [

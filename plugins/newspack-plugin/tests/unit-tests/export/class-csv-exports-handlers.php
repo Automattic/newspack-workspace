@@ -170,17 +170,14 @@ class Newspack_Test_CSV_Export_Handlers extends WP_UnitTestCase {
 
 	/**
 	 * Supply what the Readers export needs and the test env lacks: the
-	 * WooCommerce class and the content gates feature.
+	 * WooCommerce class.
 	 *
-	 * Neither can be undone in this process, so only tests that run in a
-	 * separate process call this.
+	 * It can't be undone in this process, so only tests that run in a separate
+	 * process call this.
 	 */
 	private function stub_readers_export_requirements() {
 		if ( ! class_exists( 'WooCommerce' ) ) {
 			eval( 'class WooCommerce {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stub, isolated to a separate process.
-		}
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
 		}
 	}
 

@@ -348,9 +348,10 @@ class Content_Gate {
 	 * and while WooCommerce Memberships is active, Memberships restricts content
 	 * on the front end.
 	 *
-	 * Kept for callers outside this plugin (newspack-manager's Pugpig module).
-	 * The checks against it inside this plugin change nothing; NPPD-2804
-	 * removes them.
+	 * Kept for callers outside this plugin (newspack-manager's Pugpig module and
+	 * custom code).
+	 *
+	 * @deprecated Access Control can't be switched off, so there is nothing to check.
 	 *
 	 * @return bool
 	 */
@@ -589,19 +590,16 @@ class Content_Gate {
 	 * mark_gate_as_rendered() side effect. See get_restriction_for_post()'s
 	 * docblock for why that side effect must not live here.
 	 *
-	 * Holds the entitlement half of the restriction decision: the feature flag,
-	 * the Memberships deferral, the page exclusions, and the restriction
-	 * filters. The query-context guards stay in restrict_post(), which is what
-	 * keeps the gate off archives and secondary loops on the front end.
+	 * Holds the entitlement half of the restriction decision: the Memberships
+	 * deferral, the page exclusions, and the restriction filters. The query-context
+	 * guards stay in restrict_post(), which is what keeps the gate off archives and
+	 * secondary loops on the front end.
 	 *
 	 * @param \WP_Post $post Post to evaluate.
 	 * @return bool
 	 */
 	private static function should_restrict_post( $post ) {
 		if ( ! $post instanceof \WP_Post ) {
-			return false;
-		}
-		if ( ! self::is_newspack_feature_enabled() ) {
 			return false;
 		}
 		// Don't apply our restriction strategy if Woo Memberships is active.
@@ -808,9 +806,6 @@ class Content_Gate {
 	 * @return \WP_REST_Response The response, with a restricted body substituted.
 	 */
 	public static function filter_rest_response( $response, $post, $request ) {
-		if ( ! self::is_newspack_feature_enabled() ) {
-			return $response;
-		}
 		if ( ! $response instanceof \WP_REST_Response || ! $post instanceof \WP_Post ) {
 			return $response;
 		}
@@ -1508,9 +1503,6 @@ class Content_Gate {
 	 * @return bool
 	 */
 	private static function is_withheld_outside_article( $post ): bool {
-		if ( ! self::is_newspack_feature_enabled() ) {
-			return false;
-		}
 		if ( self::is_excluded_from_gating( $post->ID ) ) {
 			return false;
 		}
@@ -1886,7 +1878,7 @@ class Content_Gate {
 	 * @return array|\WP_Error
 	 */
 	public static function filter_rest_pre_insert_comment( $prepared_comment, $request ) {
-		if ( is_wp_error( $prepared_comment ) || ! self::is_newspack_feature_enabled() ) {
+		if ( is_wp_error( $prepared_comment ) ) {
 			return $prepared_comment;
 		}
 		$post_id = isset( $prepared_comment['comment_post_ID'] ) ? (int) $prepared_comment['comment_post_ID'] : 0;
@@ -2041,9 +2033,6 @@ class Content_Gate {
 	 * Redirect the custom gate CPT to the Content Gating wizard
 	 */
 	public static function redirect_cpt() {
-		if ( ! self::is_newspack_feature_enabled() ) {
-			return;
-		}
 		global $pagenow;
 		if ( 'edit.php' === $pagenow && isset( $_GET['post_type'] ) && in_array( $_GET['post_type'], [ self::GATE_CPT, self::GATE_LAYOUT_CPT ], true ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			$redirect = Memberships::is_active() ? \admin_url( 'admin.php?page=newspack-audience#/content-gating' ) : \admin_url( 'admin.php?page=newspack-audience-access-control#/' );

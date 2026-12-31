@@ -36,17 +36,6 @@ class Test_Gate_Synced_Pattern_Layout extends \WP_UnitTestCase {
 	protected $post_ids = [];
 
 	/**
-	 * Define the Content Gates feature flag (process-wide once defined) so the
-	 * gate code paths are active for these tests.
-	 */
-	public static function setUpBeforeClass(): void {
-		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Test set up: a published gate restricting all posts, and a gated post.
 	 */
 	public function set_up() {

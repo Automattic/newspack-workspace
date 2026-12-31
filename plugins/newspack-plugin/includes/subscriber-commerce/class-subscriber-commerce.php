@@ -54,7 +54,7 @@ class Subscriber_Commerce {
 	 * @return bool
 	 */
 	public static function is_admin_available(): bool {
-		return Content_Gate::is_newspack_feature_enabled() && function_exists( 'wc_get_product' );
+		return function_exists( 'wc_get_product' );
 	}
 
 	/**

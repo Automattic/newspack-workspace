@@ -46,17 +46,6 @@ class Test_Gate_Restrict_Reentry extends \WP_UnitTestCase {
 	private $loop_block_renders = 0;
 
 	/**
-	 * Define the Content Gates feature flag (process-wide once defined) so the
-	 * gate code paths are active for these tests.
-	 */
-	public static function setUpBeforeClass(): void {
-		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * Test set up: a published gate restricting posts, a pool of posts for the
 	 * secondary loop, and a dynamic block that mimics Homepage Posts (secondary
 	 * WP_Query + wp_reset_postdata).

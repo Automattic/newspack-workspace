@@ -709,9 +709,6 @@ class Content_Restriction_Control {
 	 * @return int|false
 	 */
 	public static function get_gate_post_id( $post_id = null ) {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return false;
-		}
 		if ( is_singular() ) {
 			$post_id = $post_id ? $post_id : get_queried_object_id();
 		}
@@ -743,9 +740,6 @@ class Content_Restriction_Control {
 	 * @return int|false
 	 */
 	public static function get_gate_layout_id( $post_id = null, $user_id = null ) {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return false;
-		}
 		if ( is_singular() ) {
 			$post_id = $post_id ? $post_id : get_queried_object_id();
 		}
@@ -867,7 +861,7 @@ class Content_Restriction_Control {
 	 * @return mixed
 	 */
 	public static function filter_default_exemption_meta( $value, $post_id, $meta_key, $single ) {
-		if ( self::IS_EXEMPT_META_KEY !== $meta_key || ! Content_Gate::is_newspack_feature_enabled() ) {
+		if ( self::IS_EXEMPT_META_KEY !== $meta_key ) {
 			return $value;
 		}
 
@@ -944,9 +938,6 @@ class Content_Restriction_Control {
 	 * Register post meta for the exemption flag and the post's own time window.
 	 */
 	public static function register_meta() {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 		$post_types = array_column( (array) self::get_available_post_types(), 'value' );
 		foreach ( $post_types as $post_type ) {
 			\register_meta(
@@ -995,10 +986,8 @@ class Content_Restriction_Control {
 	 * Register the REST guards that keep the exemption and time-window meta out of
 	 * saves that should not carry them: one for a user who cannot toggle them, one
 	 * for an exemption this class inferred rather than a person choosing it, and one
-	 * for an empty time window the editor only echoes back. Registered
-	 * unconditionally — independent of whether the meta itself is registered —
-	 * so their lifetime never depends on when the content-gate feature flag
-	 * resolves. Both are harmless no-ops when the key is absent from the request.
+	 * for an empty time window the editor only echoes back. Each is a harmless no-op
+	 * when its key is absent from the request.
 	 */
 	public static function register_meta_guards() {
 		$post_types = array_column( (array) self::get_available_post_types(), 'value' );

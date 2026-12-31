@@ -81,7 +81,6 @@ export default function ProductForm( {
 	categories,
 	bundleOptions,
 	currency,
-	groupSubscriptionsEnabled,
 	onDone,
 }: {
 	mode: 'create' | 'edit';
@@ -89,7 +88,6 @@ export default function ProductForm( {
 	categories: { id: number; label: string }[];
 	bundleOptions: { id: number; label: string }[];
 	currency: SubscriptionProductsCurrency;
-	groupSubscriptionsEnabled: boolean;
 	onDone: () => void;
 } ) {
 	const isEdit = mode === 'edit' && !! initial;
@@ -536,7 +534,7 @@ export default function ProductForm( {
 					description={ __( 'Multi-seat access and donation handling.', 'newspack-plugin' ) }
 				/>
 				<SplitSection.Content>
-					{ groupSubscriptionsEnabled && ( type === 'subscription' || type === 'variable-subscription' ) && (
+					{ ( type === 'subscription' || type === 'variable-subscription' ) && (
 						<VStack spacing={ 2 }>
 							<CheckboxControl
 								label={ __( 'Group subscription (multi-seat)', 'newspack-plugin' ) }

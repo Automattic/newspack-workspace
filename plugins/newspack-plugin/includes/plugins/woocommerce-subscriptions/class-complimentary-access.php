@@ -115,9 +115,6 @@ class Complimentary_Access {
 	 * @return array
 	 */
 	public static function add_custom_product_option( $custom_options ) {
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return $custom_options;
-		}
 		$custom_options[ self::OPTION_NAME ] = [
 			'id'            => self::META_KEY,
 			'label'         => __( 'Complimentary access', 'newspack-plugin' ),
@@ -133,10 +130,8 @@ class Complimentary_Access {
 	/**
 	 * Whether a product or variation is flagged as complimentary access.
 	 *
-	 * Read straight from meta rather than through the custom option, which is only
-	 * registered while content gates are on: a product flagged then still counts. A flag
-	 * left behind on a product converted to another type is ignored, since the editor no
-	 * longer shows the checkbox that would clear it.
+	 * A flag left behind on a product converted to another type is ignored, since the
+	 * editor no longer shows the checkbox that would clear it.
 	 *
 	 * @param \WC_Product|int $product Product, variation, or ID.
 	 *

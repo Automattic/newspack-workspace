@@ -45,14 +45,10 @@ class Test_Access_Control_Capability extends \WP_UnitTestCase {
 	private array $users;
 
 	/**
-	 * Enable the content gates flag and load the WooCommerce mocks, which some
-	 * routes' availability checks read.
+	 * Load the WooCommerce mocks, which some routes' availability checks read.
 	 */
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 	}
 

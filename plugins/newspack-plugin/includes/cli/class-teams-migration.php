@@ -2666,9 +2666,7 @@ class Teams_Migration {
 	 * @param bool        $dry_run Whether this is a dry run.
 	 */
 	private static function maybe_flag_complimentary_product( $product, $dry_run ) {
-		// The product editor shows the flag only while content gates are on, so an
-		// admin couldn't see or clear one set without them.
-		if ( ! \Newspack\WooCommerce_Subscriptions::is_active() || ! \Newspack\Content_Gate::is_newspack_feature_enabled() ) {
+		if ( ! \Newspack\WooCommerce_Subscriptions::is_active() ) {
 			return;
 		}
 		if ( \Newspack\Complimentary_Access::is_complimentary_product( $product ) ) {

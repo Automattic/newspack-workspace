@@ -138,20 +138,6 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
-	 * Whether this wizard is available.
-	 *
-	 * The subscribers surface is the admin face of the group-subscription / Access
-	 * Control feature, so it rides the same flag the rest of that code gates on
-	 * rather than introducing a new one — a site without Access Control has no
-	 * group data to manage here.
-	 *
-	 * @return bool
-	 */
-	public function is_feature_enabled() {
-		return Content_Gate::is_newspack_feature_enabled();
-	}
-
-	/**
 	 * Get the name for this wizard.
 	 *
 	 * @return string The wizard name.
@@ -164,9 +150,6 @@ class Subscribers_Wizard extends Wizard {
 	 * Add the Readers subpage under the Audience menu.
 	 */
 	public function add_page() {
-		if ( ! $this->is_feature_enabled() ) {
-			return;
-		}
 		add_submenu_page(
 			$this->parent_slug,
 			$this->get_name(),
@@ -181,9 +164,6 @@ class Subscribers_Wizard extends Wizard {
 	 * Register REST endpoints.
 	 */
 	public function register_api_endpoints() {
-		if ( ! $this->is_feature_enabled() ) {
-			return;
-		}
 		register_rest_route(
 			NEWSPACK_API_NAMESPACE,
 			'/wizard/' . $this->slug . '/avatars',
@@ -2801,7 +2781,7 @@ class Subscribers_Wizard extends Wizard {
 	public function enqueue_scripts_and_styles() {
 		parent::enqueue_scripts_and_styles();
 
-		if ( ! $this->is_wizard_page() || ! $this->is_feature_enabled() ) {
+		if ( ! $this->is_wizard_page() ) {
 			return;
 		}
 

@@ -91,7 +91,7 @@ class Audience_Content_Gates extends Wizard {
 	 * Enqueue scripts and styles.
 	 */
 	public function enqueue_scripts_and_styles() {
-		if ( ! $this->is_wizard_page() || ! $this->is_feature_enabled() ) {
+		if ( ! $this->is_wizard_page() ) {
 			return;
 		}
 
@@ -158,10 +158,6 @@ class Audience_Content_Gates extends Wizard {
 	 * Add Audience top-level and Content Gate subpage to the /wp-admin menu.
 	 */
 	public function add_page() {
-		if ( ! $this->is_feature_enabled() ) {
-			return;
-		}
-
 		add_submenu_page(
 			$this->parent_slug,
 			$this->get_name(),
@@ -173,22 +169,9 @@ class Audience_Content_Gates extends Wizard {
 	}
 
 	/**
-	 * Check feature flag status.
-	 *
-	 * @return bool
-	 */
-	public function is_feature_enabled() {
-		return Content_Gate::is_newspack_feature_enabled();
-	}
-
-	/**
 	 * Register the endpoints needed for the wizard screens.
 	 */
 	public function register_api_endpoints() {
-		if ( ! $this->is_feature_enabled() ) {
-			return;
-		}
-
 		register_rest_route(
 			NEWSPACK_API_NAMESPACE,
 			'/wizard/' . $this->slug,

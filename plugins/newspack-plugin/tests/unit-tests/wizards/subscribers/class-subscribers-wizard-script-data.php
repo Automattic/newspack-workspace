@@ -20,15 +20,13 @@ require_once dirname( __DIR__, 3 ) . '/mocks/wc-mocks.php';
 class Test_Subscribers_Wizard_Script_Data extends WP_UnitTestCase {
 
 	/**
-	 * Supply what the Readers export needs and the test env lacks. Neither can
-	 * be undone in this process, so only tests in a separate process call this.
+	 * Supply what the Readers export needs and the test env lacks: the
+	 * WooCommerce class. It can't be undone in this process, so only tests in a
+	 * separate process call this.
 	 */
 	private function stub_readers_export_requirements() {
 		if ( ! class_exists( 'WooCommerce' ) ) {
 			eval( 'class WooCommerce {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stub, isolated to a separate process.
-		}
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
 		}
 	}
 

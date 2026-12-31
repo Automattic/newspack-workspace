@@ -65,17 +65,13 @@ class Newspack_Dashboard extends Wizard {
 				'desc'  => __( 'Target prompts to reader segments across your site.', 'newspack-plugin' ),
 				'href'  => admin_url( 'admin.php?page=newspack-audience-campaigns' ),
 			],
-		];
-
-		// Access Control only has a page while its feature flag is on.
-		if ( Content_Gate::is_newspack_feature_enabled() ) {
-			$audience_cards[] = [
+			[
 				'icon'  => 'lock',
 				'title' => __( 'Access Control', 'newspack-plugin' ),
 				'desc'  => __( 'Restrict content to registered or paying readers.', 'newspack-plugin' ),
 				'href'  => admin_url( 'admin.php?page=newspack-audience-access-control' ),
-			];
-		}
+			],
+		];
 
 		// Donations is only available when the reader revenue platform is Newspack.
 		if ( Donations::is_platform_wc() ) {

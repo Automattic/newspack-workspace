@@ -42,7 +42,7 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	private $integration_ids = [];
 
 	/**
-	 * Include the WC mocks and turn on the feature flag before the class boots.
+	 * Include the mocks before the class boots.
 	 */
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
@@ -50,9 +50,6 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		require_once dirname( __DIR__, 3 ) . '/mocks/payment-tokens-mocks.php';
 		require_once dirname( __DIR__, 3 ) . '/mocks/wcs-gifting-mock.php';
 		require_once dirname( __DIR__, 2 ) . '/integrations/class-failing-sample-integration.php';
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	/**

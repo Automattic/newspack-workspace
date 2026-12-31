@@ -116,12 +116,6 @@ class Group_Subscription_Teams_Invite {
 	 * Register hooks.
 	 */
 	public static function init(): void {
-		// Same gate as Group_Subscription_Invite, whose acceptance handlers every
-		// redirect here lands in: without the flag there are no group subscriptions to
-		// map a token onto, and the handler on the other end would not be listening.
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			return;
-		}
 		add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_query_var' ] );
 		add_action( 'wp_loaded', [ __CLASS__, 'maybe_flush_rewrite_rules' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'handle_request' ] );

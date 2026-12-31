@@ -52,9 +52,6 @@ class Test_Group_Subscription_Bulk_Invite extends WP_UnitTestCase {
 			]
 		);
 		wp_set_current_user( $this->owner_id );
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	/**
@@ -198,7 +195,6 @@ class Test_Group_Subscription_Bulk_Invite extends WP_UnitTestCase {
 		$this->assertSame( [ 'staff@example.test' ], $unchecked['to_invite'] );
 		$this->assertSame( [], $unchecked['not_eligible'] );
 	}
-
 
 	/**
 	 * An expired invitation holds no seat, so its address is invited afresh rather than

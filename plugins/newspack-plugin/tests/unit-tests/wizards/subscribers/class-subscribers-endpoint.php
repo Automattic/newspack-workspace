@@ -76,10 +76,6 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 		if ( ! post_type_exists( \Newspack\Newsletters\Subscription_Lists::CPT ) ) {
 			register_post_type( \Newspack\Newsletters\Subscription_Lists::CPT );
 		}
-		// The wizard rides the Access Control feature flag; enable it so its routes register.
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 	}
 
 	/**
