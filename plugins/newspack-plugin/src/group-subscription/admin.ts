@@ -60,31 +60,43 @@ import './admin.scss';
 
 	// Toggle the at-limit state on a container: when the spots in use reach the member-seat limit,
 	// the add-member form is hidden (via the `hidden` attribute, mirroring the server-side render)
-	// and the "limit reached" notice is written into the live region. Spots in use = the
-	// spot-marked rendered rows (reader-members + pending invites) plus data-spots-offset, which
-	// folds in any members the server counts but that aren't rendered as rows (a non-reader member,
-	// or a manager who also carries member meta) so this matches the server-side count. An empty
-	// data-member-limit means unlimited.
+	// and a notice that the group is full, or over its limit, is written into the live region.
+	// Spots in use = the spot-marked rendered rows (reader-members + pending invites) plus
+	// data-spots-offset, which folds in any members the server counts but that aren't rendered as
+	// rows (a non-reader member, or a manager who also carries member meta) so this matches the
+	// server-side count. An empty data-member-limit means unlimited.
 	function refreshLimitState( $container: NewspackJQuery ) {
 		const rawLimit = $container.attr( 'data-member-limit' );
 		const limit = parseInt( rawLimit ?? '', 10 );
 		const $notice = $container.find( '.newspack-group-subscription__limit-notice' );
 		const $addMember = $container.find( '.newspack-group-subscription__add-member' );
 		let isAtLimit = false;
+		let spotsOver = 0;
 		if ( rawLimit !== '' && ! isNaN( limit ) ) {
 			const offset = parseInt( $container.attr( 'data-spots-offset' ) ?? '', 10 ) || 0;
 			const used = $container.find( '.newspack-group-subscription__members-list li[data-consumes-spot]' ).length + offset;
 			isAtLimit = used >= limit;
+			spotsOver = used - limit;
 		}
 		$container.toggleClass( 'is-at-limit', isAtLimit );
 		$addMember.attr( 'hidden', isAtLimit ? 'hidden' : null );
 		// Write and clear the sentence rather than toggling the visibility of static text: the live
 		// region has to stay in the accessibility tree for the change to be announced at all.
-		if ( isAtLimit && ! $notice.children().length ) {
-			$notice.append( `<div class="notice notice-warning inline"><p></p></div>` );
-			$notice.find( 'p' ).text( newspackGroupSubscriptions.limit_notice );
-		} else if ( ! isAtLimit ) {
+		if ( ! isAtLimit ) {
 			$notice.empty();
+			return;
+		}
+		if ( ! $notice.children().length ) {
+			$notice.append( `<div class="notice notice-warning inline"><p></p></div>` );
+		}
+		const message =
+			spotsOver > 0
+				? newspackGroupSubscriptions.over_limit_notice.replace( '{spots_over}', String( spotsOver ) )
+				: newspackGroupSubscriptions.limit_notice;
+		const $message = $notice.find( 'p' );
+		// Left alone when the server already rendered it, so it isn't announced again.
+		if ( $message.text() !== message ) {
+			$message.text( message );
 		}
 	}
 

@@ -20,6 +20,7 @@ declare const newspackGroupSubscriptions: {
 	cancel_label: string;
 	cancel_error_message: string;
 	limit_notice: string;
+	over_limit_notice: string;
 };
 
 /**
