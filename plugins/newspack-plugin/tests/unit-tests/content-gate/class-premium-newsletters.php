@@ -1822,6 +1822,24 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Giving up or taking the owner's seat changes what they can read, so their
+	 * restricted lists are checked, and a check after taking a seat can add lists.
+	 */
+	public function test_owner_seat_change_queues_the_owner() {
+		$owner_id         = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$list_post_id     = $this->factory->post->create( [ 'post_type' => \Newspack\Newsletters\Subscription_Lists::CPT ] );
+		$this->post_ids[] = $list_post_id;
+		$this->create_newsletter_gate( [ 100 ], [ $list_post_id ] );
+		$subscription = $this->create_group_subscription( $owner_id, [ 100 ] );
+
+		foreach ( [ false, true ] as $holds_seat ) {
+			delete_option( Premium_Newsletters::QUEUE_OPTION );
+			$this->assertTrue( Group_Subscription::set_owner_seat( $subscription, $holds_seat ) );
+			$this->assertSame( Premium_Newsletters::SOURCE_GROUP_MEMBERSHIP, $this->get_queued_source( $owner_id ) );
+		}
+	}
+
+	/**
 	 * A seat change soon after someone joins doesn't replace the new member's
 	 * pending check, so auto-signup still adds the lists the group covers.
 	 */

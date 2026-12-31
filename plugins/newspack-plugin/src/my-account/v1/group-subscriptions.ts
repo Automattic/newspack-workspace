@@ -314,6 +314,14 @@ domReady( function () {
 		} );
 	}
 
+	// Confirm before the owner gives up their seat.
+	const giveUpSeatModal = document.getElementById( 'newspack-my-account__group_subscription--confirm-give-up-seat' );
+	if ( giveUpSeatModal ) {
+		document
+			.querySelector( '.newspack-my-account__group_subscription__give-up-seat' )
+			?.addEventListener( 'click', () => giveUpSeatModal.setAttribute( 'data-state', 'open' ) );
+	}
+
 	// Invite-link: copy / create / regenerate / disable flow.
 	const restUrl = `${ baseUrl }${ namespace }/invite-link`;
 	const copyButtons = [ ...document.querySelectorAll( '.newspack-my-account__group_subscription__invite-link__copy' ) ];

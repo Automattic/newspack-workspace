@@ -979,6 +979,8 @@ class Access_Rules {
 		$payment_recovery_grace = (bool) self::get_evaluation_context( 'payment_recovery_grace', true );
 
 		$ids = array_map( 'intval', WooCommerce_Connection::get_active_subscriptions_for_user( $user_id, $product_ids, $payment_recovery_grace ) );
+		// A group's owner who gave up their seat pays for the group without reading through it.
+		$ids = array_values( array_filter( $ids, fn( $id ) => ! Group_Subscription::is_seatless_owner( (int) $user_id, $id ) ) );
 		if ( $max_matches > 0 && count( $ids ) >= $max_matches ) {
 			return array_slice( array_values( array_unique( $ids ) ), 0, $max_matches );
 		}

@@ -1431,7 +1431,8 @@ class Memberships_Audit {
 		// comp-grant list for access they are going to keep.
 		foreach ( \Newspack\WooCommerce_Connection::get_active_subscriptions_for_user( $user_id, [], true ) as $subscription_id ) {
 			$subscription = \wcs_get_subscription( $subscription_id );
-			if ( ! $subscription ) {
+			// The gates don't admit a group's owner through the group once they gave up their seat.
+			if ( ! $subscription || \Newspack\Group_Subscription::is_seatless_owner( (int) $user_id, $subscription ) ) {
 				continue;
 			}
 			$product_ids   = self::get_product_ids( $subscription );

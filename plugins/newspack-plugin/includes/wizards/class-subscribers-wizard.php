@@ -892,6 +892,9 @@ class Subscribers_Wizard extends Wizard {
 			);
 		}
 
+		$owner_id         = (int) $subscription->get_user_id();
+		$owner_holds_seat = $owner_id && ! Group_Subscription::is_seatless_owner( $owner_id, $subscription );
+
 		return rest_ensure_response(
 			array_merge(
 				$this->prepare_group( $subscription, $settings ),
@@ -918,8 +921,11 @@ class Subscribers_Wizard extends Wizard {
 					// method can't change hands here (Group_Subscription::change_owner()).
 					'ownerChangeable'    => ! Group_Subscription::renews_automatically( $subscription ),
 					// Whether a change of owner keeps the current owner in the group as a
-					// member. An owner who can't be a member (staff) leaves it instead.
-					'ownerStaysAsMember' => (bool) $subscription->get_user_id() && Group_Subscription::is_eligible_member( (int) $subscription->get_user_id() ),
+					// member. An owner who can't be a member (staff), or who holds no seat,
+					// leaves it instead.
+					'ownerStaysAsMember' => $owner_holds_seat && Group_Subscription::is_eligible_member( (int) $subscription->get_user_id() ),
+					// Whether the owner takes one of the seats and reads through the group.
+					'ownerHoldsSeat'     => $owner_holds_seat,
 				]
 			)
 		);

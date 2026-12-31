@@ -28,6 +28,17 @@ class Group_Subscription {
 	}
 
 	/**
+	 * Whether the user owns the group without holding a seat.
+	 *
+	 * @param int    $user_id      User ID.
+	 * @param object $subscription The subscription.
+	 * @return bool
+	 */
+	public static function is_seatless_owner( $user_id, $subscription ) {
+		return ( $GLOBALS['newspack_network_test_group']['seatless_owners'][ $subscription->get_id() ] ?? 0 ) === $user_id;
+	}
+
+	/**
 	 * Whether the user can hold a seat.
 	 *
 	 * @param int $user_id User ID.

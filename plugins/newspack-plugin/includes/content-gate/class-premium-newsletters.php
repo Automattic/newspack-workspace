@@ -238,6 +238,7 @@ class Premium_Newsletters {
 		// naming them, so the membership write itself has to trigger their check.
 		add_action( 'added_user_meta', [ __CLASS__, 'maybe_enqueue_group_membership_check' ], 10, 3 );
 		add_action( 'deleted_user_meta', [ __CLASS__, 'maybe_enqueue_group_membership_check' ], 10, 3 );
+		add_action( 'newspack_group_subscription_owner_seat_changed', [ __CLASS__, 'handle_owner_seat_changed' ], 10, 2 );
 
 		// Nor does handing a gift to another reader, or turning a group on or off.
 		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'handle_readers_changed' ], 10, 3 );
@@ -2256,6 +2257,16 @@ class Premium_Newsletters {
 			return;
 		}
 		self::add_user_to_queue( (int) $user_id, self::SOURCE_GROUP_MEMBERSHIP );
+	}
+
+	/**
+	 * Queue an access check for a group's owner who took a seat or gave theirs up.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $owner_id     The owner.
+	 */
+	public static function handle_owner_seat_changed( $subscription, $owner_id ): void {
+		self::add_user_to_queue( (int) $owner_id, self::SOURCE_GROUP_MEMBERSHIP );
 	}
 
 	/**

@@ -416,7 +416,7 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	 * @param \WC_Subscription $subscription     The subscription granting access.
 	 * @param array            $subscription_row The subscription's row, from get_row_data().
 	 * @param int              $user_id          The reader's user ID.
-	 * @param string           $access_through   'owner', 'gift recipient' or 'group member'.
+	 * @param string           $access_through   'owner', 'owner (no seat)', 'gift recipient' or 'group member'.
 	 * @param string           $group_name       The group's name, or '' when not a group.
 	 * @return array Row keyed by column id.
 	 */
@@ -445,7 +445,7 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	 * The reader columns of a per-member row.
 	 *
 	 * @param int                   $user_id        The reader's user ID.
-	 * @param string                $access_through 'owner', 'gift recipient' or 'group member'.
+	 * @param string                $access_through 'owner', 'owner (no seat)', 'gift recipient' or 'group member'.
 	 * @param string                $group_name     The group's name, or '' when not a group.
 	 * @param \WC_Subscription|null $subscription   The subscription granting access, or null for a
 	 *                                              reader who holds none.
@@ -477,7 +477,7 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	 * date their access before they had it.
 	 *
 	 * @param int              $user_id        The reader's user ID.
-	 * @param string           $access_through 'owner', 'gift recipient' or 'group member'.
+	 * @param string           $access_through 'owner', 'owner (no seat)', 'gift recipient' or 'group member'.
 	 * @param \WC_Subscription $subscription   The subscription granting access.
 	 * @return string
 	 */

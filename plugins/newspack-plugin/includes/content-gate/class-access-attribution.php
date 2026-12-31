@@ -65,7 +65,7 @@ final class Access_Attribution {
 	}
 
 	/**
-	 * The reader's active subscriptions, loaded once per request.
+	 * The reader's own active subscriptions that give them access, loaded once per request.
 	 *
 	 * Loads the reader's subscriptions once instead of asking "do you own a
 	 * subscription with product N?" once per product in the rule — each of
@@ -86,7 +86,7 @@ final class Access_Attribution {
 			$subscription_ids = WooCommerce_Connection::get_active_subscriptions_for_user( $user_id, [], $grace );
 			foreach ( $subscription_ids as $subscription_id ) {
 				$subscription = \wcs_get_subscription( $subscription_id );
-				if ( $subscription ) {
+				if ( $subscription && ! Group_Subscription::is_seatless_owner( (int) $user_id, $subscription ) ) {
 					$subscriptions[ $subscription_id ] = $subscription;
 				}
 			}

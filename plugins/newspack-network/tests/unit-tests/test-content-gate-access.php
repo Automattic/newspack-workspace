@@ -360,9 +360,10 @@ class TestContentGateAccess extends WP_UnitTestCase {
 
 	/**
 	 * A subscription the reader bought as a gift for someone else is left out of their
-	 * active subscriptions; a record from an older node, with no gift flag, still counts.
+	 * active subscriptions, and so is a group they own without a seat; a record from an
+	 * older node, with neither flag, still counts.
 	 */
-	public function test_active_subscriptions_skip_a_gift_bought_for_someone_else() {
+	public function test_active_subscriptions_skip_those_that_give_the_reader_no_access() {
 		$buyer = self::factory()->user->create();
 		update_user_meta(
 			$buyer,
@@ -372,6 +373,10 @@ class TestContentGateAccess extends WP_UnitTestCase {
 					503 => [
 						'status'  => 'active',
 						'is_gift' => true,
+					],
+					505 => [
+						'status'            => 'active',
+						'is_owner_seatless' => true,
 					],
 					504 => [ 'status' => 'active' ],
 				],

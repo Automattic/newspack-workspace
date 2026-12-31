@@ -96,8 +96,8 @@ export function useGroup( id: number | string ) {
  * Every one of these targets the `newspack-group-subscription/v1` API that already
  * backs the reader-facing My Account group page, so the member, invite and
  * invite-link rules live in exactly one place and cannot drift between the two
- * surfaces. `/manager`, `/seat-limit` and `/owner` are the additions: they have no
- * My Account equivalent, and they sit on the same API for the same reason.
+ * surfaces. `/manager`, `/seat-limit`, `/owner-seat` and `/owner` are the additions: My
+ * Account doesn't call them, and they sit on the same API for the same reason.
  *
  * @param {number|string} id The group subscription ID.
  * @return {Object} The write calls, each returning a promise.
@@ -136,6 +136,7 @@ export function useGroupActions( id: number | string ): GroupActions {
 		disableInviteLink: useCallback( () => post( '/invite-link', {}, 'DELETE' ), [ post ] ),
 		setManagerRole: useCallback( ( userId: number | string, role: string ) => post( '/manager', { user_id: userId, role } ), [ post ] ),
 		setSeatLimit: useCallback( ( limit: number ) => post( '/seat-limit', { limit } ), [ post ] ),
+		setOwnerSeat: useCallback( ( holdsSeat: boolean ) => post( '/owner-seat', { holds_seat: holdsSeat } ), [ post ] ),
 		changeOwner: useCallback( ( userId: number | string ) => post( '/owner', { user_id: userId } ), [ post ] ),
 		/**
 		 * Find readers outside the group by name or email.

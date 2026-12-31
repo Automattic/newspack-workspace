@@ -342,6 +342,9 @@ final class Access_Abilities {
 				if ( ! $subscription instanceof \WC_Subscription || WooCommerce_Subscriptions_Gifting::get_holder_id( $subscription ) !== $user->ID ) {
 					continue;
 				}
+				if ( Group_Subscription::is_seatless_owner( $user->ID, $subscription ) ) {
+					continue;
+				}
 				$access['subscriptions'][] = [
 					'subscription_id' => $subscription->get_id(),
 					'status'          => $subscription->get_status(),

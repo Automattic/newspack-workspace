@@ -49,6 +49,11 @@ class Group_Subscription_MyAccount {
 	const SET_MANAGER_ROLE_NONCE_ACTION = 'newspack_group_subscription_set_manager_role';
 
 	/**
+	 * Nonce action for the form where the owner gives up or takes a seat.
+	 */
+	const SET_OWNER_SEAT_NONCE_ACTION = 'newspack_group_subscription_set_owner_seat';
+
+	/**
 	 * Rows a members or invitations table needs before its search field is worth showing.
 	 *
 	 * @var int
@@ -89,6 +94,7 @@ class Group_Subscription_MyAccount {
 		add_action( 'admin_post_' . self::REMOVE_MEMBER_NONCE_ACTION, [ __CLASS__, 'handle_remove_member' ] );
 		add_action( 'admin_post_' . self::LEAVE_GROUP_NONCE_ACTION, [ __CLASS__, 'handle_leave_group' ] );
 		add_action( 'admin_post_' . self::SET_MANAGER_ROLE_NONCE_ACTION, [ __CLASS__, 'handle_set_manager_role' ] );
+		add_action( 'admin_post_' . self::SET_OWNER_SEAT_NONCE_ACTION, [ __CLASS__, 'handle_set_owner_seat' ] );
 	}
 
 	/**
@@ -345,7 +351,8 @@ class Group_Subscription_MyAccount {
 
 	/**
 	 * How many of a group's seats are taken, counted as the invite gate counts them: the
-	 * owner, every member and every pending invitation each hold one.
+	 * owner (unless they gave theirs up), every member and every pending invitation each
+	 * hold one.
 	 *
 	 * @param \WC_Subscription $subscription The group subscription.
 	 *
@@ -440,6 +447,18 @@ class Group_Subscription_MyAccount {
 	public static function get_seat_limit_message( \WC_Subscription $subscription, int $user_id ): string {
 		$advice = self::get_free_seat_advice( self::get_seats( $subscription ), self::can_change_seats( $subscription, $user_id ) );
 		return trim( self::get_seat_limit_sentence() . ' ' . $advice );
+	}
+
+	/**
+	 * Why the owner can't take a seat in a full group, and what would make room.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 *
+	 * @return string Unescaped text.
+	 */
+	public static function get_owner_seat_full_message( \WC_Subscription $subscription ): string {
+		// The advice about adding seats speaks of inviting people, so it is left out.
+		return trim( __( 'There\'s no free seat for you right now.', 'newspack-plugin' ) . ' ' . self::get_free_seat_advice( self::get_seats( $subscription ), false ) );
 	}
 
 	/**
@@ -1167,6 +1186,46 @@ class Group_Subscription_MyAccount {
 		}
 
 		self::redirect( $result, $redirect_url, 'members', $success_message );
+	}
+
+	/**
+	 * Handle the form where the owner gives up their seat or takes one again. Only the
+	 * owner decides here: site staff have their own control in wp-admin.
+	 */
+	public static function handle_set_owner_seat(): never {
+		check_admin_referer( self::SET_OWNER_SEAT_NONCE_ACTION );
+		[ $subscription_id, $redirect_url ] = self::get_subscription_context();
+
+		$subscription = WooCommerce_Subscriptions::sanitize_subscription( $subscription_id );
+		if ( ! $subscription || ! get_current_user_id() || get_current_user_id() !== (int) $subscription->get_user_id() ) {
+			$error_message = sprintf(
+				/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+				__( 'Only the owner of this %s can change this.', 'newspack-plugin' ),
+				Group_Subscription::get_label_lower( 'singular' )
+			);
+			self::redirect( new \WP_Error( 'newspack_group_subscription_owner_seat_permission', $error_message ), $redirect_url, 'members', $error_message );
+		}
+		self::verify_manageable( $subscription_id, $redirect_url, 'members' );
+
+		$seat = filter_input( INPUT_POST, 'seat', FILTER_SANITIZE_SPECIAL_CHARS );
+		if ( ! in_array( $seat, [ 'take', 'give_up' ], true ) ) {
+			$error_message = __( 'Something went wrong. Try again.', 'newspack-plugin' );
+			self::redirect( new \WP_Error( 'newspack_group_subscription_owner_seat_invalid', $error_message ), $redirect_url, 'members', $error_message );
+		}
+		$holds_seat = 'take' === $seat;
+		$result     = Group_Subscription::set_owner_seat( $subscription, $holds_seat );
+		if ( is_wp_error( $result ) && self::is_full( self::get_seats( $subscription ) ) ) {
+			// Written for the owner, naming only what they can do to make room.
+			$result = new \WP_Error( $result->get_error_code(), self::get_owner_seat_full_message( $subscription ) );
+		}
+		self::redirect(
+			$result,
+			$redirect_url,
+			'members',
+			$holds_seat
+				? __( 'You now have a seat.', 'newspack-plugin' )
+				: __( 'You gave up your seat.', 'newspack-plugin' )
+		);
 	}
 }
 Group_Subscription_MyAccount::init();
