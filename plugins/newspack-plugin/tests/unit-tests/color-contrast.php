@@ -94,6 +94,7 @@ class Newspack_Test_Color_Contrast extends WP_UnitTestCase {
 	 */
 	public function email_color_swap_provider() {
 		$two_sections = '<div style="background:%1$s"><p style="color:%2$s">A</p></div><div style="background:%3$s"><p style="color:%4$s">B</p></div>';
+		$icon_section = '<div style="background:%1$s"><table style="background:transparent"><tr><td><img src="/wp-content/plugins/newspack-newsletters/assets/%2$s-facebook.png"></td></tr></table></div>';
 		return [
 			'primary and secondary trade places'         => [
 				[ '#ffcc00', '#222222' ],
@@ -122,8 +123,44 @@ class Newspack_Test_Color_Contrast extends WP_UnitTestCase {
 			'social icons follow their section'          => [
 				[ '#3366cc', '#222222' ],
 				[ '#ffcc00', '#222222' ],
-				'<div style="background:#3366cc"><table style="background:transparent"><tr><td><img src="/assets/white-facebook.png"></td></tr></table></div>',
-				'<div style="background:#ffcc00"><table style="background:transparent"><tr><td><img src="/assets/black-facebook.png"></td></tr></table></div>',
+				sprintf( $icon_section, '#3366cc', 'white' ) . sprintf( $icon_section, '#222222', 'white' ),
+				sprintf( $icon_section, '#ffcc00', 'black' ) . sprintf( $icon_section, '#222222', 'white' ),
+			],
+			'publisher images keep their file name'      => [
+				[ '#3366cc', '#222222' ],
+				[ '#ffcc00', '#222222' ],
+				'<div style="background:#3366cc"><img src="/wp-content/uploads/white-house.png"></div>',
+				'<div style="background:#ffcc00"><img src="/wp-content/uploads/white-house.png"></div>',
+			],
+			'neutral section keeps its text color'       => [
+				[ '#ffcc00', '#222222' ],
+				[ '#3366cc', '#222222' ],
+				'<div style="background:#ffffff"><p style="color:black">A</p></div>',
+				'<div style="background:#ffffff"><p style="color:black">A</p></div>',
+			],
+			'near-black brand color leaves body text'    => [
+				[ '#222222', '#3366cc' ],
+				[ '#ffcc00', '#3366cc' ],
+				'<div style="background:#222222"></div><p style="color:#000000">A</p>',
+				'<div style="background:#ffcc00"></div><p style="color:#000000">A</p>',
+			],
+			'secondary equal to the darkened primary'    => [
+				[ '#335577', '#0b2d4f' ],
+				[ '#335577', '#ffcc00' ],
+				sprintf( $two_sections, '#335577', 'white', '#0b2d4f', 'white' ),
+				sprintf( $two_sections, '#335577', 'white', '#ffcc00', 'black' ),
+			],
+			'important background without a space'       => [
+				[ '#3366cc', '#222222' ],
+				[ '#ffcc00', '#222222' ],
+				'<div style="background:#3366cc!important"><p style="color:white">A</p></div>',
+				'<div style="background:#ffcc00!important"><p style="color:black">A</p></div>',
+			],
+			'escaped characters survive'                 => [
+				[ '#3366cc', '#222222' ],
+				[ '#ffcc00', '#222222' ],
+				'<style>q::before { content: "\\201C"; color: #3366cc; }</style>',
+				'<style>q::before { content: "\\201C"; color: #ffcc00; }</style>',
 			],
 			'shared text color away from brand sections' => [
 				[ '#3366cc', '#222222' ],
@@ -175,7 +212,7 @@ class Newspack_Test_Color_Contrast extends WP_UnitTestCase {
 				'post_status' => 'publish',
 			]
 		);
-		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, $html );
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $html ) );
 		\Newspack_Newsletters::update_color_palette(
 			[
 				'primary-text'   => \Newspack\newspack_get_color_contrast( $previous[0] ),
