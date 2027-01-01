@@ -46,7 +46,7 @@
 		"typescript:check": "newspack-scripts typescript-check"
 	},
 	"dependencies": {
-		"@wordpress/ui": "^0.26.0"
+		"@wordpress/ui": "^0.29.1"
 	},
 	"devDependencies": {
 		"@rushstack/eslint-patch": "^1.16.1",
