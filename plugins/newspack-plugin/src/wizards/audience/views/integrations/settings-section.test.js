@@ -214,6 +214,28 @@ describe( 'Audience Integrations settings section card action', () => {
 		expect( history.push ).not.toHaveBeenCalled();
 	} );
 
+	// A hash change loads no page, so nothing would end the handoff and its
+	// banner would follow the user to every other admin screen.
+	it.each( [
+		[ 'absolute', 'https://example.com/wp-admin/admin.php?page=newspack-audience-integrations#/settings/salesforce' ],
+		[ 'relative', 'admin.php?page=newspack-audience-integrations#/settings/salesforce' ],
+	] )( 'opens an %s setup URL on the Integrations screen itself without a handoff', ( _, setupUrl ) => {
+		const { history, cardProps } = renderSection( { setup_url: setupUrl } );
+		expect( cardProps.enableLabel ).toBe( 'Connect' );
+		cardProps.onEnable();
+		expect( apiFetch ).not.toHaveBeenCalled();
+		expect( window.location.href ).toBe( setupUrl );
+		expect( history.push ).not.toHaveBeenCalled();
+	} );
+
+	it( 'routes the configure action to a setup URL on the Integrations screen without a handoff', () => {
+		const setupUrl = 'https://example.com/wp-admin/admin.php?page=newspack-audience-integrations#/settings/salesforce';
+		const { cardProps } = renderSection( { setup_url: setupUrl, enabled: true } );
+		cardProps.onConfigure();
+		expect( apiFetch ).not.toHaveBeenCalled();
+		expect( window.location.href ).toBe( setupUrl );
+	} );
+
 	it( 'falls back to direct navigation when the handoff request fails', async () => {
 		apiFetch.mockRejectedValue( new Error( 'nope' ) );
 		const { cardProps } = renderSection( { is_connected: false } );

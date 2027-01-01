@@ -57,6 +57,23 @@ export const sortIntegrationIds = ( integrations: IntegrationsSettings ): string
 const getMissingPlugins = ( integration: IntegrationConfig ): IntegrationRequiredPlugin[] =>
 	( integration.required_plugins || [] ).filter( plugin => ! plugin.is_active );
 
+/**
+ * Whether a URL points at the screen already open, so following it changes
+ * only the hash and loads no page.
+ *
+ * @param url URL, absolute or relative to the current page.
+ * @return True when the URL has the current page's origin, path and query.
+ */
+const isCurrentScreenUrl = ( url: string ): boolean => {
+	try {
+		const current = new URL( window.location.href );
+		const target = new URL( url, current );
+		return target.origin === current.origin && target.pathname === current.pathname && target.search === current.search;
+	} catch {
+		return false;
+	}
+};
+
 export const SettingsSection = ( {
 	integrations,
 	loading,
@@ -137,6 +154,13 @@ export const SettingsSection = ( {
 								// unsupportedReason, see below.
 								const canFixUnsupported = !! unsupportedReason && !! setup_url;
 								const goToSetup = () => {
+									// Setup inside Integrations itself is reached by a hash change, which
+									// loads no page and so never ends a handoff: the banner would follow
+									// the user to every other screen. Open it without registering one.
+									if ( isCurrentScreenUrl( setup_url as string ) ) {
+										window.location.href = setup_url as string;
+										return;
+									}
 									apiFetch< { HandoffLink: string } >( {
 										path: '/newspack/v1/handoff',
 										method: 'POST',
