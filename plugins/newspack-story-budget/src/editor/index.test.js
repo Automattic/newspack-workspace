@@ -319,6 +319,8 @@ describe( 'Story Budget editor panel', () => {
 
 			expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Edited' );
 			expect( isMarked() ).toBe( true );
+			// Only the one before the save, so the error stays up.
+			expect( mockClearErrors ).toHaveBeenCalledTimes( 1 );
 		} );
 
 		it( 'waits for a running save before it sends the next one', async () => {
