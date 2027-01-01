@@ -79,8 +79,8 @@ export const isEmptyValue = ( value: unknown ): boolean => value === null || val
  * Whether two field values would be stored as the same value.
  *
  * A story leaves out its empty fields while a cleared control reports `null`, and a multi-value
- * control builds a new array on every change, in its own order. Saving a value that only looks
- * different this way makes the API answer with an error.
+ * control builds a new array on every change, in its own order. Neither is a change to save, and
+ * saving an empty value over an already empty field makes the API answer with an error.
  *
  * @param a The first value.
  * @param b The second value.
