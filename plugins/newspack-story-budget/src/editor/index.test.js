@@ -308,6 +308,8 @@ describe( 'Story Budget editor panel', () => {
 
 			expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Edited' );
 			expect( isMarked() ).toBe( false );
+			// Once before the save, and once more because nothing went wrong after all.
+			expect( mockClearErrors ).toHaveBeenCalledTimes( 2 );
 		} );
 
 		it( 'keeps the change when the API has it stored but the story cannot be fetched', async () => {

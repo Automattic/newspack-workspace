@@ -161,6 +161,8 @@ const StoryBudgetFields = ( { postId }: { postId: string | number | null } ) => 
 			result.type !== 'SAVE_STORY_ERROR' ||
 			( result.payload.code === 'missing_field' && ( await fetchStory( postId ) ).type !== 'FETCH_STORY_ERROR' );
 		if ( isStored ) {
+			// Nothing is left to fix, so an error about having nothing to update must not stay up.
+			clearErrors( postId );
 			// The story now has these, so drop them, except any changed again since they were sent.
 			updateEdits(
 				Object.fromEntries(
