@@ -109,6 +109,28 @@ describe( 'content gate metering', () => {
 		expect( document.querySelector( '.newspack-content-gate__gate' ).previousElementSibling.textContent ).toBe( 'Teaser.' );
 	} );
 
+	it( 'removes marked content outside the article only when it locks', () => {
+		const marked = '<a data-newspack-metered-content>Download PDF</a>';
+		const unexpired = Math.floor( Date.now() / 1000 ) + 400 * 86400;
+		const meterWithViews = content => {
+			renderMeteredPage( SETTINGS );
+			document.body.insertAdjacentHTML( 'afterbegin', marked + '<a>Subscribe</a>' );
+			loadMeterCallback()( createRAS( { 'metering-news': { content, expiration: unexpired } } ) );
+			return [ ...document.querySelectorAll( 'a' ) ].map( link => link.textContent );
+		};
+
+		expect( meterWithViews( [ 1 ] ) ).toEqual( [ 'Download PDF', 'Subscribe' ] );
+		expect( meterWithViews( [ 1, 2 ] ) ).toEqual( [ 'Subscribe' ] );
+	} );
+
+	it( 'removes marked content from a page with no article element', () => {
+		renderMeteredPage( SETTINGS );
+		document.querySelector( '.entry-content' ).outerHTML = '<a data-newspack-metered-content>Download PDF</a>';
+		loadMeterCallback()( createRAS( { 'metering-news': { content: [ 1, 2 ], expiration: Math.floor( Date.now() / 1000 ) + 400 * 86400 } } ) );
+
+		expect( document.querySelector( 'a' ) ).toBeNull();
+	} );
+
 	it( 'removes prompts from a locked article, except the ones set to show on gated content', () => {
 		renderMeteredPage( SETTINGS );
 		document

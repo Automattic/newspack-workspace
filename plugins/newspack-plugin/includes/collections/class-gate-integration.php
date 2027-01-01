@@ -9,6 +9,7 @@ namespace Newspack\Collections;
 
 use Newspack\Content_Gate;
 use Newspack\Content_Restriction_Control;
+use Newspack\Metering;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -96,7 +97,24 @@ class Gate_Integration {
 	}
 
 	/**
+	 * Whether the current page is this Collection's, and the browser meters it.
+	 *
+	 * The server sends such a page whole, and the meter locks it in the browser
+	 * once the reader's views are spent.
+	 *
+	 * @param int $collection_id Collection post ID.
+	 *
+	 * @return bool
+	 */
+	private static function is_metered_in_browser( int $collection_id ): bool {
+		return get_queried_object_id() === $collection_id && Metering::is_frontend_metering();
+	}
+
+	/**
 	 * Hide a gated Collection's own buttons (files and custom links).
+	 *
+	 * Where the browser meters the Collection, they are marked instead, for the
+	 * meter to remove when it locks the page.
 	 *
 	 * Anything other than a non-empty list comes back unchanged.
 	 *
@@ -106,17 +124,24 @@ class Gate_Integration {
 	 * @return mixed
 	 */
 	public static function filter_ctas( $ctas, $post_id ) {
-		if ( ! is_array( $ctas ) || empty( $ctas ) || ! self::is_collection_gated( (int) $post_id ) ) {
+		if ( ! is_array( $ctas ) || empty( $ctas ) ) {
 			return $ctas;
 		}
-		return array_values(
-			array_filter(
-				$ctas,
-				function ( $cta ) {
-					return in_array( $cta['class'] ?? '', self::ACCESS_CTA_CLASSES, true );
-				}
-			)
-		);
+		$is_access_cta = function ( $cta ) {
+			return in_array( $cta['class'] ?? '', self::ACCESS_CTA_CLASSES, true );
+		};
+		if ( self::is_collection_gated( (int) $post_id ) ) {
+			return array_values( array_filter( $ctas, $is_access_cta ) );
+		}
+		if ( self::is_metered_in_browser( (int) $post_id ) ) {
+			return array_map(
+				function ( $cta ) use ( $is_access_cta ) {
+					return $is_access_cta( $cta ) ? $cta : array_merge( $cta, [ 'is_metered' => true ] );
+				},
+				$ctas
+			);
+		}
+		return $ctas;
 	}
 
 	/**
@@ -173,12 +198,45 @@ class Gate_Integration {
 		echo '<div class="entry-content">';
 		echo Content_Gate::get_article_gate_html( $collection_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered gate layout, as for posts.
 		echo '</div>';
-		// Classic themes print the overlay gate from get_footer. Block themes
-		// print it after a post content block, which this template doesn't have.
+		self::maybe_render_overlay_gate();
+		return true;
+	}
+
+	/**
+	 * Print the element the meter puts the gate in, on a single Collection page
+	 * that the browser meters.
+	 *
+	 * Called by the single Collection template above the section lists, which carry
+	 * {@see Metering::METERED_CONTENT_ATTRIBUTE} when this returns true. The element
+	 * stays empty until the meter locks the page. Then the page matches the one
+	 * {@see self::render_single_gate()} prints.
+	 *
+	 * @param int $collection_id Collection post ID.
+	 *
+	 * @return bool Whether the browser meters the page.
+	 */
+	public static function render_metering_slot( int $collection_id ): bool {
+		if ( ! self::is_metered_in_browser( $collection_id ) ) {
+			return false;
+		}
+		echo '<div class="entry-content"></div>';
+		// This page never prints the Collection's body, so the browser must not get
+		// it as a teaser to show above the gate.
+		add_filter( 'newspack_content_gate_metered_excerpt', '__return_empty_string' );
+		self::maybe_render_overlay_gate();
+		return true;
+	}
+
+	/**
+	 * Print an overlay gate where the theme doesn't.
+	 *
+	 * Classic themes print it from get_footer. Block themes print it after a post
+	 * content block, which the single Collection template doesn't have.
+	 */
+	private static function maybe_render_overlay_gate(): void {
 		if ( ! has_action( 'get_footer', [ Content_Gate::class, 'render_overlay_gate' ] ) ) {
 			Content_Gate::render_overlay_gate();
 		}
-		return true;
 	}
 
 	/**
