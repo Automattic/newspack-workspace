@@ -5,11 +5,12 @@ import './index';
 
 const mockEditPost = jest.fn();
 const mockSaveStory = jest.fn();
+const mockFetchStory = jest.fn();
 const mockClearErrors = jest.fn();
 const mockCreateErrorNotice = jest.fn();
 const mockRemoveNotice = jest.fn();
 let mockAnswerSave;
-let mockPostId;
+let mockPostId = 0;
 let mockStory;
 let mockStoryError;
 let mockPostEdits;
@@ -48,6 +49,7 @@ jest.mock( '@wordpress/data', () => ( {
 		createErrorNotice: mockCreateErrorNotice,
 		removeNotice: mockRemoveNotice,
 		saveStory: mockSaveStory,
+		fetchStory: mockFetchStory,
 		clearErrors: mockClearErrors,
 		editPost: mockEditPost,
 	} ),
@@ -91,8 +93,9 @@ describe( 'Story Budget editor panel', () => {
 		jest.clearAllMocks();
 		// Each save stays open until the test answers it, as the store does: with its final action.
 		mockSaveStory.mockImplementation( () => new Promise( resolve => ( mockAnswerSave = resolve ) ) );
-		mockPostId = 7;
-		mockStory = { id: 7, name: 'A story', description: 'Original', word_count: 120 };
+		// A new post each time: the panel keeps a post's unsaved changes until they are saved.
+		mockPostId++;
+		mockStory = { id: mockPostId, name: 'A story', description: 'Original', word_count: 120 };
 		mockEditPost.mockImplementation( edits => Object.assign( mockPostEdits, edits ) );
 		mockPostEdits = {};
 		mockStoryError = undefined;
@@ -120,17 +123,25 @@ describe( 'Story Budget editor panel', () => {
 		expect( mockRemoveNotice ).toHaveBeenCalledWith( 'newspack-story-budget-story-error' );
 	} );
 
-	it( 'starts over when the editor moves on to another post', () => {
-		const { rerender } = render( renderPanel() );
+	// The editor rebuilds the panel when it opens the template or a synced pattern, and again on the way back.
+	it( 'keeps an unsaved change for its own post while the editor shows another one', () => {
+		const [ postId, story, postEdits ] = [ mockPostId, mockStory, mockPostEdits ];
+		const { unmount } = render( renderPanel() );
 		click( 'Change description' );
+		unmount();
 
-		mockPostId = 8;
-		mockStory = { id: 8, description: 'Other post' };
+		mockPostId = 'theme//single';
+		mockStory = { id: mockPostId, description: 'Other post' };
 		mockPostEdits = {};
-		rerender( renderPanel() );
-
+		const other = render( renderPanel() );
 		expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Other post' );
 		expect( isMarked() ).toBe( false );
+		other.unmount();
+
+		[ mockPostId, mockStory, mockPostEdits ] = [ postId, story, postEdits ];
+		render( renderPanel() );
+		expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Edited' );
+		expect( isMarked() ).toBe( true );
 	} );
 
 	it( 'removes the mark when the field goes back to its saved value', () => {
@@ -181,7 +192,7 @@ describe( 'Story Budget editor panel', () => {
 		};
 		const answer = action => act( async () => mockAnswerSave( action ) );
 		const succeed = () => answer( { type: 'SAVE_STORY_SUCCESS', payload: mockStory } );
-		const fail = code => answer( { type: 'SAVE_STORY_ERROR', payload: { id: 7, code, message: 'Not saved.' } } );
+		const fail = code => answer( { type: 'SAVE_STORY_ERROR', payload: { id: mockPostId, code, message: 'Not saved.' } } );
 		const stored = description => ( { ...mockStory, description } );
 
 		beforeEach( () => {
@@ -191,7 +202,7 @@ describe( 'Story Budget editor panel', () => {
 		} );
 
 		it( 'saves the change with the post, then removes the mark', async () => {
-			expect( mockSaveStory ).toHaveBeenCalledWith( 7, { id: 7, description: 'Edited' } );
+			expect( mockSaveStory ).toHaveBeenCalledWith( mockPostId, { id: mockPostId, description: 'Edited' } );
 			expect( isMarked() ).toBe( true );
 
 			update( { story: stored( 'Edited' ) } );
@@ -225,7 +236,7 @@ describe( 'Story Budget editor panel', () => {
 
 			update( { post: true } );
 			expect( mockSaveStory ).toHaveBeenCalledTimes( 2 );
-			expect( mockSaveStory ).toHaveBeenLastCalledWith( 7, { id: 7, description: 'Edited again' } );
+			expect( mockSaveStory ).toHaveBeenLastCalledWith( mockPostId, { id: mockPostId, description: 'Edited again' } );
 		} );
 
 		it( 'keeps a field put back to its old value while the new one saves', async () => {
@@ -271,12 +282,43 @@ describe( 'Story Budget editor panel', () => {
 			expect( mockEditPost ).not.toHaveBeenCalled();
 		} );
 
-		it( 'drops a change the API already has stored', async () => {
+		// The editor autosaves again only after another edit of the post, so a mark that stays on is not enough.
+		it( 'edits the post for each change, so a change made during an autosave gets its own', () => {
+			mockIsAutosavingPost = true;
+			mockEditPost.mockClear();
+			click( 'Change description again' );
+
+			expect( mockEditPost ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'keeps the change and the mark when the fields fail to save after the post has saved', async () => {
+			update( { post: false } );
+			await fail( 'failed_to_update_field' );
+
+			expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Edited' );
+			expect( isMarked() ).toBe( true );
+		} );
+
+		// The API has nothing to update when someone else has stored the same value in the meantime.
+		it( 'gets the story again when the API already has the change stored', async () => {
+			mockFetchStory.mockImplementation( async () => {
+				mockStory = stored( 'Edited' );
+				return { type: 'STORIES_APPEND' };
+			} );
 			await fail( 'missing_field' );
 			update( { post: false } );
 
-			expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Original' );
+			expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Edited' );
 			expect( isMarked() ).toBe( false );
+		} );
+
+		it( 'keeps the change when the API has it stored but the story cannot be fetched', async () => {
+			mockFetchStory.mockResolvedValue( { type: 'FETCH_STORY_ERROR' } );
+			await fail( 'missing_field' );
+			update( { post: false } );
+
+			expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Edited' );
+			expect( isMarked() ).toBe( true );
 		} );
 
 		it( 'waits for a running save before it sends the next one', async () => {
@@ -285,10 +327,13 @@ describe( 'Story Budget editor panel', () => {
 			update( { post: true } );
 			expect( mockSaveStory ).toHaveBeenCalledTimes( 1 );
 
+			update( { post: false } );
+			mockEditPost.mockClear();
 			update( { story: stored( 'Edited' ) } );
 			await succeed();
 			expect( mockSaveStory ).toHaveBeenCalledTimes( 2 );
-			expect( mockSaveStory ).toHaveBeenLastCalledWith( 7, { id: 7, description: 'Edited again' } );
+			expect( mockSaveStory ).toHaveBeenLastCalledWith( mockPostId, { id: mockPostId, description: 'Edited again' } );
+			expect( mockEditPost ).not.toHaveBeenCalled();
 		} );
 	} );
 } );

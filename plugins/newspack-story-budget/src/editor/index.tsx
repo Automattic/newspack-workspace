@@ -34,10 +34,23 @@ const ERROR_NOTICE_ID = 'newspack-story-budget-story-error';
 
 type FieldValues = Record< string, unknown >;
 
+/**
+ * The values changed in the panel and not saved yet, by post ID.
+ *
+ * They live outside the component because the editor rebuilds the panel when it opens the post's
+ * template or a synced pattern, and again on the way back. The editor keeps the post's own unsaved
+ * changes through that, so the fields have to last as well.
+ */
+const keptEdits = new Map< string | number | null, FieldValues >();
+
 const StoryBudgetFields = ( { postId }: { postId: string | number | null } ) => {
 	// Only the values changed in the panel, kept apart from the stored story so that a story arriving
 	// from the API, such as the answer to a save, never replaces a change made in the meantime.
-	const [ edits, setEdits ] = useState< FieldValues >( {} );
+	const [ edits, setEdits ] = useState< FieldValues >( () => keptEdits.get( postId ) ?? {} );
+	const updateEdits = ( newEdits: FieldValues ) => {
+		keptEdits.set( postId, newEdits );
+		setEdits( newEdits );
+	};
 
 	// What the running field save sent, or `null` when none is running.
 	const [ sentEdits, setSentEdits ] = useState< FieldValues | null >( null );
@@ -79,7 +92,7 @@ const StoryBudgetFields = ( { postId }: { postId: string | number | null } ) => 
 	const hasUnsavedEdits = unsavedEdits.length > 0;
 
 	const { createErrorNotice, removeNotice } = useDispatch( noticesStore );
-	const { saveStory, clearErrors } = useDispatch( storeNamespace );
+	const { saveStory, fetchStory, clearErrors } = useDispatch( storeNamespace );
 	const { editPost } = useDispatch( editorStore );
 
 	useEffect( () => {
@@ -93,17 +106,21 @@ const StoryBudgetFields = ( { postId }: { postId: string | number | null } ) => 
 		}
 	}, [ storyError ] );
 
-	// Mark the post as edited while the panel holds unsaved changes, so the editor enables saving and
-	// warns before leaving. The editor drops the mark with every save of the post, whatever happens to
-	// the fields, so this runs again once both have finished saving, and edits the post only if the
-	// mark is wrong: any edit closes the editor's "post published" panel and brings on an autosave.
+	// Marking the post as edited makes the editor enable saving and warn before leaving.
+	const markPost = ( isEdited: boolean ) => {
+		// An `undefined` value removes the edit. `undoIgnore` keeps the mark out of the undo history,
+		// which would otherwise undo the mark without undoing the field change.
+		editPost( { [ POST_EDITED_FLAG ]: isEdited || undefined }, { undoIgnore: true } );
+	};
+
+	// The editor drops the mark with every save of the post, whatever happens to the fields, so set it
+	// right once nothing is saving or waiting to. Edit the post only if the mark is wrong: any edit
+	// closes the editor's "post published" panel and brings on an autosave.
 	useEffect( () => {
-		if ( isMarked !== hasUnsavedEdits && ! isSavingPost && ! sentEdits ) {
-			// An `undefined` value removes the edit. `undoIgnore` keeps the mark out of the undo history,
-			// which would otherwise undo the mark without undoing the field change.
-			editPost( { [ POST_EDITED_FLAG ]: hasUnsavedEdits || undefined }, { undoIgnore: true } );
+		if ( isMarked !== hasUnsavedEdits && ! isSavingPost && ! sentEdits && ! isSaveRequested ) {
+			markPost( hasUnsavedEdits );
 		}
-	}, [ isMarked, hasUnsavedEdits, isSavingPost, sentEdits ] );
+	}, [ isMarked, hasUnsavedEdits, isSavingPost, sentEdits, isSaveRequested ] );
 
 	// The fields can take longer to save than the post, and the mark is off until they finish.
 	useEffect( () => {
@@ -138,12 +155,18 @@ const StoryBudgetFields = ( { postId }: { postId: string | number | null } ) => 
 		clearErrors( postId );
 		const result = await saveStory( postId, { id: postId, ...sent } );
 
-		// `missing_field` means the API already stores every value sent, as when it trims a space.
-		if ( result.type !== 'SAVE_STORY_ERROR' || result.payload.code === 'missing_field' ) {
+		// `missing_field` means the API already stores every value sent, as when it trims a space or someone
+		// else has made the same change. The story in this page can be older than that, so get it again.
+		const isStored =
+			result.type !== 'SAVE_STORY_ERROR' ||
+			( result.payload.code === 'missing_field' && ( await fetchStory( postId ) ).type !== 'FETCH_STORY_ERROR' );
+		if ( isStored ) {
 			// The story now has these, so drop them, except any changed again since they were sent.
-			setEdits( current =>
+			updateEdits(
 				Object.fromEntries(
-					Object.entries( current ).filter( ( [ slug, value ] ) => ! ( slug in sent ) || ! isSameValue( value, sent[ slug ] ) )
+					Object.entries( keptEdits.get( postId ) ?? {} ).filter(
+						( [ slug, value ] ) => ! ( slug in sent ) || ! isSameValue( value, sent[ slug ] )
+					)
 				)
 			);
 		}
@@ -171,11 +194,14 @@ const StoryBudgetFields = ( { postId }: { postId: string | number | null } ) => 
 						// A field being saved stays in, even back at its stored value, which is about to change.
 						const isEdited = ( slug: string ) =>
 							!! ( sentEdits && slug in sentEdits ) || ! isSameValue( newStory[ slug ], story?.[ slug ] );
-						setEdits(
-							Object.fromEntries(
-								editableFields.map( ( { slug } ) => [ slug, newStory[ slug ] ] ).filter( ( [ slug ] ) => isEdited( slug as string ) )
-							)
+						const newEdits = Object.fromEntries(
+							editableFields.map( ( { slug } ) => [ slug, newStory[ slug ] ] ).filter( ( [ slug ] ) => isEdited( slug as string ) )
 						);
+						updateEdits( newEdits );
+						// Even with the mark already on, since the editor autosaves again only after another edit.
+						if ( Object.keys( newEdits ).length ) {
+							markPost( true );
+						}
 					} }
 					rowAnchor="panel"
 				/>
@@ -188,7 +214,7 @@ const StoryBudgetPanel = () => {
 	const postId = useSelect( select => select( editorStore ).getCurrentPostId() );
 
 	// The editor can move on to another post, such as its template, without reloading. The key starts
-	// the panel over, so one post's changes never carry into the next.
+	// the panel over, so one post's changes never show on the next.
 	return <StoryBudgetFields key={ postId } postId={ postId } />;
 };
 
