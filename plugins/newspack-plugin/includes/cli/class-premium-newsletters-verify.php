@@ -1304,28 +1304,35 @@ class Premium_Newsletters_Verify {
 	}
 
 	/**
-	 * What to print for a gate that restricts no newsletter list.
+	 * What to print for a gate that gives this run no newsletter list to check.
 	 *
-	 * Not a coverage gap. Such a gate is a paid gate over some other kind of
-	 * content, which get_gates() returns alongside the newsletter ones, so it
-	 * contributes no premium list for a reader to be wrongly subscribed to and
-	 * there is nothing here for the run's claim to be missing. Said out loud rather
-	 * than skipped in silence, so the operator can see it was considered.
+	 * Such a gate is a paid gate over some other kind of content, which get_gates()
+	 * returns alongside the newsletter ones, or it restricts every list and has none
+	 * the runtime would add a reader to or take one off
+	 * ({@see \Newspack\Premium_Newsletters::get_rule_list_ids()}).
+	 *
+	 * Not a coverage gap. Either way it contributes no premium list for a reader to be
+	 * wrongly subscribed to, so there is nothing here for the run's claim to be missing.
+	 * Said out loud rather than skipped in silence, so the operator can see it was
+	 * considered.
 	 *
 	 * Shared by the two places that reach this conclusion — a verifiable gate and a
 	 * gate paywalled by rules this command cannot enumerate — so the two cannot
 	 * drift into saying different things about the same situation.
 	 *
-	 * @param array $gate Gate array carrying 'id' and 'title'.
+	 * @param array $gate Gate array carrying 'id', 'title' and 'content_rules'.
 	 *
 	 * @return string
 	 */
 	private static function describe_gate_without_lists( array $gate ): string {
+		if ( array_filter( $gate['content_rules'] ?? [], [ \Newspack\Content_Rules::class, 'is_all_lists_rule' ] ) ) {
+			return sprintf( '"%s" (gate %d): restricts every newsletter list, but there is none to check. A list is checked only if it is active, belongs to the current email provider and is not exempt from restrictions.', $gate['title'], $gate['id'] );
+		}
 		return sprintf( '"%s" (gate %d): restricts no newsletter list, so it puts no reader on a premium list. Nothing to check.', $gate['title'], $gate['id'] );
 	}
 
 	/**
-	 * The newsletter list IDs a gate restricts.
+	 * The newsletter list IDs to check for a gate.
 	 *
 	 * @param array $gate Gate array as Content_Gate::get_gate() returns it.
 	 *
@@ -1334,12 +1341,7 @@ class Premium_Newsletters_Verify {
 	private static function restricted_list_ids_for_gate( array $gate ): array {
 		$list_ids = [];
 		foreach ( $gate['content_rules'] ?? [] as $content_rule ) {
-			if ( 'newsletters' !== ( $content_rule['slug'] ?? '' ) ) {
-				continue;
-			}
-			foreach ( (array) ( $content_rule['value'] ?? [] ) as $list_id ) {
-				$list_ids[] = (int) $list_id;
-			}
+			$list_ids = array_merge( $list_ids, \Newspack\Premium_Newsletters::get_rule_list_ids( $content_rule ) );
 		}
 		return array_values( array_unique( array_filter( $list_ids ) ) );
 	}

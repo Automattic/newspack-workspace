@@ -215,13 +215,13 @@ class Premium_Newsletters_Migration {
 
 		$plan_groups = self::group_plans_by_lists( $plan_ids, $skipped, $all_lists_plans );
 
-		// Refused rather than reported: a plan restricting every list has no faithful
-		// gate, and reporting it as skipped reads as "nothing to migrate here" when the
-		// truth is the opposite ({@see restricts_all_lists()}).
+		// Refused rather than reported: this command can't migrate a plan restricting
+		// every list, and reporting it as skipped reads as "nothing to migrate here" when
+		// the truth is the opposite ({@see restricts_all_lists()}).
 		if ( ! empty( $all_lists_plans ) ) {
 			WP_CLI::error(
 				sprintf(
-					'Plan(s) %s restrict every newsletter list rather than named ones, and WooCommerce Memberships extends such a rule to lists created later. A gate names the lists it covers, so migrating one would under-restrict from the first list added after. Name the lists on those plan(s) and re-run. Nothing has been written.',
+					'Plan(s) %s restrict every newsletter list rather than named ones, including lists created later. This command only migrates plans that name their lists. Name the lists on those plan(s) and re-run. Nothing has been written.',
 					implode( ', ', array_map( fn( $name ) => sprintf( '"%s"', $name ), $all_lists_plans ) )
 				)
 			);
@@ -1053,9 +1053,9 @@ class Premium_Newsletters_Migration {
 	 *
 	 * WooCommerce Memberships spells "all lists" as a newsletter rule carrying no
 	 * object IDs, and applies it to every list of that post type — lists created
-	 * after the plan was written included. A gate names the lists it covers, so
-	 * there is no faithful snapshot of a rule whose membership keeps growing:
-	 * migrating one would quietly under-restrict from the first list added after.
+	 * after the plan was written included. This command writes only gates that name
+	 * their lists, and one of those would quietly under-restrict from the first list
+	 * added after.
 	 *
 	 * @param \WC_Memberships_Membership_Plan_Rule[] $wc_rules Array of WC Memberships rules.
 	 *
@@ -1531,8 +1531,9 @@ class Premium_Newsletters_Migration {
 		$list_ids = array_values( array_unique( $list_ids ) );
 
 		if ( empty( $list_ids ) ) {
-			// get_gate_content_rules() drops rules with an empty value, so a gate can be
-			// written with rules and still evaluate as having none — say which it is.
+			// get_gate_content_rules() drops rules with an empty value, except the one that
+			// restricts every list, which this command never writes. So a gate can be written
+			// with rules and still evaluate as having none — say which it is.
 			$written_rules = \get_post_meta( $gate_id, 'content_rules', true );
 			$issues[]      = empty( $written_rules )
 				? 'it has no content rules'

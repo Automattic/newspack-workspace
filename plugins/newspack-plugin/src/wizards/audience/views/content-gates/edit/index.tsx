@@ -534,6 +534,11 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 	const hasUnusableAgeRule = contentRules.some(
 		rule => PUBLISHED_AGE_RULE === rule.slug && ! isUsableAgeDuration( normalizeAgeDuration( rule.value ) )
 	);
+	// A lists rule with no lists restricts all of them, so it can't be saved from "Choose specific lists".
+	const isMissingLists =
+		isNewsletter &&
+		contentType === 'custom' &&
+		! contentRules.some( rule => rule.slug === 'newsletters' && Array.isArray( rule.value ) && rule.value.length > 0 );
 
 	// Set header actions.
 	useEffect( () => {
@@ -548,6 +553,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 					! title ||
 					( ! contentRules.length && ! archiveRules.length ) ||
 					hasUnusableAgeRule ||
+					isMissingLists ||
 					( ! registration.active && ! customAccess.active ) ||
 					( ! registration.active &&
 						! customAccess.access_rules.some( ruleGroup =>
@@ -603,6 +609,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 		hasUnusableAgeRule,
 		isDirty,
 		isFetching,
+		isMissingLists,
 		isNew,
 		isRenaming,
 		presaveChecksEnabled,
@@ -782,6 +789,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 								savedRules={ gate.content_rules }
 								onChange={ handleContentRulesChange }
 								isNewsletter={ isNewsletter }
+								isMissingLists={ isMissingLists }
 								postTypesExtra={
 									showArchivePages && (
 										<ArchivePagesField

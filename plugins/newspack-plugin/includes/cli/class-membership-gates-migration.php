@@ -2939,8 +2939,8 @@ class Membership_Gates_Migration {
 	 * the rule disappears between write and evaluation and the gate fails open over
 	 * everything that rule covered.
 	 *
-	 * The sibling premium-newsletters command refuses the same shape for the same
-	 * reason ({@see Premium_Newsletters_Migration::restricts_all_lists()}).
+	 * The sibling premium-newsletters command refuses the same shape for newsletter
+	 * lists ({@see Premium_Newsletters_Migration::restricts_all_lists()}).
 	 *
 	 * @param \WC_Memberships_Membership_Plan_Rule[] $wc_rules Array of WC Memberships rules.
 	 *

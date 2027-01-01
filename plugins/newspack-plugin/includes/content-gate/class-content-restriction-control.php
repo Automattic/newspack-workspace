@@ -369,7 +369,7 @@ class Content_Restriction_Control {
 		}
 
 		if ( 'newsletters' === $content_rule['slug'] ) {
-			return in_array( $post_id, array_map( 'intval', $content_rule['value'] ), true );
+			return Content_Rules::is_all_lists_rule( $content_rule ) || in_array( $post_id, array_map( 'intval', $content_rule['value'] ), true );
 		}
 
 		if ( Content_Rules::PUBLISHED_AGE_RULE === $content_rule['slug'] ) {
