@@ -545,7 +545,6 @@ class Metering {
 				'post_id'            => $metered_post->ID,
 				'article_view'       => self::$article_view,
 				'excerpt'            => self::get_metered_excerpt( $metered_post ),
-				'other_settings'     => Content_Gate_Advanced_Settings::get_settings(),
 			],
 			JSON_HEX_TAG
 		);

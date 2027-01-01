@@ -25,6 +25,7 @@ const mockWizardData = {
 			restrict_feeds: true,
 			feed_restriction_mode: 'truncate',
 			newsletter_link_bypass_enabled: false,
+			newsletter_link_paid_audiences: [],
 			institutional_access_text: 'Saved on the Institutions tab',
 			comment_restriction_gate_id: 0,
 			comment_restriction_message: '',
@@ -68,7 +69,8 @@ jest.mock( '@wordpress/components', () => {
 		Notice: () => null,
 		SelectControl: () => null,
 		TextControl,
-		ToggleControl: () => null,
+		ToggleControl: ( { label, checked, onChange } ) =>
+			React.createElement( 'input', { type: 'checkbox', 'aria-label': label, checked, onChange: () => onChange( ! checked ) } ),
 		__experimentalToggleGroupControl: ToggleGroupControl,
 		__experimentalToggleGroupControlOption: () => null,
 	};
@@ -94,6 +96,13 @@ jest.mock( '../../../../../packages/components/src/wizard/store/utils', () => ( 
 jest.mock( '../../../../../packages/components/src/wizard/store', () => ( {
 	WIZARD_STORE_NAMESPACE: 'newspack/wizards',
 } ) );
+
+// Selects one audience when clicked.
+jest.mock( './paid-audiences-field', () => {
+	const React = require( 'react' );
+	return ( { onChange } ) =>
+		React.createElement( 'button', { type: 'button', onClick: () => onChange( [ { label: 'Members' } ] ) }, 'Paid audiences' );
+} );
 
 /**
  * Internal dependencies
@@ -132,6 +141,21 @@ describe( 'Advanced Settings payloads', () => {
 		[ 'Full article', 'Teaser only', 'Remove' ].forEach( label => expect( screen.getByText( label ) ).toBeDisabled() );
 		expect( screen.getByText( 'An integration needs full articles in feeds.' ) ).toBeInTheDocument();
 		expect( screen.queryByText( usualHelp ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'offers the audiences of paying readers only while newsletter links bypass restrictions', () => {
+		mockWizardData.config.has_newsletters = true;
+		render( <AdvancedSettings showModal closeModal={ () => {} } /> );
+		expect( screen.queryByText( 'Paid audiences' ) ).not.toBeInTheDocument();
+
+		fireEvent.click( screen.getByLabelText( 'Bypass restrictions for newsletter links' ) );
+		fireEvent.click( screen.getByText( 'Paid audiences' ) );
+		fireEvent.click( screen.getByText( 'Save' ) );
+		delete mockWizardData.config.has_newsletters;
+
+		expect( postedSettings() ).toEqual(
+			expect.objectContaining( { newsletter_link_bypass_enabled: true, newsletter_link_paid_audiences: [ { label: 'Members' } ] } )
+		);
 	} );
 
 	it( 'saves only the institutional link text from Institutions', () => {

@@ -891,8 +891,16 @@ class Test_Feed_Restriction extends \WP_UnitTestCase {
 		$request->set_body_params(
 			[
 				'advanced_settings' => [
-					'restrict_feeds'        => true,
-					'feed_restriction_mode' => 'truncate',
+					'restrict_feeds'                 => true,
+					'feed_restriction_mode'          => 'truncate',
+					'newsletter_link_paid_audiences' => [
+						[
+							'provider'   => 'mailchimp',
+							'list_id'    => 'audience',
+							'sublist_id' => '103879',
+							'label'      => 'Members (segment in Main)',
+						],
+					],
 				],
 			]
 		);

@@ -239,10 +239,20 @@ type MeteringCountdownConfig = {
 
 type FeedRestrictionMode = 'truncate' | 'exclude';
 
+// An audience in the site's email provider. A whole list has no sublist, and a
+// sublist that belongs to no one list has no list.
+type NewsletterAudience = {
+	provider: string;
+	list_id: string;
+	sublist_id: string;
+	label: string;
+};
+
 type AdvancedSettingsConfig = {
 	restrict_feeds: boolean;
 	feed_restriction_mode: FeedRestrictionMode;
 	newsletter_link_bypass_enabled: boolean;
+	newsletter_link_paid_audiences: NewsletterAudience[];
 	institutional_access_text: string;
 	// 0 leaves commenting to the site's Discussion Settings.
 	comment_restriction_gate_id: number;

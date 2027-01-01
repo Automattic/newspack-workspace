@@ -94,7 +94,7 @@ export default withWizardScreen< AudienceSetupSharedProps >( ( { wizardApiFetch 
 				<ActionCard
 					title={ __( 'Bypass restrictions for newsletter links', 'newspack-plugin' ) }
 					description={ __(
-						'A link in a newsletter sent in the past 30 days opens the article it points to for one hour. Articles that need a paid membership open only from newsletters whose list needs one too.',
+						'A link in a newsletter sent in the past 30 days opens the article it points to for one hour. Articles that need a paid membership open only from newsletters whose list needs one too, or that go to an audience selected under Access Control > Advanced Settings.',
 						'newspack-plugin'
 					) }
 					toggleOnChange={ value =>

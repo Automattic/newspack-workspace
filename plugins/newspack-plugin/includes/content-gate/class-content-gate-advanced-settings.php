@@ -241,6 +241,7 @@ class Content_Gate_Advanced_Settings {
 			'restrict_feeds'                   => (int) get_option( self::OPTION_PREFIX . 'restrict_feeds', 1 ),
 			'feed_restriction_mode'            => self::sanitize_feed_mode( get_option( self::OPTION_PREFIX . 'feed_restriction_mode', self::FEED_MODE_TRUNCATE ) ),
 			'newsletter_link_bypass_enabled'   => (int) get_option( self::OPTION_PREFIX . 'newsletter_link_bypass_enabled', 0 ),
+			'newsletter_link_paid_audiences'   => self::sanitize_audiences( get_option( self::OPTION_PREFIX . 'newsletter_link_paid_audiences', [] ) ),
 			'institutional_access_text'        => (string) get_option( self::OPTION_PREFIX . 'institutional_access_text', '' ),
 			// 0 leaves commenting to the site's Discussion Settings. See Comment_Restriction.
 			'comment_restriction_gate_id'      => (int) get_option( self::OPTION_PREFIX . 'comment_restriction_gate_id', 0 ),
@@ -267,6 +268,35 @@ class Content_Gate_Advanced_Settings {
 	 */
 	private static function sanitize_feed_mode( mixed $mode ): string {
 		return in_array( $mode, self::get_feed_restriction_modes(), true ) ? $mode : self::FEED_MODE_TRUNCATE;
+	}
+
+	/**
+	 * Normalize the audiences whose newsletters are for paying readers.
+	 *
+	 * Each is an audience a newsletter can be sent to in the site's email provider:
+	 * a list, or a sublist (a group, tag or segment). `list_id` is empty for a sublist
+	 * that belongs to no one list, as an ActiveCampaign segment does. The label is kept
+	 * so the settings screen can name the audience without asking the provider.
+	 *
+	 * @param mixed $audiences Raw audiences.
+	 *
+	 * @return array[] Array of [ 'provider' => string, 'list_id' => string, 'sublist_id' => string, 'label' => string ].
+	 */
+	private static function sanitize_audiences( mixed $audiences ): array {
+		$sanitized = [];
+		foreach ( is_array( $audiences ) ? $audiences : [] as $audience ) {
+			$audience = [
+				'provider'   => sanitize_text_field( $audience['provider'] ?? '' ),
+				'list_id'    => sanitize_text_field( $audience['list_id'] ?? '' ),
+				'sublist_id' => sanitize_text_field( $audience['sublist_id'] ?? '' ),
+				'label'      => sanitize_text_field( $audience['label'] ?? '' ),
+			];
+			if ( '' === $audience['provider'] || '' === $audience['list_id'] . $audience['sublist_id'] ) {
+				continue;
+			}
+			$sanitized[] = $audience;
+		}
+		return $sanitized;
 	}
 
 	/**
@@ -323,6 +353,9 @@ class Content_Gate_Advanced_Settings {
 		}
 		if ( isset( $settings['newsletter_link_bypass_enabled'] ) ) {
 			update_option( self::OPTION_PREFIX . 'newsletter_link_bypass_enabled', boolval( $settings['newsletter_link_bypass_enabled'] ) ? 1 : 0, false );
+		}
+		if ( isset( $settings['newsletter_link_paid_audiences'] ) ) {
+			update_option( self::OPTION_PREFIX . 'newsletter_link_paid_audiences', self::sanitize_audiences( $settings['newsletter_link_paid_audiences'] ), false );
 		}
 		if ( isset( $settings['institutional_access_text'] ) ) {
 			$institutional_access_text = sanitize_text_field( $settings['institutional_access_text'] );

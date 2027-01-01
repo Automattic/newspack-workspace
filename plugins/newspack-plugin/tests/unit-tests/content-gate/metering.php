@@ -62,6 +62,7 @@ class Test_Metering extends \WP_UnitTestCase {
 			wp_delete_user( $user_id );
 		}
 		wp_set_current_user( 0 );
+		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
 		parent::tear_down();
 	}
 
@@ -1193,6 +1194,40 @@ class Test_Metering extends \WP_UnitTestCase {
 		$this->assertSame( $post_id, $decoded_allowance['post_id'], 'The printed allowance should carry the post being metered' );
 		$this->assertSame( Metering::get_expiration_time( 'month' ), $decoded_allowance['expiration'], 'The printed allowance should carry the reset the signed-in meter uses' );
 		$this->assertSame( Metering::get_expiration_time( 'month', $decoded_allowance['expiration'] ), $decoded_allowance['next_expiration'], 'The printed allowance should carry the reset after it, for a page served from cache' );
+	}
+
+	/**
+	 * Anyone can read the page source of a metered article, so the publisher's own settings,
+	 * which name audiences in their email provider, stay out of it.
+	 */
+	public function test_metering_data_does_not_expose_newsletter_audiences() {
+		$gate_id          = $this->create_gate_with_settings( [ 'metering_count' => 2 ] );
+		$post_id          = $this->factory->post->create();
+		$this->post_ids[] = $post_id;
+		\Newspack\Content_Gate_Advanced_Settings::update_settings(
+			[
+				'newsletter_link_paid_audiences' => [
+					[
+						'provider'   => 'mailchimp',
+						'list_id'    => 'main',
+						'sublist_id' => '7',
+						'label'      => 'Lapsed donors',
+					],
+				],
+			]
+		);
+
+		$this->go_to( get_permalink( $post_id ) );
+		wp_set_current_user( 0 );
+		add_filter( 'newspack_is_post_restricted', '__return_true' );
+		add_filter( 'newspack_content_gate_post_id', fn() => $gate_id );
+
+		ob_start();
+		Metering::enqueue_scripts();
+		$printed_settings = ob_get_clean();
+
+		$this->assertStringContainsString( Metering::SETTINGS_ELEMENT_ID, $printed_settings, 'The page should carry the metering data' );
+		$this->assertStringNotContainsString( 'Lapsed donors', $printed_settings, 'The page should not name the audiences' );
 	}
 
 	/**

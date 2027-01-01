@@ -225,7 +225,7 @@ class Newspack_Test_Emails extends WP_UnitTestCase {
 		self::assertTrue( $send_result, 'Email has been sent.' );
 
 		$send_result = Emails::send_email(
-			9999,
+			9999999,
 			'someone@example.org'
 		);
 		self::assertFalse( $send_result, 'Non-existent email is not sent.' );

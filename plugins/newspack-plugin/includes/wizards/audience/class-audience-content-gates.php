@@ -204,6 +204,32 @@ class Audience_Content_Gates extends Wizard {
 								'enum' => Content_Gate_Advanced_Settings::get_feed_restriction_modes(),
 							],
 							'newsletter_link_bypass_enabled' => [ 'type' => 'boolean' ],
+							'newsletter_link_paid_audiences' => [
+								'type'     => 'array',
+								'maxItems' => 100,
+								'items'    => [
+									'type'                 => 'object',
+									'additionalProperties' => false,
+									'properties'           => [
+										'provider'   => [
+											'type'     => 'string',
+											'required' => true,
+										],
+										'list_id'    => [
+											'type'     => 'string',
+											'required' => true,
+										],
+										'sublist_id' => [
+											'type'     => 'string',
+											'required' => true,
+										],
+										'label'      => [
+											'type'     => 'string',
+											'required' => true,
+										],
+									],
+								],
+							],
 							'institutional_access_text'   => [
 								'type'      => 'string',
 								'maxLength' => 200,
@@ -561,6 +587,7 @@ class Audience_Content_Gates extends Wizard {
 			'restrict_feeds'                   => (bool) ( $advanced['restrict_feeds'] ?? false ),
 			'feed_restriction_mode'            => (string) ( $advanced['feed_restriction_mode'] ?? Content_Gate_Advanced_Settings::FEED_MODE_TRUNCATE ),
 			'newsletter_link_bypass_enabled'   => (bool) ( $advanced['newsletter_link_bypass_enabled'] ?? false ),
+			'newsletter_link_paid_audiences'   => $advanced['newsletter_link_paid_audiences'] ?? [],
 			'institutional_access_text'        => (string) ( $advanced['institutional_access_text'] ?? '' ),
 			'comment_restriction_gate_id'      => (int) ( $advanced['comment_restriction_gate_id'] ?? 0 ),
 			'comment_restriction_message'      => (string) ( $advanced['comment_restriction_message'] ?? '' ),

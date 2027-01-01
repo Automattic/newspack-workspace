@@ -12,7 +12,7 @@
  *
  * A link opens a story that asks readers to register. It opens a story behind
  * paid access only when the newsletter is premium, i.e. sent to a list that is
- * itself behind paid access.
+ * itself behind paid access, or to an audience the publisher marked as paying.
  *
  * Future Newsletters-related access features can live alongside the
  * existing methods in this class.
@@ -471,7 +471,8 @@ class Newsletters_Access {
 	}
 
 	/**
-	 * Whether a newsletter was sent to a list that is itself behind paid access.
+	 * Whether a newsletter was sent to paying readers: to an audience the publisher
+	 * marked as paying, or to a list that is itself behind paid access.
 	 *
 	 * Decided from the audience stored on the newsletter when it was sent, so it
 	 * holds for newsletters sent at any time. A Mailchimp newsletter can go to a
@@ -485,15 +486,20 @@ class Newsletters_Access {
 	 * @return bool
 	 */
 	private static function is_premium_newsletter( $newsletter_id ) {
-		$send_list_id = (string) get_post_meta( $newsletter_id, 'send_list_id', true );
+		$send_list_id    = (string) get_post_meta( $newsletter_id, 'send_list_id', true );
+		$send_sublist_id = (string) get_post_meta( $newsletter_id, 'send_sublist_id', true );
+		if ( '' === $send_list_id ) {
+			return false;
+		}
+		if ( self::is_paid_audience( $send_list_id, $send_sublist_id ) ) {
+			return true;
+		}
 		if (
-			'' === $send_list_id
-			|| ! class_exists( '\Newspack\Newsletters\Subscription_Lists' )
+			! class_exists( '\Newspack\Newsletters\Subscription_Lists' )
 			|| ! method_exists( '\Newspack\Newsletters\Subscription_List', 'mailchimp_get_audience_id' )
 		) {
 			return false;
 		}
-		$send_sublist_id  = (string) get_post_meta( $newsletter_id, 'send_sublist_id', true );
 		$audience_list_id = 0;
 		foreach ( \Newspack\Newsletters\Subscription_Lists::get_all() as $list ) {
 			// Only Mailchimp stores what a local list maps to in the terms a newsletter
@@ -513,6 +519,39 @@ class Newsletters_Access {
 			}
 		}
 		return $audience_list_id && self::is_premium_list( $audience_list_id );
+	}
+
+	/**
+	 * Whether the publisher marked an audience as paying readers.
+	 *
+	 * Matches exactly the audience marked. A marked segment leaves the rest of its
+	 * list alone, and a marked list leaves alone the segments within it, which can
+	 * hold the list's non-paying readers.
+	 *
+	 * @param string $list_id    ESP list a newsletter was sent to.
+	 * @param string $sublist_id ESP group, tag or segment it was narrowed to, or an empty string.
+	 *
+	 * @return bool
+	 */
+	private static function is_paid_audience( string $list_id, string $sublist_id ): bool {
+		$audiences = Content_Gate_Advanced_Settings::get_settings()['newsletter_link_paid_audiences'];
+		if ( empty( $audiences ) || ! method_exists( '\Newspack_Newsletters', 'service_provider' ) ) {
+			return false;
+		}
+		// Newsletters don't store their provider, and IDs as short as "1" repeat across
+		// providers, so a mark made under another provider counts for nothing.
+		$provider = \Newspack_Newsletters::service_provider();
+		foreach ( $audiences as $audience ) {
+			if (
+				$audience['provider'] === $provider
+				&& $audience['sublist_id'] === $sublist_id
+				// A marked sublist without a list belongs to no one list, so it counts within any.
+				&& in_array( $audience['list_id'], [ $list_id, '' ], true )
+			) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
