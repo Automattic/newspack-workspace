@@ -63,6 +63,9 @@ class Subscribe_Block_Page_Load_Test extends WP_UnitTestCase {
 		$_POST    = [];
 		$_REQUEST = [];
 		parent::tear_down();
+
+		// The provider is also held in a static property, which the rollback misses.
+		Newspack_Newsletters::memoize_service_provider();
 	}
 
 	/**
