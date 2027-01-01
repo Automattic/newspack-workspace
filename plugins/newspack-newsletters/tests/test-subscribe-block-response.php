@@ -445,9 +445,9 @@ class Subscribe_Block_Response_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The non-JSON path redirects instead of emitting JSON, and is unchanged by
-	 * this work. Asserting it here means a future edit to the filter that
-	 * accidentally reaches the redirect branch fails a test.
+	 * The non-JSON path redirects instead of emitting JSON. Asserting it here
+	 * means a future edit to the filter that accidentally reaches the redirect
+	 * branch fails a test.
 	 *
 	 * Intercepts via the `wp_redirect` filter rather than catching whatever
 	 * `wp_safe_redirect()` happens to throw: the filter fires before
@@ -455,8 +455,7 @@ class Subscribe_Block_Response_Test extends WP_UnitTestCase {
 	 * and no dependency on how this harness converts one. A generic catch on
 	 * the redirect branch would also swallow an unrelated warning introduced
 	 * there later — e.g. an undefined-array-key read while building
-	 * `$args_to_remove` — and this test is the only one that exercises that
-	 * branch, so such a regression would otherwise sit behind a green run
+	 * `$args_to_remove` — and such a regression would sit behind a green run
 	 * indefinitely. Catching only Newspack_Newsletters_Subscribe_Block_Redirect_Interrupt closes
 	 * that gap: nothing else thrown in the branch is this exception type, so
 	 * it propagates and fails the test instead of being absorbed here.

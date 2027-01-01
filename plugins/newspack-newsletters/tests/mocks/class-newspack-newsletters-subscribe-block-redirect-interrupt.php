@@ -6,9 +6,8 @@
  */
 
 /**
- * Thrown from the `wp_redirect` filter installed by
- * Subscribe_Block_Response_Test::test_non_json_request_does_not_emit_json() to
- * unwind out of send_form_response() before its `exit;` statement would end
+ * Thrown from the `wp_redirect` filter that the subscribe block's redirect tests
+ * install, to unwind out of send_form_response() before its `exit;` statement would end
  * the test process for real. `wp_redirect()` applies this filter before it
  * ever calls `header()`, so throwing here needs no cooperation from PHP's
  * warning-to-exception conversion — unlike the WPDieException path the JSON
