@@ -1,13 +1,13 @@
 /**
  * The lines under an access-rule option picker, shared by the Audience wizard's gate
  * editor and the block editor's visibility panel: that a request failed, that stored
- * values are not listed, that a search is running, and that there are more options than
- * the ones shown.
+ * values are not listed, what a stored option cautions about, that a search is running,
+ * and that there are more options than the ones shown.
  *
- * Core's `FormTokenField` takes no second description, so a line that reports what the
- * publisher's typing just did — a failed request, a list cut short — is spoken. The line
- * that says the list on focus is cut short describes the rule, not an action, and stays
- * silent.
+ * Core's `FormTokenField` takes no second description, so a line about what the field
+ * now holds or was just asked for is spoken: a failed request, a list cut short, an
+ * option that carries a caution. The line that says the list on focus is cut short
+ * describes the rule and stays silent.
  *
  * The field speaks its own count of suggestions half a second after they change, and
  * `speak()` empties the live regions before each write, so the line about a list cut
@@ -41,10 +41,32 @@ import UnlistedValuesNotice from './unlisted-values-notice';
 const failuresSpokenFor = new Set< string >();
 
 /**
- * How long the line about a list cut short waits before it is spoken, in milliseconds:
- * past the delay `FormTokenField` announces its suggestion count with.
+ * How long a line waits before it is spoken, in milliseconds: past "Item added." and the
+ * delay `FormTokenField` announces its suggestion count with.
  */
-const MORE_MATCHES_SPEAK_DELAY = 1000;
+const SPEAK_DELAY = 1000;
+
+/**
+ * Option cautions that have been spoken, in module scope for the same reason as the
+ * failures, and those waiting to be. One queue serves every picker, because a second
+ * `speak()` at the same moment would erase the first.
+ */
+const optionNoticesSpoken = new Set< string >();
+const optionNoticesQueued = new Set< string >();
+let optionNoticesTimeout: ReturnType< typeof setTimeout >;
+
+function queueOptionNotices( notices: string[] ) {
+	notices.filter( notice => ! optionNoticesSpoken.has( notice ) ).forEach( notice => optionNoticesQueued.add( notice ) );
+	clearTimeout( optionNoticesTimeout );
+	optionNoticesTimeout = setTimeout( () => {
+		if ( optionNoticesQueued.size ) {
+			speak( [ ...optionNoticesQueued ].join( ' ' ), 'polite' );
+		}
+		optionNoticesQueued.forEach( notice => optionNoticesSpoken.add( notice ) );
+		optionNoticesQueued.clear();
+	}, SPEAK_DELAY );
+	return () => notices.forEach( notice => optionNoticesQueued.delete( notice ) );
+}
 
 export default function AccessRuleOptionsNotices( {
 	slug,
@@ -56,6 +78,11 @@ export default function AccessRuleOptionsNotices( {
 	value: unknown;
 } ) {
 	const { didFail, didAnswer, isSearching } = picker;
+	const held = new Set( Array.isArray( value ) ? value.map( String ) : [] );
+	// Several options can carry the same caution, which is worth saying once.
+	const optionNotices = [
+		...new Set( picker.options.flatMap( option => ( option.notice && held.has( String( option.value ) ) ? [ option.notice ] : [] ) ) ),
+	];
 	const hasMoreMatches = picker.hasMore && picker.isSearch && ! isSearching;
 
 	useEffect( () => {
@@ -73,9 +100,16 @@ export default function AccessRuleOptionsNotices( {
 		if ( ! hasMoreMatches ) {
 			return;
 		}
-		const timeout = setTimeout( () => speak( getMoreAccessRuleOptionsNotice( true ), 'polite' ), MORE_MATCHES_SPEAK_DELAY );
+		const timeout = setTimeout( () => speak( getMoreAccessRuleOptionsNotice( true ), 'polite' ), SPEAK_DELAY );
 		return () => clearTimeout( timeout );
 	}, [ hasMoreMatches ] );
+
+	const optionNoticesText = optionNotices.join( ' ' );
+	useEffect(
+		() => ( optionNoticesText ? queueOptionNotices( optionNotices ) : undefined ),
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- The array is new on every render; its text is not.
+		[ optionNoticesText ]
+	);
 
 	return (
 		<>
@@ -85,6 +119,11 @@ export default function AccessRuleOptionsNotices( {
 				</p>
 			) }
 			<UnlistedValuesNotice slug={ slug } options={ picker.options } value={ value } />
+			{ optionNotices.map( notice => (
+				<p key={ notice } role="note" className="newspack-access-rule-values-notice">
+					{ notice }
+				</p>
+			) ) }
 			{ isSearching && <p className="newspack-access-rule-values-notice">{ getAccessRuleOptionsSearchingNotice() }</p> }
 			{ picker.hasMore && ! isSearching && (
 				<p role="note" className="newspack-access-rule-values-notice">

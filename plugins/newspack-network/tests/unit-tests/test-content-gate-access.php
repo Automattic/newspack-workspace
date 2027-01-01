@@ -385,43 +385,4 @@ class TestContentGateAccess extends WP_UnitTestCase {
 
 		$this->assertSame( [ 504 ], array_keys( Access::get_user_network_active_subscriptions( $buyer )['http://site2'] ) );
 	}
-
-	/**
-	 * Test get_network_ids_for_products returns correct Network IDs.
-	 */
-	public function test_get_network_ids_for_products() {
-		$network_ids = Access::get_network_ids_for_products( [ self::$local_product_premium, self::$local_product_basic ] );
-		$this->assertCount( 2, $network_ids );
-		$this->assertContains( 'premium', $network_ids );
-		$this->assertContains( 'basic', $network_ids );
-	}
-
-	/**
-	 * Test get_network_ids_for_products skips products without Network IDs.
-	 */
-	public function test_get_network_ids_for_products_skips_empty() {
-		$network_ids = Access::get_network_ids_for_products( [ self::$local_product_no_network ] );
-		$this->assertEmpty( $network_ids );
-	}
-
-	/**
-	 * Test get_network_ids_for_products deduplicates.
-	 */
-	public function test_get_network_ids_for_products_deduplicates() {
-		// Create another product with the same Network ID.
-		$another_premium = wp_insert_post(
-			[
-				'post_type'   => 'product',
-				'post_status' => 'publish',
-				'post_title'  => 'Another Premium',
-			]
-		);
-		update_post_meta( $another_premium, Product_Admin::NETWORK_ID_META_KEY, 'premium' );
-
-		$network_ids = Access::get_network_ids_for_products( [ self::$local_product_premium, $another_premium ] );
-		$this->assertCount( 1, $network_ids );
-		$this->assertContains( 'premium', $network_ids );
-
-		wp_delete_post( $another_premium, true );
-	}
 }

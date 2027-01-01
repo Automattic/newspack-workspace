@@ -293,4 +293,26 @@ class Newspack_Test_Access_Rule_Options_API extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		$this->assertSame( 401, $this->get_options( 'one_time_purchase' )->get_status() );
 	}
+
+	/**
+	 * Another plugin can attach a notice to an option, whether the option names a stored
+	 * value or answers a search, because either can become a token.
+	 */
+	public function test_options_filter_reaches_both_kinds_of_answer() {
+		wc_create_mock_product(
+			[
+				'id'   => 790,
+				'type' => 'simple',
+				'name' => 'Noticed pass',
+			]
+		);
+		$add_notice = function ( $options, $slug ) {
+			return array_map( fn( $option ) => $option + [ 'notice' => $slug ], $options );
+		};
+		add_filter( 'newspack_access_rule_options', $add_notice, 10, 2 );
+		foreach ( [ [ 'include' => [ 790 ] ], [ 'search' => 'Noticed' ] ] as $params ) {
+			$this->assertSame( [ 'one_time_purchase' ], array_column( $this->get_options( 'one_time_purchase', $params )->get_data()['options'], 'notice' ) );
+		}
+		remove_filter( 'newspack_access_rule_options', $add_notice );
+	}
 }
