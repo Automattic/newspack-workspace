@@ -339,6 +339,7 @@ class Content_Gate {
 		include __DIR__ . '/class-email-verification-prompt.php';
 		include __DIR__ . '/class-institutional-access-prompt.php';
 		include __DIR__ . '/class-comment-restriction.php';
+		include __DIR__ . '/class-paywall-schema.php';
 
 		Site_Meter::init();
 		Content_Gate\Gate_Preview::init();
@@ -558,7 +559,7 @@ class Content_Gate {
 	 * @param int $post_id Post ID.
 	 * @return bool Whether the post is excluded from gating.
 	 */
-	private static function is_excluded_from_gating( $post_id ) {
+	public static function is_excluded_from_gating( $post_id ) {
 		$excluded = [
 			(int) get_option( 'wp_page_for_privacy_policy' ),
 			(int) Accessibility_Statement_Page::get_page_id(),
