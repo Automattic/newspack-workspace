@@ -203,7 +203,7 @@ function get_sponsors_for_post( $post_id = null, $scope = null, $logo_options = 
 /**
  * Get sponsors associated with the given term ID.
  *
- * @param int         $term_id ID for the post to look up (optional).
+ * @param int         $term_id ID for the term to look up (optional).
  * @param string|null $scope   Scope of the sponsors to get: 'native'|'underwritten'.
  * @param array       $logo_options Optional array of logo options. Valid options:
  *                                  maxwidth: max width of the logo image, in pixels.
@@ -229,11 +229,11 @@ function get_sponsors_for_archive( $term_id = null, $scope = null, $logo_options
 
 		$term = get_queried_object();
 	} else {
-		$term = get_term_by( 'term_taxonomy_id', $term_id );
+		$term = get_term( (int) $term_id );
 	}
 
 	// Return false if there's no term for this $term_id.
-	if ( empty( $term ) ) {
+	if ( empty( $term ) || is_wp_error( $term ) ) {
 		return false;
 	}
 
