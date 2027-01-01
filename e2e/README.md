@@ -52,6 +52,9 @@ The build is parameterised by these variables (set in TeamCity, not committed):
    default, so this is unset for local development. Generate a strong value
    (`openssl rand -hex 32`) and treat it as a credential.
 
+When the nightly fails, a second build has Claude fix outdated specs: see
+[`fixer/README.md`](fixer/README.md).
+
 ### Payments
 
 1. Configure the Stripe gateway to use the WC Connect Stripe gateway version (*not* the "Legacy checkout experience").

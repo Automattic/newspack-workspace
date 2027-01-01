@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Run specs against the site as it stands. The one command the model has.
+#
+# Usage: run-spec <spec filter> [desktop|mobile]
+set -euo pipefail
+[ $# -ge 1 ] || { echo "usage: run-spec <spec filter> [desktop|mobile]" >&2; exit 2; }
+device=Desktop; [ "${2:-}" != mobile ] || device=Mobile
+cd "$FIXER_AGENT_DIR/e2e"
+npx --no-update-notifier playwright test "$1" --project="$FIXER_PHASE in $device Chrome" --no-deps \
+  --reporter=line --output test-results/run 2>&1 | sed 's/\x1b\[[0-9;]*[a-zA-Z]//g'
