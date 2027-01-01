@@ -7,6 +7,8 @@ const mockEditPost = jest.fn();
 const mockSaveStory = jest.fn();
 let mockStory;
 let mockIsSavingPost;
+let mockIsAutosavingPost;
+let mockPost;
 
 jest.mock( '../style.scss', () => ( {} ) );
 
@@ -19,6 +21,8 @@ jest.mock( '@wordpress/editor', () => ( {
 
 jest.mock( '@wordpress/notices', () => ( { store: 'core/notices' } ) );
 
+jest.mock( 'newspack-components', () => ( {} ) );
+
 jest.mock( '@wordpress/data', () => ( {
 	useSelect: callback =>
 		callback( () => ( {
@@ -26,6 +30,9 @@ jest.mock( '@wordpress/data', () => ( {
 			getStoryError: () => null,
 			getStory: () => mockStory,
 			isSavingPost: () => mockIsSavingPost,
+			isAutosavingPost: () => mockIsAutosavingPost,
+			getCurrentPostAttribute: attribute => mockPost[ attribute ],
+			getCurrentUser: () => ( { id: 2 } ),
 			isDeletingPost: () => false,
 			isEditedPostNew: () => false,
 		} ) ),
@@ -52,6 +59,9 @@ jest.mock( '../components/story-field-panel', () => ( { story, onChange } ) => (
 		<button type="button" onClick={ () => onChange( { ...story, description: 'Original' } ) }>
 			Restore description
 		</button>
+		<button type="button" onClick={ () => onChange( { ...story, description: null } ) }>
+			Clear description
+		</button>
 	</>
 ) );
 
@@ -66,6 +76,8 @@ describe( 'Story Budget editor panel', () => {
 		jest.clearAllMocks();
 		mockStory = { id: 7, name: 'A story', description: 'Original', word_count: 120 };
 		mockIsSavingPost = false;
+		mockIsAutosavingPost = false;
+		mockPost = { status: 'draft', author: 2 };
 	} );
 
 	it( 'marks the post as edited when a field changes', () => {
@@ -81,6 +93,33 @@ describe( 'Story Budget editor panel', () => {
 		fireEvent.click( screen.getByRole( 'button', { name: 'Restore description' } ) );
 
 		expect( mockEditPost ).toHaveBeenLastCalledWith( ...UNMARKED );
+	} );
+
+	it( 'removes the mark when a field that was empty is cleared again', () => {
+		delete mockStory.description;
+		render( renderPanel() );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Change description' } ) );
+		expect( mockEditPost ).toHaveBeenLastCalledWith( ...MARKED );
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Clear description' } ) );
+		expect( mockEditPost ).toHaveBeenLastCalledWith( ...UNMARKED );
+	} );
+
+	it.each( [
+		[ "saves the change when the author's own draft autosaves", { status: 'draft', author: 2 }, 1 ],
+		[ "leaves the change for a real save when someone else's draft autosaves", { status: 'draft', author: 1 }, 0 ],
+		[ 'leaves the change for a real save when a published post autosaves', { status: 'publish', author: 2 }, 0 ],
+	] )( '%s', ( name, post, saves ) => {
+		mockPost = post;
+		const { rerender } = render( renderPanel() );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Change description' } ) );
+
+		mockIsSavingPost = true;
+		mockIsAutosavingPost = true;
+		rerender( renderPanel() );
+
+		expect( mockSaveStory ).toHaveBeenCalledTimes( saves );
+		expect( mockEditPost ).toHaveBeenLastCalledWith( ...MARKED );
 	} );
 
 	it( 'saves the change with the post, then removes the mark', () => {

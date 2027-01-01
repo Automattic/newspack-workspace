@@ -1,6 +1,6 @@
 import { getSettings, setSettings } from '@wordpress/date';
 
-import { getDataViewsType, getDisplayValue, getFilterByOperators, isEmptyValue } from './fields';
+import { getDataViewsType, getDisplayValue, getFilterByOperators, isEmptyValue, isSameValue } from './fields';
 
 describe( 'fields utils', () => {
 	describe( 'getDataViewsType', () => {
@@ -20,6 +20,24 @@ describe( 'fields utils', () => {
 	describe( 'getFilterByOperators', () => {
 		it( 'leaves out "is not all", which DataViews labels the same as "is none of"', () => {
 			expect( getFilterByOperators( { is_multiple: true } ) ).not.toContain( 'isNotAll' );
+		} );
+	} );
+
+	describe( 'isSameValue', () => {
+		it( 'treats a cleared control and a field missing from the story as the same', () => {
+			expect( isSameValue( null, undefined ) ).toBe( true );
+			expect( isSameValue( '', undefined ) ).toBe( true );
+		} );
+
+		it( 'compares multiple values by content, whatever their order', () => {
+			expect( isSameValue( [ 8, 7 ], [ 7, 8 ] ) ).toBe( true );
+			expect( isSameValue( [ 7 ], [ 7, 8 ] ) ).toBe( false );
+			expect( isSameValue( [ 7, 9 ], [ 7, 8 ] ) ).toBe( false );
+		} );
+
+		it( 'tells a zero or false from an empty value', () => {
+			expect( isSameValue( 0, undefined ) ).toBe( false );
+			expect( isSameValue( false, null ) ).toBe( false );
 		} );
 	} );
 

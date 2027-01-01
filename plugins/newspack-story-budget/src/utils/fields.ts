@@ -75,6 +75,24 @@ export const getFilterByOperators = ( field: Field ): string[] => {
  */
 export const isEmptyValue = ( value: unknown ): boolean => value === null || value === undefined || value === '';
 
+/**
+ * Whether two field values would be stored as the same value.
+ *
+ * A story leaves out its empty fields while a cleared control reports `null`, and a multi-value
+ * control builds a new array on every change, in its own order. Saving a value that only looks
+ * different this way makes the API answer with an error.
+ *
+ * @param a The first value.
+ * @param b The second value.
+ * @return Whether the values are the same.
+ */
+export const isSameValue = ( a: unknown, b: unknown ): boolean => {
+	if ( Array.isArray( a ) && Array.isArray( b ) ) {
+		return a.length === b.length && a.every( value => b.includes( value ) );
+	}
+	return a === b || ( isEmptyValue( a ) && isEmptyValue( b ) );
+};
+
 const COUNT_FIELDS = [ 'word_count', 'image_count' ];
 
 export const getDisplayValue = ( field: Field, value: unknown ): unknown => {

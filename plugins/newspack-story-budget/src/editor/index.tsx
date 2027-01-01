@@ -17,6 +17,7 @@ import type { StoreSelectors } from '../store/store-shape';
 import type { Field as ComponentField, Story as ComponentStory } from '../components/types';
 import StoryFieldPanel from '../components/story-field-panel';
 import { useFields } from '../hooks';
+import { isSameValue } from '../utils/fields';
 import '../style.scss';
 
 /**
@@ -37,12 +38,21 @@ const StoryBudgetPanel = () => {
 
 	const postId = useSelect( select => select( editorStore ).getCurrentPostId() );
 
-	const { storyError, isSavingPost, isDeletingPost, isEditedPostNew } = useSelect( select => ( {
+	const { storyError, isSavingPost, isBackupAutosave, isDeletingPost, isEditedPostNew } = useSelect( select => ( {
 		// `postId` (from `@wordpress/editor`) is `number | string | null`, but this store's own
 		// `getStoryError` expects the non-null `string | number` every other call site provides;
 		// cast at this boundary rather than guarding (the original JS never guarded it either).
 		storyError: ( select( storeNamespace ) as StoreSelectors ).getStoryError( postId as string | number ),
 		isSavingPost: select( editorStore ).isSavingPost(),
+		// An autosave writes the post itself only for a draft's own author. Anyone else, and any post
+		// past draft, gets a backup copy until someone saves, so the fields wait for that save too.
+		isBackupAutosave:
+			select( editorStore ).isAutosavingPost() &&
+			! (
+				[ 'draft', 'auto-draft' ].includes( select( editorStore ).getCurrentPostAttribute( 'status' ) as string ) &&
+				select( editorStore ).getCurrentPostAttribute( 'author' ) ===
+					( select( 'core' ) as { getCurrentUser: () => { id?: number } | undefined } ).getCurrentUser()?.id
+			),
 		isDeletingPost: select( editorStore ).isDeletingPost(),
 		isEditedPostNew: select( editorStore ).isEditedPostNew(),
 	} ) );
@@ -55,6 +65,10 @@ const StoryBudgetPanel = () => {
 	const fields = useFields();
 
 	const editableFields = fields.filter( field => field.show_in_editor );
+
+	// Both the mark on the post and the save read this, so the editor never offers a save with nothing in it.
+	const getEditedFields = ( newStory: Record< string, unknown > ) =>
+		editableFields.filter( field => ! isSameValue( newStory[ field.slug ], story?.[ field.slug ] ) );
 
 	const { createErrorNotice } = useDispatch( noticesStore );
 	const { saveStory } = useDispatch( storeNamespace );
@@ -84,24 +98,19 @@ const StoryBudgetPanel = () => {
 	useEffect( () => {
 		setEditedStory( story );
 		// The panel now shows the saved story, so nothing in it is left to save. This also removes
-		// the mark after an autosave saved the fields: an autosave doesn't send it or remove it.
+		// the mark after an autosave saved the fields, which the editor itself doesn't do.
 		setPostEdited( false );
 	}, [ story ] );
 
 	useEffect( () => {
-		if ( isSavingPost && ! isDeletingPost && ! isEditedPostNew ) {
+		if ( isSavingPost && ! isBackupAutosave && ! isDeletingPost && ! isEditedPostNew ) {
 			// Save only the edited fields.
-			const filteredStory = editableFields.reduce< Record< string, unknown > >(
-				( acc, field ) => {
-					if ( editedStory[ field.slug ] !== story?.[ field.slug ] ) {
-						acc[ field.slug ] = editedStory[ field.slug ];
-					}
-					return acc;
-				},
-				{ id: postId }
-			);
-			if ( Object.keys( filteredStory ).length > 1 ) {
-				saveStory( postId, filteredStory );
+			const editedFields = getEditedFields( editedStory );
+			if ( editedFields.length ) {
+				saveStory( postId, {
+					id: postId,
+					...Object.fromEntries( editedFields.map( field => [ field.slug, editedStory[ field.slug ] ] ) ),
+				} );
 			}
 		}
 	}, [ isSavingPost, isDeletingPost, isEditedPostNew ] );
@@ -125,8 +134,7 @@ const StoryBudgetPanel = () => {
 					story={ editedStory as ComponentStory }
 					onChange={ ( newStory: ComponentStory ) => {
 						setEditedStory( newStory );
-						// Same comparison the save effect above uses to pick the fields to save.
-						setPostEdited( editableFields.some( field => newStory[ field.slug ] !== story?.[ field.slug ] ) );
+						setPostEdited( getEditedFields( newStory ).length > 0 );
 					} }
 					rowAnchor="panel"
 				/>
