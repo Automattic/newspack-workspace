@@ -273,6 +273,20 @@ class Subscribe_Block_Page_Load_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * After an error, a signed-in reader types their address again. Their account's
+	 * could replace another one they had typed.
+	 */
+	public function test_an_error_leaves_a_signed_in_readers_email_empty() {
+		wp_set_current_user( self::factory()->user->create( [ 'user_email' => 'account@example.test' ] ) );
+		$this->assertStringContainsString( 'value="account@example.test"', $this->render_two_lists(), 'The form starts with the account address.' );
+
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = 'invalid_email';
+
+		$this->assertStringNotContainsString( 'account@example.test', $this->render_two_lists() );
+	}
+
+	/**
 	 * Count the lists a rendered form starts with ticked.
 	 *
 	 * @param string $html Rendered block.

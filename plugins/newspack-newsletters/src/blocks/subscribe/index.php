@@ -414,8 +414,10 @@ function render_form( $attrs, $lists ) {
 			$message = \sanitize_text_field( $_REQUEST['message'] );
 		}
 		if ( ! $subscribed ) {
-			// Untick every list after an error. The reader's choices are gone, and
-			// the defaults could sign them up for a list they had unticked.
+			// Start empty after an error. What the reader entered is gone, and the
+			// defaults could stand in for it: their account's address for another one
+			// they typed, or a list they had unticked.
+			$email    = '';
 			$list_map = [];
 		}
 	}
