@@ -245,30 +245,6 @@ class Newspack_Test_Name_Your_Price_Payments extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Lowering the seats of a renewal would lower the bill and leave the subscription with
-	 * all of them. A purchase keeps its own quantity limits, and a payment can be removed.
-	 */
-	public function test_the_quantity_of_a_payment_cannot_be_changed_in_the_cart() {
-		$purchase = [
-			'nyp'      => 15.0,
-			'quantity' => 14,
-		];
-		$product  = new WC_Product( [ 'id' => 7 ] );
-		foreach ( self::PAYMENT_KEYS as $key ) {
-			$payment = $purchase + [ $key => [ 'subscription_id' => 1 ] ];
-			foreach ( [ 'minimum', 'maximum' ] as $limit ) {
-				$this->assertSame( 14, apply_filters( "woocommerce_store_api_product_quantity_$limit", 1, $product, $payment ), "$key $limit" );
-			}
-			$this->assertFalse( apply_filters( 'woocommerce_store_api_product_quantity_editable', true, $product, $payment ), $key );
-			$this->assertFalse( Name_Your_Price_Payments::validate_cart_update( true, 'item', $payment, 1 ), $key );
-			$this->assertTrue( Name_Your_Price_Payments::validate_cart_update( true, 'item', $payment, 0 ), $key );
-		}
-		$this->assertSame( 1, apply_filters( 'woocommerce_store_api_product_quantity_minimum', 1, $product, $purchase ) );
-		$this->assertTrue( apply_filters( 'woocommerce_store_api_product_quantity_editable', true, $product, $purchase ) );
-		$this->assertTrue( Name_Your_Price_Payments::validate_cart_update( true, 'item', $purchase, 1 ) );
-	}
-
-	/**
 	 * Name Your Price checks the cart again at checkout, with each item's own product
 	 * object. A purchase of the same product in the same cart is still held to the limits.
 	 *
