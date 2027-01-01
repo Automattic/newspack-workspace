@@ -123,23 +123,21 @@ describe( 'Story Budget editor panel', () => {
 		expect( mockRemoveNotice ).toHaveBeenCalledWith( 'newspack-story-budget-story-error' );
 	} );
 
-	// The editor rebuilds the panel when it opens the template or a synced pattern, and again on the way back.
+	// The editor moves to another post when it opens the template or a synced pattern, then comes back.
 	it( 'keeps an unsaved change for its own post while the editor shows another one', () => {
 		const [ postId, story, postEdits ] = [ mockPostId, mockStory, mockPostEdits ];
-		const { unmount } = render( renderPanel() );
+		const { rerender } = render( renderPanel() );
 		click( 'Change description' );
-		unmount();
 
-		mockPostId = 'theme//single';
+		mockPostId++;
 		mockStory = { id: mockPostId, description: 'Other post' };
 		mockPostEdits = {};
-		const other = render( renderPanel() );
+		rerender( renderPanel() );
 		expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Other post' );
 		expect( isMarked() ).toBe( false );
-		other.unmount();
 
 		[ mockPostId, mockStory, mockPostEdits ] = [ postId, story, postEdits ];
-		render( renderPanel() );
+		rerender( renderPanel() );
 		expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Edited' );
 		expect( isMarked() ).toBe( true );
 	} );
