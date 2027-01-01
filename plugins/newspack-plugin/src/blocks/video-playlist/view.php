@@ -111,6 +111,9 @@ function newspack_blocks_get_video_playlist_videos( $args ) {
 	$videos = array();
 	$posts  = get_posts( $query_args );
 	foreach ( $posts as $post ) {
+		if ( \Newspack\Content_Gate::is_withheld_in_listings( $post ) ) {
+			continue;
+		}
 		$blocks         = parse_blocks( $post->post_content );
 		$youtube_blocks = array_filter(
 			$blocks,
