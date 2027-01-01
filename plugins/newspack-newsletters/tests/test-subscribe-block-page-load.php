@@ -256,6 +256,30 @@ class Subscribe_Block_Page_Load_Test extends WP_UnitTestCase {
 		$html = $this->render_two_lists();
 
 		$this->assertStringNotContainsString( 'reader@example.test', $html );
-		$this->assertSame( 2, preg_match_all( '/<input\s+type="checkbox"[^>]*\schecked/', $html ), 'Both lists keep the block\'s own default.' );
+		$this->assertSame( 0, $this->count_ticked_lists( $html ) );
+	}
+
+	/**
+	 * After an error, the reader picks their lists again. The block's defaults
+	 * could sign them up for one they had unticked.
+	 */
+	public function test_an_error_leaves_every_list_unticked() {
+		$this->assertSame( 2, $this->count_ticked_lists( $this->render_two_lists() ), 'The block ticks both lists by default.' );
+
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = 'invalid_email';
+
+		$this->assertSame( 0, $this->count_ticked_lists( $this->render_two_lists() ) );
+	}
+
+	/**
+	 * Count the lists a rendered form starts with ticked.
+	 *
+	 * @param string $html Rendered block.
+	 *
+	 * @return int
+	 */
+	private function count_ticked_lists( $html ) {
+		return preg_match_all( '/<input\s+type="checkbox"[^>]*\schecked/', $html );
 	}
 }

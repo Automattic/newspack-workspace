@@ -413,6 +413,11 @@ function render_form( $attrs, $lists ) {
 		if ( isset( $_REQUEST['message'] ) ) {
 			$message = \sanitize_text_field( $_REQUEST['message'] );
 		}
+		if ( ! $subscribed ) {
+			// Untick every list after an error. The reader's choices are gone, and
+			// the defaults could sign them up for a list they had unticked.
+			$list_map = [];
+		}
 	}
 
 	// Handle checkbox checked state.
