@@ -7,7 +7,7 @@ import { registerPlugin } from '@wordpress/plugins';
 import { PluginPostStatusInfo, store as editorStore } from '@wordpress/editor';
 import { store as noticesStore } from '@wordpress/notices';
 import { useSelect, useDispatch } from '@wordpress/data';
-import { useState, useEffect } from '@wordpress/element';
+import { useState, useEffect, useMemo } from '@wordpress/element';
 
 /**
  * Internal dependencies.
@@ -30,19 +30,25 @@ import '../style.scss';
  */
 const POST_EDITED_FLAG = 'newspack_story_budget_edited';
 
-const StoryBudgetPanel = () => {
-	// A story draft: `{}` until the first `setEditedStory( story )` below populates it. Typed as a
-	// loose bag (matching the original untyped JS) rather than `Story`, since `Story.id` is required
-	// and this starts out empty; cast to `Story` at the `StoryFieldPanel` boundary once populated.
-	const [ editedStory, setEditedStory ] = useState< Record< string, unknown > >( {} );
+const ERROR_NOTICE_ID = 'newspack-story-budget-story-error';
 
-	const postId = useSelect( select => select( editorStore ).getCurrentPostId() );
+type FieldValues = Record< string, unknown >;
 
-	const { storyError, isSavingPost, isBackupAutosave, isDeletingPost, isEditedPostNew } = useSelect( select => ( {
+const StoryBudgetFields = ( { postId }: { postId: string | number | null } ) => {
+	// Only the values changed in the panel, kept apart from the stored story so that a story arriving
+	// from the API, such as the answer to a save, never replaces a change made in the meantime.
+	const [ edits, setEdits ] = useState< FieldValues >( {} );
+
+	// What the running field save sent, or `null` when none is running.
+	const [ sentEdits, setSentEdits ] = useState< FieldValues | null >( null );
+	const [ isSaveRequested, setIsSaveRequested ] = useState( false );
+
+	const { storyError, isMarked, isSavingPost, isBackupAutosave, isDeletingPost, isEditedPostNew } = useSelect( select => ( {
 		// `postId` (from `@wordpress/editor`) is `number | string | null`, but this store's own
 		// `getStoryError` expects the non-null `string | number` every other call site provides;
 		// cast at this boundary rather than guarding (the original JS never guarded it either).
 		storyError: ( select( storeNamespace ) as StoreSelectors ).getStoryError( postId as string | number ),
+		isMarked: !! ( select( editorStore ).getPostEdits() as FieldValues )[ POST_EDITED_FLAG ],
 		isSavingPost: select( editorStore ).isSavingPost(),
 		// An autosave writes the post itself only for a draft's own author. Anyone else, and any post
 		// past draft, gets a backup copy until someone saves, so the fields wait for that save too.
@@ -58,62 +64,91 @@ const StoryBudgetPanel = () => {
 	} ) );
 
 	const story = useSelect(
-		select =>
-			! postId || isEditedPostNew ? ( {} as Record< string, unknown > ) : ( select( storeNamespace ) as StoreSelectors ).getStory( postId ),
+		select => ( ! postId || isEditedPostNew ? ( {} as FieldValues ) : ( select( storeNamespace ) as StoreSelectors ).getStory( postId ) ),
 		[ postId, isEditedPostNew ]
 	);
 	const fields = useFields();
 
 	const editableFields = fields.filter( field => field.show_in_editor );
 
+	// The field panel starts over whenever it gets a new object, so this changes only with its parts.
+	const editedStory: FieldValues = useMemo( () => ( { ...story, ...edits } ), [ story, edits ] );
+
 	// Both the mark on the post and the save read this, so the editor never offers a save with nothing in it.
-	const getEditedFields = ( newStory: Record< string, unknown > ) =>
-		editableFields.filter( field => ! isSameValue( newStory[ field.slug ], story?.[ field.slug ] ) );
+	const unsavedEdits = Object.entries( edits ).filter( ( [ slug, value ] ) => ! isSameValue( value, story?.[ slug ] ) );
+	const hasUnsavedEdits = unsavedEdits.length > 0;
 
-	const { createErrorNotice } = useDispatch( noticesStore );
-	const { saveStory } = useDispatch( storeNamespace );
+	const { createErrorNotice, removeNotice } = useDispatch( noticesStore );
+	const { saveStory, clearErrors } = useDispatch( storeNamespace );
 	const { editPost } = useDispatch( editorStore );
-
-	/**
-	 * Mark the post as edited while the panel holds unsaved Story Budget changes, so the editor
-	 * enables saving, and remove the mark once it doesn't.
-	 *
-	 * @param isEdited Whether the panel holds unsaved changes.
-	 */
-	const setPostEdited = ( isEdited: boolean ) => {
-		// An `undefined` value removes the edit. `undoIgnore` keeps the mark out of the undo history,
-		// which would otherwise undo the mark without undoing the field change.
-		editPost( { [ POST_EDITED_FLAG ]: isEdited || undefined }, { undoIgnore: true } );
-	};
 
 	useEffect( () => {
 		if ( storyError ) {
 			createErrorNotice( storyError, {
-				id: 'newspack-story-budget-story-error',
+				id: ERROR_NOTICE_ID,
 				isDismissible: true,
 			} );
+		} else {
+			removeNotice( ERROR_NOTICE_ID );
 		}
 	}, [ storyError ] );
 
+	// Mark the post as edited while the panel holds unsaved changes, so the editor enables saving and
+	// warns before leaving. The editor drops the mark with every save of the post, whatever happens to
+	// the fields, so this runs again once both have finished saving, and edits the post only if the
+	// mark is wrong: any edit closes the editor's "post published" panel and brings on an autosave.
 	useEffect( () => {
-		setEditedStory( story );
-		// The panel now shows the saved story, so nothing in it is left to save. This also removes
-		// the mark after an autosave saved the fields, which the editor itself doesn't do.
-		setPostEdited( false );
-	}, [ story ] );
+		if ( isMarked !== hasUnsavedEdits && ! isSavingPost && ! sentEdits ) {
+			// An `undefined` value removes the edit. `undoIgnore` keeps the mark out of the undo history,
+			// which would otherwise undo the mark without undoing the field change.
+			editPost( { [ POST_EDITED_FLAG ]: hasUnsavedEdits || undefined }, { undoIgnore: true } );
+		}
+	}, [ isMarked, hasUnsavedEdits, isSavingPost, sentEdits ] );
+
+	// The fields can take longer to save than the post, and the mark is off until they finish.
+	useEffect( () => {
+		if ( sentEdits ) {
+			const warnBeforeLeaving = ( event: BeforeUnloadEvent ) => event.preventDefault();
+			window.addEventListener( 'beforeunload', warnBeforeLeaving );
+			return () => window.removeEventListener( 'beforeunload', warnBeforeLeaving );
+		}
+	}, [ sentEdits ] );
 
 	useEffect( () => {
 		if ( isSavingPost && ! isBackupAutosave && ! isDeletingPost && ! isEditedPostNew ) {
-			// Save only the edited fields.
-			const editedFields = getEditedFields( editedStory );
-			if ( editedFields.length ) {
-				saveStory( postId, {
-					id: postId,
-					...Object.fromEntries( editedFields.map( field => [ field.slug, editedStory[ field.slug ] ] ) ),
-				} );
-			}
+			setIsSaveRequested( true );
 		}
 	}, [ isSavingPost, isDeletingPost, isEditedPostNew ] );
+
+	// One field save at a time: a save requested during another waits, so an older answer never
+	// replaces a newer one.
+	useEffect( () => {
+		if ( ! isSaveRequested || sentEdits ) {
+			return;
+		}
+		setIsSaveRequested( false );
+		if ( hasUnsavedEdits ) {
+			saveEdits( Object.fromEntries( unsavedEdits ) );
+		}
+	}, [ isSaveRequested, sentEdits ] );
+
+	const saveEdits = async ( sent: FieldValues ) => {
+		setSentEdits( sent );
+		// Takes down the notice of an earlier failure, and lets the same error show again.
+		clearErrors( postId );
+		const result = await saveStory( postId, { id: postId, ...sent } );
+
+		// `missing_field` means the API already stores every value sent, as when it trims a space.
+		if ( result.type !== 'SAVE_STORY_ERROR' || result.payload.code === 'missing_field' ) {
+			// The story now has these, so drop them, except any changed again since they were sent.
+			setEdits( current =>
+				Object.fromEntries(
+					Object.entries( current ).filter( ( [ slug, value ] ) => ! ( slug in sent ) || ! isSameValue( value, sent[ slug ] ) )
+				)
+			);
+		}
+		setSentEdits( null );
+	};
 
 	return (
 		<PluginPostStatusInfo className="newspack-story-budget__post-status-info">
@@ -133,14 +168,28 @@ const StoryBudgetPanel = () => {
 					}
 					story={ editedStory as ComponentStory }
 					onChange={ ( newStory: ComponentStory ) => {
-						setEditedStory( newStory );
-						setPostEdited( getEditedFields( newStory ).length > 0 );
+						// A field being saved stays in, even back at its stored value, which is about to change.
+						const isEdited = ( slug: string ) =>
+							!! ( sentEdits && slug in sentEdits ) || ! isSameValue( newStory[ slug ], story?.[ slug ] );
+						setEdits(
+							Object.fromEntries(
+								editableFields.map( ( { slug } ) => [ slug, newStory[ slug ] ] ).filter( ( [ slug ] ) => isEdited( slug as string ) )
+							)
+						);
 					} }
 					rowAnchor="panel"
 				/>
 			) : null }
 		</PluginPostStatusInfo>
 	);
+};
+
+const StoryBudgetPanel = () => {
+	const postId = useSelect( select => select( editorStore ).getCurrentPostId() );
+
+	// The editor can move on to another post, such as its template, without reloading. The key starts
+	// the panel over, so one post's changes never carry into the next.
+	return <StoryBudgetFields key={ postId } postId={ postId } />;
 };
 
 registerPlugin( 'newspack-story-budget-editor', {

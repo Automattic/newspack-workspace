@@ -360,7 +360,7 @@ interface SaveStorySuccessAction {
 }
 interface SaveStoryErrorAction {
 	type: 'SAVE_STORY_ERROR';
-	payload: { id: string | number; story: Partial< Story >; message?: string };
+	payload: { id: string | number; story: Partial< Story >; code?: string; message?: string };
 }
 
 interface SaveStoryFieldStartAction {

@@ -78,9 +78,9 @@ export const isEmptyValue = ( value: unknown ): boolean => value === null || val
 /**
  * Whether two field values would be stored as the same value.
  *
- * A story leaves out its empty fields while a cleared control reports `null`, and a multi-value
- * control builds a new array on every change, in its own order. Neither is a change to save, and
- * saving an empty value over an already empty field makes the API answer with an error.
+ * A story leaves out its empty fields, while a cleared control reports `null` or an empty list, and
+ * a multi-value control builds a new array on every change, in its own order. Neither is a change to
+ * save, and saving an empty value over an already empty field makes the API answer with an error.
  *
  * @param a The first value.
  * @param b The second value.
@@ -90,7 +90,8 @@ export const isSameValue = ( a: unknown, b: unknown ): boolean => {
 	if ( Array.isArray( a ) && Array.isArray( b ) ) {
 		return a.length === b.length && a.every( value => b.includes( value ) );
 	}
-	return a === b || ( isEmptyValue( a ) && isEmptyValue( b ) );
+	const isEmpty = ( value: unknown ) => isEmptyValue( value ) || ( Array.isArray( value ) && ! value.length );
+	return a === b || ( isEmpty( a ) && isEmpty( b ) );
 };
 
 const COUNT_FIELDS = [ 'word_count', 'image_count' ];

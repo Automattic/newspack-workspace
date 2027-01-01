@@ -35,6 +35,13 @@ describe( 'fields utils', () => {
 			expect( isSameValue( [ 7, 9 ], [ 7, 8 ] ) ).toBe( false );
 		} );
 
+		it( 'treats an emptied list and a field missing from the story as the same', () => {
+			expect( isSameValue( [], undefined ) ).toBe( true );
+			expect( isSameValue( null, [] ) ).toBe( true );
+			expect( isSameValue( [], [ 7 ] ) ).toBe( false );
+			expect( isSameValue( [ 7 ], undefined ) ).toBe( false );
+		} );
+
 		it( 'tells a zero or false from an empty value', () => {
 			expect( isSameValue( 0, undefined ) ).toBe( false );
 			expect( isSameValue( false, null ) ).toBe( false );

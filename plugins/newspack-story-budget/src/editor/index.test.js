@@ -1,11 +1,18 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { registerPlugin } from '@wordpress/plugins';
 
 import './index';
 
 const mockEditPost = jest.fn();
 const mockSaveStory = jest.fn();
+const mockClearErrors = jest.fn();
+const mockCreateErrorNotice = jest.fn();
+const mockRemoveNotice = jest.fn();
+let mockAnswerSave;
+let mockPostId;
 let mockStory;
+let mockStoryError;
+let mockPostEdits;
 let mockIsSavingPost;
 let mockIsAutosavingPost;
 let mockPost;
@@ -26,19 +33,22 @@ jest.mock( 'newspack-components', () => ( {} ) );
 jest.mock( '@wordpress/data', () => ( {
 	useSelect: callback =>
 		callback( () => ( {
-			getCurrentPostId: () => 7,
-			getStoryError: () => null,
+			getCurrentPostId: () => mockPostId,
+			getStoryError: () => mockStoryError,
 			getStory: () => mockStory,
 			isSavingPost: () => mockIsSavingPost,
 			isAutosavingPost: () => mockIsAutosavingPost,
 			getCurrentPostAttribute: attribute => mockPost[ attribute ],
 			getCurrentUser: () => ( { id: 2 } ),
+			getPostEdits: () => mockPostEdits,
 			isDeletingPost: () => false,
 			isEditedPostNew: () => false,
 		} ) ),
 	useDispatch: () => ( {
-		createErrorNotice: jest.fn(),
+		createErrorNotice: mockCreateErrorNotice,
+		removeNotice: mockRemoveNotice,
 		saveStory: mockSaveStory,
+		clearErrors: mockClearErrors,
 		editPost: mockEditPost,
 	} ),
 } ) );
@@ -56,6 +66,10 @@ jest.mock( '../components/story-field-panel', () => ( { story, onChange } ) => (
 		<button type="button" onClick={ () => onChange( { ...story, description: 'Edited' } ) }>
 			Change description
 		</button>
+		<button type="button" onClick={ () => onChange( { ...story, description: 'Edited again' } ) }>
+			Change description again
+		</button>
+		<output>{ story.description }</output>
 		<button type="button" onClick={ () => onChange( { ...story, description: 'Original' } ) }>
 			Restore description
 		</button>
@@ -68,23 +82,55 @@ jest.mock( '../components/story-field-panel', () => ( { story, onChange } ) => (
 // Captured once: `registerPlugin()` runs when the module loads, and `clearAllMocks()` drops its calls.
 const { render: renderPanel } = registerPlugin.mock.calls[ 0 ][ 1 ];
 
-const MARKED = [ { newspack_story_budget_edited: true }, { undoIgnore: true } ];
-const UNMARKED = [ { newspack_story_budget_edited: undefined }, { undoIgnore: true } ];
+const isMarked = () => !! mockPostEdits.newspack_story_budget_edited;
+
+const click = name => fireEvent.click( screen.getByRole( 'button', { name } ) );
 
 describe( 'Story Budget editor panel', () => {
 	beforeEach( () => {
 		jest.clearAllMocks();
+		// Each save stays open until the test answers it, as the store does: with its final action.
+		mockSaveStory.mockImplementation( () => new Promise( resolve => ( mockAnswerSave = resolve ) ) );
+		mockPostId = 7;
 		mockStory = { id: 7, name: 'A story', description: 'Original', word_count: 120 };
+		mockEditPost.mockImplementation( edits => Object.assign( mockPostEdits, edits ) );
+		mockPostEdits = {};
+		mockStoryError = undefined;
 		mockIsSavingPost = false;
 		mockIsAutosavingPost = false;
 		mockPost = { status: 'draft', author: 2 };
 	} );
 
-	it( 'marks the post as edited when a field changes', () => {
+	it( 'marks the post as edited when a field changes, outside the undo history', () => {
 		render( renderPanel() );
 		fireEvent.click( screen.getByRole( 'button', { name: 'Change description' } ) );
 
-		expect( mockEditPost ).toHaveBeenLastCalledWith( ...MARKED );
+		expect( isMarked() ).toBe( true );
+		expect( mockEditPost ).toHaveBeenCalledWith( expect.anything(), { undoIgnore: true } );
+	} );
+
+	it( 'shows a save error until the error is cleared', () => {
+		mockStoryError = 'Not saved.';
+		const { rerender } = render( renderPanel() );
+		expect( mockCreateErrorNotice ).toHaveBeenCalledWith( 'Not saved.', expect.objectContaining( { id: 'newspack-story-budget-story-error' } ) );
+		expect( mockRemoveNotice ).not.toHaveBeenCalled();
+
+		mockStoryError = undefined;
+		rerender( renderPanel() );
+		expect( mockRemoveNotice ).toHaveBeenCalledWith( 'newspack-story-budget-story-error' );
+	} );
+
+	it( 'starts over when the editor moves on to another post', () => {
+		const { rerender } = render( renderPanel() );
+		click( 'Change description' );
+
+		mockPostId = 8;
+		mockStory = { id: 8, description: 'Other post' };
+		mockPostEdits = {};
+		rerender( renderPanel() );
+
+		expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Other post' );
+		expect( isMarked() ).toBe( false );
 	} );
 
 	it( 'removes the mark when the field goes back to its saved value', () => {
@@ -92,17 +138,17 @@ describe( 'Story Budget editor panel', () => {
 		fireEvent.click( screen.getByRole( 'button', { name: 'Change description' } ) );
 		fireEvent.click( screen.getByRole( 'button', { name: 'Restore description' } ) );
 
-		expect( mockEditPost ).toHaveBeenLastCalledWith( ...UNMARKED );
+		expect( isMarked() ).toBe( false );
 	} );
 
 	it( 'removes the mark when a field that was empty is cleared again', () => {
 		delete mockStory.description;
 		render( renderPanel() );
 		fireEvent.click( screen.getByRole( 'button', { name: 'Change description' } ) );
-		expect( mockEditPost ).toHaveBeenLastCalledWith( ...MARKED );
+		expect( isMarked() ).toBe( true );
 
 		fireEvent.click( screen.getByRole( 'button', { name: 'Clear description' } ) );
-		expect( mockEditPost ).toHaveBeenLastCalledWith( ...UNMARKED );
+		expect( isMarked() ).toBe( false );
 	} );
 
 	it.each( [
@@ -119,23 +165,130 @@ describe( 'Story Budget editor panel', () => {
 		rerender( renderPanel() );
 
 		expect( mockSaveStory ).toHaveBeenCalledTimes( saves );
-		expect( mockEditPost ).toHaveBeenLastCalledWith( ...MARKED );
+		expect( isMarked() ).toBe( true );
 	} );
 
-	it( 'saves the change with the post, then removes the mark', () => {
-		const { rerender } = render( renderPanel() );
-		fireEvent.click( screen.getByRole( 'button', { name: 'Change description' } ) );
+	describe( 'while and after the fields save', () => {
+		let rerender;
 
-		mockIsSavingPost = true;
-		rerender( renderPanel() );
+		const update = changes => {
+			( { post: mockIsSavingPost = mockIsSavingPost, story: mockStory = mockStory } = changes );
+			// The editor drops the edits it saved, the mark included. An autosave of a draft keeps them.
+			if ( changes.post === false && ! mockIsAutosavingPost ) {
+				mockPostEdits = {};
+			}
+			rerender( renderPanel() );
+		};
+		const answer = action => act( async () => mockAnswerSave( action ) );
+		const succeed = () => answer( { type: 'SAVE_STORY_SUCCESS', payload: mockStory } );
+		const fail = code => answer( { type: 'SAVE_STORY_ERROR', payload: { id: 7, code, message: 'Not saved.' } } );
+		const stored = description => ( { ...mockStory, description } );
 
-		expect( mockSaveStory ).toHaveBeenCalledWith( 7, { id: 7, description: 'Edited' } );
-		expect( mockEditPost ).toHaveBeenLastCalledWith( ...MARKED );
+		beforeEach( () => {
+			( { rerender } = render( renderPanel() ) );
+			click( 'Change description' );
+			update( { post: true } );
+		} );
 
-		mockStory = { ...mockStory, description: 'Edited' };
-		mockIsSavingPost = false;
-		rerender( renderPanel() );
+		it( 'saves the change with the post, then removes the mark', async () => {
+			expect( mockSaveStory ).toHaveBeenCalledWith( 7, { id: 7, description: 'Edited' } );
+			expect( isMarked() ).toBe( true );
 
-		expect( mockEditPost ).toHaveBeenLastCalledWith( ...UNMARKED );
+			update( { story: stored( 'Edited' ) } );
+			await succeed();
+			update( { post: false } );
+
+			expect( isMarked() ).toBe( false );
+		} );
+
+		// The editor closes its "post published" panel as soon as the post counts as edited.
+		it( 'leaves the mark off while only the fields are still saving, and warns before leaving', async () => {
+			const leave = () => ! window.dispatchEvent( new Event( 'beforeunload', { cancelable: true } ) );
+			update( { post: false } );
+			expect( isMarked() ).toBe( false );
+			expect( leave() ).toBe( true );
+
+			update( { story: stored( 'Edited' ) } );
+			await succeed();
+			expect( isMarked() ).toBe( false );
+			expect( leave() ).toBe( false );
+		} );
+
+		it( 'keeps a change made while the fields save, and saves it next', async () => {
+			click( 'Change description again' );
+			update( { story: stored( 'Edited' ) } );
+			await succeed();
+			update( { post: false } );
+
+			expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Edited again' );
+			expect( isMarked() ).toBe( true );
+
+			update( { post: true } );
+			expect( mockSaveStory ).toHaveBeenCalledTimes( 2 );
+			expect( mockSaveStory ).toHaveBeenLastCalledWith( 7, { id: 7, description: 'Edited again' } );
+		} );
+
+		it( 'keeps a field put back to its old value while the new one saves', async () => {
+			click( 'Restore description' );
+			update( { story: stored( 'Edited' ) } );
+			await succeed();
+			update( { post: false } );
+
+			expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Original' );
+			expect( isMarked() ).toBe( true );
+		} );
+
+		it( 'shows the stored value when the API changes what was sent', async () => {
+			update( { story: stored( 'Edited by the API' ) } );
+			await succeed();
+			update( { post: false } );
+
+			expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Edited by the API' );
+			expect( isMarked() ).toBe( false );
+		} );
+
+		it( 'keeps the change and the mark when the fields fail to save', async () => {
+			await fail( 'failed_to_update_field' );
+			update( { post: false } );
+
+			expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Edited' );
+			expect( isMarked() ).toBe( true );
+
+			// Clearing the error first lets the same one show again.
+			update( { post: true } );
+			expect( mockClearErrors ).toHaveBeenCalledTimes( 2 );
+			expect( mockSaveStory ).toHaveBeenCalledTimes( 2 );
+		} );
+
+		// Editing the post again after each autosave makes the editor autosave again, for as long as it fails.
+		it( 'does not edit the post again when the fields fail to save with an autosave', async () => {
+			mockIsAutosavingPost = true;
+			mockEditPost.mockClear();
+			await fail( 'failed_to_update_field' );
+			update( { post: false } );
+
+			expect( isMarked() ).toBe( true );
+			expect( mockEditPost ).not.toHaveBeenCalled();
+		} );
+
+		it( 'drops a change the API already has stored', async () => {
+			await fail( 'missing_field' );
+			update( { post: false } );
+
+			expect( screen.getByRole( 'status' ) ).toHaveTextContent( 'Original' );
+			expect( isMarked() ).toBe( false );
+		} );
+
+		it( 'waits for a running save before it sends the next one', async () => {
+			click( 'Change description again' );
+			update( { post: false } );
+			update( { post: true } );
+			expect( mockSaveStory ).toHaveBeenCalledTimes( 1 );
+
+			update( { story: stored( 'Edited' ) } );
+			await succeed();
+			expect( mockSaveStory ).toHaveBeenCalledTimes( 2 );
+			expect( mockSaveStory ).toHaveBeenLastCalledWith( 7, { id: 7, description: 'Edited again' } );
+		} );
 	} );
 } );
