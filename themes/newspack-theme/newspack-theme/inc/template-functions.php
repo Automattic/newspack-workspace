@@ -289,7 +289,10 @@ function newspack_body_classes( $classes ) {
 
 	// Adds a class for the archive page layout.
 	$archive_list_or_grid = get_theme_mod( 'archive_list_or_grid', 'list' );
-	if ( ( is_archive() || is_home() ) && ! $skip_archive_layout && 'list' !== $archive_list_or_grid ) {
+
+	// Keep the Corrections archive as a list, since the grid squeezes its short text entries.
+	$is_corrections_archive = class_exists( 'Newspack\Corrections' ) && is_post_type_archive( \Newspack\Corrections::POST_TYPE );
+	if ( ( is_archive() || is_home() ) && ! $skip_archive_layout && ! $is_corrections_archive && 'list' !== $archive_list_or_grid ) {
 		$classes[] = 'archive-grid';
 	}
 
