@@ -803,6 +803,33 @@ class Test_Group_Subscription extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Lowering the limit removes nobody, so a group can hold more people than its limit allows.
+	 * The metabox then says how far over it is, where a group exactly at its limit is only full.
+	 */
+	public function test_metabox_says_how_far_a_group_is_over_its_limit() {
+		$sub = $this->create_group_subscription( $this->create_reader_user(), 4 );
+		for ( $i = 0; $i < 3; $i++ ) {
+			$this->add_member( $this->create_reader_user(), $sub );
+		}
+		$render_metabox = function () use ( $sub ) {
+			ob_start();
+			Group_Subscription_Settings::add_group_subscription_options( $sub );
+			return ob_get_clean();
+		};
+
+		$full_markup = $render_metabox();
+		$this->assertStringContainsString( 'has reached its member limit', $full_markup );
+		$this->assertStringNotContainsString( 'over its member limit', $full_markup );
+
+		Group_Subscription_Settings::update_subscription_settings( $sub, [ 'limit' => 2 ] );
+
+		$over_markup = $render_metabox();
+		$this->assertCount( 3, Group_Subscription::get_members( $sub ), 'Lowering the limit keeps every member.' );
+		$this->assertStringContainsString( 'over its member limit by 2.', $over_markup );
+		$this->assertStringNotContainsString( 'has reached its member limit', $over_markup );
+	}
+
+	/**
 	 * Any user without `edit_others_posts` is an eligible group member, whatever their role,
 	 * so a reader on a custom role the gate restricts can reach content through a group.
 	 * Staff hold the capability and bypass the gate already.

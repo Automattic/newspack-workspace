@@ -171,6 +171,7 @@ class Group_Subscription_Settings {
 				'cancel_label'          => __( 'Cancel', 'newspack-plugin' ),
 				'cancel_error_message'  => __( 'Failed to cancel invitation.', 'newspack-plugin' ),
 				'limit_notice'          => self::get_limit_notice_text(),
+				'over_limit_notice'     => self::get_over_limit_notice_text( '{spots_over}' ),
 			]
 		);
 	}
@@ -189,6 +190,26 @@ class Group_Subscription_Settings {
 			/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
 			__( 'This %s has reached its member limit. Remove a member, or raise the member limit above and save, to add more.', 'newspack-plugin' ),
 			Group_Subscription::get_label_lower( 'singular' )
+		);
+	}
+
+	/**
+	 * Get the admin metabox notice for a group that holds more people than its limit allows.
+	 *
+	 * Lowering the limit removes nobody, and the notice says so. It ties that to the limit only,
+	 * because the subscription's status can still end everyone's access.
+	 *
+	 * @param string $spots_over How many members and pending invitations are over the limit. The
+	 *                           admin JS gets a `{spots_over}` token here and fills in its live count.
+	 *
+	 * @return string The translated notice text.
+	 */
+	public static function get_over_limit_notice_text( string $spots_over ): string {
+		return sprintf(
+			/* translators: 1: lowercase singular group label (e.g. "group", "team"). 2: number over the limit. */
+			__( 'This %1$s is over its member limit by %2$s. Being over the limit doesn\'t remove anyone or change members\' access, but no one new can join. Remove members or cancel invitations, or raise the member limit above and save.', 'newspack-plugin' ),
+			Group_Subscription::get_label_lower( 'singular' ),
+			$spots_over
 		);
 	}
 
@@ -839,7 +860,9 @@ class Group_Subscription_Settings {
 		// admin JS re-evaluates on add/remove/invite/cancel to keep the form and notice in sync.
 		$seat_limit      = Group_Subscription::get_member_seat_limit( $subscription );
 		$pending_invites = Group_Subscription_Invite::get_invites( $subscription, false );
-		$is_at_limit     = null !== $seat_limit && ( count( $members ) + count( $pending_invites ) ) >= $seat_limit;
+		$spots_used      = count( $members ) + count( $pending_invites );
+		$is_at_limit     = null !== $seat_limit && $spots_used >= $seat_limit;
+		$spots_over      = $is_at_limit ? $spots_used - $seat_limit : 0;
 		// Members in the raw set but not rendered as their own spot-marked row (the owner,
 		// skipped above, plus any member whose get_user_by() returned null because the user
 		// was deleted out-of-band) still consume a spot; the JS adds this offset to its
@@ -1037,7 +1060,7 @@ class Group_Subscription_Settings {
 			?>
 			<div class="newspack-group-subscription__limit-notice show_if_newspack_group_subscription_enabled" role="status">
 				<?php if ( $is_at_limit ) : ?>
-					<div class="notice notice-warning inline"><p><?php echo \esc_html( self::get_limit_notice_text() ); ?></p></div>
+					<div class="notice notice-warning inline"><p><?php echo \esc_html( $spots_over > 0 ? self::get_over_limit_notice_text( (string) $spots_over ) : self::get_limit_notice_text() ); ?></p></div>
 				<?php endif; ?>
 			</div>
 			<?php
