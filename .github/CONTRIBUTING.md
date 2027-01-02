@@ -6,7 +6,7 @@ Thank you for your interest in contributing to Newspack! These guidelines explai
 
 ## Bug reports
 
-**[To disclose a security issue, submit a report via HackerOne.](https://hackerone.com/automattic)**
+**To report a security issue, see the [security policy](../SECURITY.md).**
 
 To report a bug, [open a new issue](https://github.com/Automattic/newspack-workspace/issues/new?template=Bug_report.md). Please include:
 

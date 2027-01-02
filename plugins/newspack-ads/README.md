@@ -22,7 +22,7 @@ Some features include:
 
 ## Reporting Security Issues
 
-To disclose a security issue to our team, [please submit a report via HackerOne here](https://hackerone.com/automattic/).
+To report a security issue, see the [security policy](../../SECURITY.md).
 
 ## Contributing to Newspack
 
