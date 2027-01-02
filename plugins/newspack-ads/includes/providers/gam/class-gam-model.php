@@ -64,11 +64,21 @@ final class GAM_Model {
 	public static $custom_post_type = 'newspack_ad_codes';
 
 	/**
-	 * Associative array of all ad slots that will be rendered on the page.
+	 * Associative array of all ad slots rendered for the page, by slot ID. Some
+	 * may not be printed, such as those in content rendered for metadata.
 	 *
 	 * @var array
 	 */
 	public static $slots = [];
+
+	/**
+	 * Placements that keep to one slot even when they're rendered more than
+	 * once. Only one copy is ever meant to be seen: the sticky footer, and the
+	 * slide-out sidebar that the classic theme prints in each of its menus.
+	 *
+	 * @var string[]
+	 */
+	const SINGLE_SLOT_PLACEMENTS = [ 'sticky', 'sidebar_header-1' ];
 
 	/**
 	 * Whether GAM units were already synced.
@@ -221,7 +231,7 @@ final class GAM_Model {
 	 * @param array  $config {
 	 *   Optional additional configuration parameters for the ad unit.
 	 *
-	 *   @type string $unique_id The unique ID for this ad displayment.
+	 *   @type string $unique_id The ID of the ad to display, such as its placement's.
 	 *   @type string $placement The id of the placement region.
 	 *   @type string $context   An optional parameter to describe the context of the ad. For example, in the Widget, the widget ID.
 	 * }
@@ -806,8 +816,12 @@ final class GAM_Model {
 	/**
 	 * Code for ad unit.
 	 *
+	 * Google fills one slot per container ID, so an ad displayed more than once
+	 * on a page needs an ID each time. The first keeps the given ID, and each
+	 * repeat gets a number added to it: `abc`, `abc-2`, `abc-3`.
+	 *
 	 * @param array  $ad_unit   The ad unit to generate code for.
-	 * @param string $unique_id The unique ID for this ad displayment.
+	 * @param string $unique_id The ID of the ad to display, such as its placement's.
 	 */
 	public static function get_ad_unit_code( $ad_unit, $unique_id = '' ) {
 		$code         = $ad_unit['code'];
@@ -818,13 +832,21 @@ final class GAM_Model {
 			$ad_unit['sizes'] = [];
 		}
 
-		self::$slots[ $unique_id ] = $ad_unit;
+		$slot_id = $unique_id;
+		if ( ! in_array( $ad_unit['placement'] ?? '', self::SINGLE_SLOT_PLACEMENTS, true ) ) {
+			for ( $count = 2; isset( self::$slots[ $slot_id ] ); $count++ ) {
+				$slot_id = $unique_id . '-' . $count;
+			}
+		}
+
+		$ad_unit['unique_id']    = $unique_id;
+		self::$slots[ $slot_id ] = $ad_unit;
 
 		$code = sprintf(
 			"<!-- /%s/%s --><div id='div-gpt-ad-%s-0'></div>",
 			$network_code,
 			$code,
-			esc_attr( $unique_id )
+			esc_attr( $slot_id )
 		);
 		return $code;
 	}

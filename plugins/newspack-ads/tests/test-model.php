@@ -5,7 +5,9 @@
  * @package Newspack\Tests
  */
 
+use Newspack_Ads\Placements;
 use Newspack_Ads\Providers\GAM_Model;
+use Newspack_Ads\Providers\GAM_Scripts;
 use Newspack\Reader_Data;
 
 require_once __DIR__ . '/mocks/class-reader-activation.php';
@@ -142,6 +144,108 @@ class ModelTest extends WP_UnitTestCase {
 			$code,
 			'The id must not break out of the attribute: ' . $code
 		);
+	}
+
+	/**
+	 * An ad displayed more than once on a page gets a slot each time, since
+	 * Google fills only one container per ID.
+	 */
+	public function test_repeated_ad_gets_its_own_slot() {
+		GAM_Model::$slots = [];
+
+		$ad_code = [];
+		for ( $i = 0; $i < 3; $i++ ) {
+			$ad_code[] = GAM_Model::get_ad_unit_for_display( self::$mock_gam_ad_units[1]['id'], [ 'unique_id' => 'abc' ] )['ad_code'];
+		}
+
+		self::assertStringContainsString( "id='div-gpt-ad-abc-0'", $ad_code[0], 'The first keeps the given ID.' );
+		self::assertStringContainsString( "id='div-gpt-ad-abc-2-0'", $ad_code[1] );
+		self::assertStringContainsString( "id='div-gpt-ad-abc-3-0'", $ad_code[2] );
+		self::assertSame( [ 'abc', 'abc-2', 'abc-3' ], array_keys( GAM_Model::$slots ) );
+		self::assertSame(
+			[ 'abc', 'abc', 'abc' ],
+			array_column( GAM_Model::$slots, 'unique_id' ),
+			'Each slot keeps the ID of the ad it displays.'
+		);
+
+		// Header bidding finds an ad's bidders by `unique_id`, so repeats need the first's.
+		update_option( '_newspack_advertising_service_google_ad_manager', true );
+		$ads_data = [];
+		$listener = function ( $data ) use ( &$ads_data ) {
+			$ads_data = $data;
+			return $data;
+		};
+		add_filter( 'newspack_ads_gtag_ads_data', $listener );
+		ob_start();
+		GAM_Scripts::insert_gpt_footer_script();
+		ob_end_clean();
+		remove_filter( 'newspack_ads_gtag_ads_data', $listener );
+
+		self::assertSame(
+			[
+				'div-gpt-ad-abc-0'   => 'abc',
+				'div-gpt-ad-abc-2-0' => 'abc',
+				'div-gpt-ad-abc-3-0' => 'abc',
+			],
+			wp_list_pluck( $ads_data, 'unique_id' )
+		);
+		GAM_Model::$slots = [];
+	}
+
+	/**
+	 * The sticky footer and the slide-out sidebar keep to one slot, since only
+	 * one copy of them is meant to be seen.
+	 */
+	public function test_single_slot_placements_share_a_slot() {
+		foreach ( [ 'sticky', 'sidebar_header-1' ] as $placement ) {
+			GAM_Model::$slots = [];
+			for ( $i = 0; $i < 2; $i++ ) {
+				GAM_Model::get_ad_unit_for_display(
+					self::$mock_gam_ad_units[0]['id'],
+					[
+						'unique_id' => 'abc',
+						'placement' => $placement,
+					]
+				);
+			}
+			self::assertSame( [ 'abc' ], array_keys( GAM_Model::$slots ), $placement );
+		}
+		GAM_Model::$slots = [];
+	}
+
+	/**
+	 * A placement in content rendered for an excerpt doesn't use up a slot.
+	 */
+	public function test_excerpts_render_no_ads() {
+		GAM_Model::$slots = [];
+		update_option( '_newspack_advertising_service_google_ad_manager', true );
+		Placements::register_placement(
+			'in_excerpt',
+			[
+				'name'      => 'In excerpt',
+				'hook_name' => 'in_excerpt_hook',
+			]
+		);
+		Placements::update_placement(
+			'in_excerpt',
+			[
+				'provider' => 'gam',
+				'ad_unit'  => self::$mock_gam_ad_units[0]['id'],
+			]
+		);
+		$render = function ( $text = '' ) {
+			ob_start();
+			Placements::inject_placement_ad( 'in_excerpt' );
+			return $text . ob_get_clean();
+		};
+
+		add_filter( 'get_the_excerpt', $render );
+		self::assertStringNotContainsString( 'div-gpt-ad', get_the_excerpt( self::factory()->post->create() ) );
+		remove_filter( 'get_the_excerpt', $render );
+		self::assertSame( [], GAM_Model::$slots );
+
+		self::assertStringContainsString( 'div-gpt-ad', $render(), 'Outside an excerpt, the ad shows.' );
+		GAM_Model::$slots = [];
 	}
 
 	/**
