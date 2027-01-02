@@ -216,6 +216,42 @@ final class Checkout_Data {
 	}
 
 	/**
+	 * Whether buying the product can only start a subscription.
+	 *
+	 * A product sold only on subscription plans carries no billing period of its own,
+	 * so its recurrence reads "once", yet the cart applies its default plan. The modal
+	 * reads this to ask a logged-out reader to sign in before checkout.
+	 *
+	 * @param int|string $product_id Product ID.
+	 * @return bool
+	 */
+	public static function is_subscription_only( int|string $product_id ): bool {
+		if ( ! class_exists( 'Newspack\Subscription_Products' ) ) {
+			return false;
+		}
+		return \Newspack\Subscription_Products::is_subscription_only( (int) $product_id );
+	}
+
+	/**
+	 * The options of a variable or grouped product that bill on a schedule.
+	 *
+	 * The plan picker posts only the chosen option's ID, so the modal checks it against
+	 * this list to decide whether the reader has to sign in before checkout.
+	 *
+	 * @param array $child_ids Option product IDs.
+	 * @return string Comma-separated IDs, empty when no option recurs.
+	 */
+	public static function get_recurring_child_ids( array $child_ids ): string {
+		$recurring = array_filter(
+			array_map( 'strval', $child_ids ),
+			function ( $child_id ) {
+				return 'once' !== self::get_purchase_recurrence( $child_id ) || self::is_subscription_only( $child_id );
+			}
+		);
+		return implode( ',', $recurring );
+	}
+
+	/**
 	 * Recursively get the children of a product, returning only ungrouped children.
 	 *
 	 * @param \WC_Product $product Product object.
@@ -434,6 +470,9 @@ final class Checkout_Data {
 			$data['price_summary']    = self::get_price_summary( $name, $line_amount, $recurrence, $variation_id ? $variation_id : $product_id, $summary_quantity );
 			$data['summary_template'] = self::get_price_summary( $name, '{{PRICE}}', $recurrence, $variation_id ? $variation_id : $product_id, $summary_quantity );
 			$data['recurrence']       = $recurrence;
+			if ( self::is_subscription_only( $variation_id ? $variation_id : $product_id ) ) {
+				$data['subscription_only'] = true;
+			}
 		}
 		if ( $variation_id ) {
 			$data['variation_id'] = strval( $variation_id );

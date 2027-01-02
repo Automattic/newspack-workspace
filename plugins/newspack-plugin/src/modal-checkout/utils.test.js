@@ -18,6 +18,8 @@ import {
 	removeFrameProcessingScreen,
 	restorePaymentFocus,
 	setReadableBackground,
+	isRecurringCheckout,
+	getRecurringChildIds,
 } from './utils';
 
 afterEach( () => {
@@ -641,5 +643,55 @@ describe( 'setReadableBackground()', () => {
 		mockCanvas( { transparent: [ 0, 0, 0, 0 ], 'rgb(255, 255, 255)': [ 0, 0, 0, 255 ] } );
 		setReadableBackground( element );
 		expect( element.style.backgroundColor ).toBe( '' );
+	} );
+} );
+
+describe( 'isRecurringCheckout', () => {
+	it( 'treats a subscription product as recurring', () => {
+		expect( isRecurringCheckout( { product_id: '10', product_type: 'subscription', recurrence: 'month' } ) ).toBe( true );
+	} );
+
+	it( 'treats a chosen subscription variation as recurring even though the parent reads as a product', () => {
+		expect( isRecurringCheckout( { product_id: '10', product_type: 'product', variation_id: '11', recurrence: 'year' } ) ).toBe( true );
+	} );
+
+	it( 'treats a one-time product as not recurring', () => {
+		expect( isRecurringCheckout( { product_id: '10', product_type: 'product', recurrence: 'once' } ) ).toBe( false );
+	} );
+
+	it( 'treats a variable product with no variation chosen as not recurring yet', () => {
+		expect( isRecurringCheckout( { product_id: '10', is_variable: true } ) ).toBe( false );
+	} );
+
+	it( 'reads a donation by its submitted frequency', () => {
+		expect( isRecurringCheckout( { newspack_donate: '1', donation_frequency: 'month' } ) ).toBe( true );
+		expect( isRecurringCheckout( { newspack_donate: '1', donation_frequency: 'once', recurrence: 'month' } ) ).toBe( false );
+	} );
+
+	it( 'treats missing data as not recurring', () => {
+		expect( isRecurringCheckout() ).toBe( false );
+	} );
+
+	it( 'reads a subscription plan from its plan field, whatever the option', () => {
+		expect( isRecurringCheckout( { product_id: '11', convert_to_sub_10: '1_month' } ) ).toBe( true );
+		expect( isRecurringCheckout( { product_id: '11', convert_to_sub_10: '0' }, '11' ) ).toBe( false );
+	} );
+
+	it( 'treats a product sold only on plans as recurring, though its recurrence reads once', () => {
+		expect( isRecurringCheckout( { product_id: '14', recurrence: 'once', subscription_only: true } ) ).toBe( true );
+	} );
+
+	it( 'reads a plan picker submission by the chosen option', () => {
+		expect( isRecurringCheckout( { product_id: '11' }, '11,12' ) ).toBe( true );
+		expect( isRecurringCheckout( { product_id: '13' }, '11,12' ) ).toBe( false );
+		expect( isRecurringCheckout( { product_id: '11' }, '' ) ).toBe( false );
+	} );
+} );
+
+describe( 'getRecurringChildIds', () => {
+	it( 'reads the recurring options from the picker dialog a form sits in', () => {
+		document.body.innerHTML = '<dialog data-recurring-child-ids="90,91"><form id="picker"></form></dialog><form id="button"></form>';
+		expect( getRecurringChildIds( document.getElementById( 'picker' ) ) ).toBe( '90,91' );
+		expect( getRecurringChildIds( document.getElementById( 'button' ) ) ).toBe( '' );
 	} );
 } );

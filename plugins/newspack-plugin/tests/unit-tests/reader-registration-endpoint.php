@@ -1351,6 +1351,10 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 		global $wpdb;
 
 		$caps_key = $wpdb->get_blog_prefix() . 'capabilities';
+		// The table-prefixed alias of an identity key. get_user_option() reads this
+		// ahead of the unprefixed key, so it has to be reserved like the bare key, even
+		// when an integration declares it.
+		$prefixed_stripe_key = $wpdb->get_blog_prefix() . '_stripe_customer_id';
 
 		$reserved_metadata = [
 			'np_reader_email_verified'           => '1',
@@ -1361,6 +1365,7 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 			$caps_key                            => 'administrator',
 			'wpcom_user_id'                      => '12345',
 			'_stripe_customer_id'                => 'cus_attacker',
+			$prefixed_stripe_key                 => 'cus_attacker_prefixed',
 			'_wcpay_customer_id'                 => 'cus_attacker',
 			'_wcpay_customer_id_live'            => 'cus_attacker',
 			'_wcpay_customer_id_test'            => 'cus_attacker',
@@ -1432,6 +1437,14 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 				sprintf( 'get_user_option() must not resolve a caller-supplied "%s".', $identity_key )
 			);
 		}
+
+		// The prefixed alias must be blocked at the meta key it would occupy, so that
+		// get_user_option( '_stripe_customer_id' ) above keeps resolving to nothing.
+		$this->assertSame(
+			'',
+			get_user_meta( $user->ID, $prefixed_stripe_key, true ),
+			'Request metadata must not be able to write the table-prefixed alias of an identity key.'
+		);
 
 		// Registration authenticates the new reader, so these two may legitimately hold
 		// a real value. What must never happen is a caller-supplied scalar landing in
@@ -1726,6 +1739,18 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 			'_wcpay_customer_id',
 			'_wcpay_customer_id_live',
 			'_wcpay_customer_id_test',
+			// Table-prefixed aliases of the identity keys. get_user_option() reads
+			// these ahead of the unprefixed key, so the bare key being reserved is
+			// not enough on its own.
+			'wp__stripe_customer_id',
+			'wp__wcpay_customer_id',
+			'wp__wcpay_customer_id_live',
+			'wp_wpcom_user_id',
+			'wp_2__stripe_customer_id',
+			$wpdb->base_prefix . '_stripe_customer_id',
+			$wpdb->get_blog_prefix() . '_stripe_customer_id',
+			// A table-prefixed alias of a reserved-prefix key.
+			'wp_newspack_reader_data_keys',
 			'session_tokens',
 			'_application_passwords',
 			'wp_user-settings',
@@ -1747,6 +1772,9 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 
 		$allowed = [
 			'partner_member_id',
+			// A table-prefixed custom key stays writable when the key it stands for,
+			// partner_member_id, is not reserved: not every wp_ key is an alias.
+			'wp_partner_member_id',
 			'billing_city',
 			'nps_score',
 			'newspaper_subscriber_id',

@@ -201,8 +201,7 @@ final class Reader_Registration {
 		}
 
 		$reserved_keys = [
-			// Other systems' identifiers, read via get_user_option(), which falls back
-			// to the unprefixed key. WooPayments needs all three.
+			// Other systems' identifiers. WooPayments needs all three of its keys.
 			'wpcom_user_id',
 			'_stripe_customer_id',
 			'_wcpay_customer_id',
@@ -227,7 +226,46 @@ final class Reader_Registration {
 			return true;
 		}
 
+		// A table-prefixed alias is read back as the key it stands for, so it is
+		// reserved whenever that key, or its prefix, is.
+		foreach ( self::strip_table_prefix( $key ) as $unprefixed ) {
+			if ( in_array( $unprefixed, $reserved_keys, true ) ) {
+				return true;
+			}
+			foreach ( $reserved_prefixes as $prefix ) {
+				if ( str_starts_with( $unprefixed, $prefix ) ) {
+					return true;
+				}
+			}
+		}
+
 		return self::is_prefixed_account_key( $key );
+	}
+
+	/**
+	 * Strip a recognized table prefix (and optional per-blog segment) from a key.
+	 *
+	 * WordPress resolves get_user_option() against the blog-prefixed meta key
+	 * (wp__stripe_customer_id, wp_2__wcpay_customer_id) before the unprefixed one,
+	 * so registration has to judge the prefixed alias by what it resolves to.
+	 *
+	 * @param string $key Sanitized meta key.
+	 * @return string[] The key with each matching prefix removed; empty when none matched.
+	 */
+	private static function strip_table_prefix( string $key ): array {
+		global $wpdb;
+
+		$prefixes = [ 'wp_' ];
+		if ( isset( $wpdb->base_prefix ) ) {
+			$prefixes[] = \sanitize_key( $wpdb->base_prefix );
+		}
+		$candidates = [];
+		foreach ( array_unique( $prefixes ) as $prefix ) {
+			if ( preg_match( '/^' . preg_quote( $prefix, '/' ) . '(?:\d+_)?(.+)$/', $key, $matches ) ) {
+				$candidates[] = $matches[1];
+			}
+		}
+		return $candidates;
 	}
 
 	/**

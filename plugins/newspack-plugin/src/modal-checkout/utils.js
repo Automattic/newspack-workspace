@@ -531,6 +531,56 @@ export function getCheckoutData( element ) {
 }
 
 /**
+ * Whether a purchase recurs, and so has to bill an account rather than a guest.
+ *
+ * A donation names its frequency in the submitted fields. A product's own button
+ * carries the billing period of the product, or of its preset variation, as
+ * `recurrence`, which is "once" for a one-time product. A plan picker posts only the
+ * chosen option's ID and no `recurrence`, so for a picker form the caller passes the
+ * IDs of the options that recur, taken from the product the picker belongs to. A
+ * product sold on subscription plans posts the chosen plan as `convert_to_sub_<id>`
+ * (`0` for buying it once), and the same option can be sold both ways, so the plan
+ * field decides. A product sold only on plans may post no plan at all, because the
+ * cart applies its default one, so its button marks it `subscription_only`.
+ *
+ * @param {Object} checkoutData      Submitted checkout fields.
+ * @param {string} recurringChildIds Comma-separated IDs of a picker's recurring options.
+ *
+ * @return {boolean} Whether the purchase recurs.
+ */
+export function isRecurringCheckout( checkoutData = {}, recurringChildIds = '' ) {
+	if ( checkoutData?.newspack_donate ) {
+		return !! checkoutData.donation_frequency && 'once' !== checkoutData.donation_frequency;
+	}
+	if ( checkoutData?.subscription_only ) {
+		return true;
+	}
+	if ( checkoutData?.recurrence ) {
+		return 'once' !== checkoutData.recurrence;
+	}
+	const planField = Object.keys( checkoutData || {} ).find( key => key.startsWith( 'convert_to_sub_' ) );
+	if ( planField ) {
+		return !! checkoutData[ planField ] && '0' !== checkoutData[ planField ];
+	}
+	return !! recurringChildIds && !! checkoutData?.product_id && recurringChildIds.split( ',' ).includes( String( checkoutData.product_id ) );
+}
+
+/**
+ * The recurring options of the plan picker a form belongs to; empty for any other form.
+ *
+ * The picker posts only the chosen option's ID, so the sign-in check reads the
+ * product's list from the picker's dialog. It is rendered there rather than copied
+ * from the button, because a checkout link can open the picker without one.
+ *
+ * @param {HTMLFormElement} form Submitted form.
+ *
+ * @return {string} Comma-separated option IDs.
+ */
+export function getRecurringChildIds( form ) {
+	return form?.closest?.( '[data-recurring-child-ids]' )?.dataset.recurringChildIds || '';
+}
+
+/**
  * Get formatted amount for price summary display.
  *
  * @param {number} amount   The amount to format.

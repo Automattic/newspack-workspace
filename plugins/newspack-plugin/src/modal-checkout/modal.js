@@ -31,6 +31,8 @@ import {
 	preventDisabledCloseClicks,
 	removeFrameProcessingScreen,
 	setCloseButtonsDisabled,
+	isRecurringCheckout,
+	getRecurringChildIds,
 } from './utils';
 import {
 	resolveCheckoutButtonForm,
@@ -376,12 +378,18 @@ domReady( () => {
 
 	/**
 	 * Whether reader should be prompted with registration.
+	 *
+	 * A recurring purchase prompts a logged-out reader even when registration is otherwise
+	 * optional: it cannot be billed to a guest, so the reader signs in or registers first.
+	 *
+	 * @param {Object} checkoutData      Submitted checkout fields.
+	 * @param {string} recurringChildIds Comma-separated IDs of the recurring options, for a plan picker's form.
 	 */
-	const shouldPromptRegistration = () =>
+	const shouldPromptRegistration = ( checkoutData = {}, recurringChildIds = '' ) =>
 		typeof newspack_ras_config !== 'undefined' &&
 		! newspack_ras_config?.is_logged_in &&
 		! window?.newspackReaderActivation?.getReader?.()?.authenticated &&
-		newspackBlocksModal?.is_registration_required &&
+		( newspackBlocksModal?.is_registration_required || isRecurringCheckout( checkoutData, recurringChildIds ) ) &&
 		window?.newspackReaderActivation?.openAuthModal;
 
 	// Snapshot the landing page's utm params: the form's own GET submission
@@ -470,7 +478,7 @@ domReady( () => {
 		const variationModals = document.querySelectorAll( `.${ VARIATON_MODAL_CLASS_PREFIX }` );
 		variationModals.forEach( variationModal => {
 			// Only close the variation picker if is the modal checkout, or if registration is required.
-			if ( shouldPromptRegistration() || isModalCheckout ) {
+			if ( shouldPromptRegistration( checkoutData, getRecurringChildIds( form ) ) || isModalCheckout ) {
 				closeModal( variationModal );
 			}
 		} );
@@ -518,7 +526,7 @@ domReady( () => {
 		}
 
 		// Populate cart and redirect to checkout if there is an unsupported payment gateway.
-		if ( ! isModalCheckout && ! shouldPromptRegistration() ) {
+		if ( ! isModalCheckout && ! shouldPromptRegistration( checkoutData, getRecurringChildIds( form ) ) ) {
 			generateCart( checkoutData )
 				.then( url => {
 					// Remove modal checkout query string and trailing question mark (if any).
@@ -553,7 +561,7 @@ domReady( () => {
 		}
 		inCheckoutIntent = true;
 
-		if ( shouldPromptRegistration() ) {
+		if ( shouldPromptRegistration( checkoutData, getRecurringChildIds( form ) ) ) {
 			ev.preventDefault();
 
 			// Generate cart asynchroneously.
