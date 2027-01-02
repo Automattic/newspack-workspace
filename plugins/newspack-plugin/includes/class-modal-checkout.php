@@ -148,6 +148,13 @@ final class Modal_Checkout {
 	const PAY_ORDER_ACTION_TYPES = [ 'pay_order', 'subscription_renewal', 'donation_renewal' ];
 
 	/**
+	 * Page content the modal checkout stands in for: it always renders the shortcode.
+	 *
+	 * @var string
+	 */
+	const CHECKOUT_SHORTCODE_CONTENT = '<!-- wp:shortcode -->[woocommerce_checkout]<!-- /wp:shortcode -->';
+
+	/**
 	 * Whether the modal checkout has been enqueued.
 	 *
 	 * @var boolean
@@ -285,6 +292,8 @@ final class Modal_Checkout {
 		// Last, so whatever redirects from the cart page has run.
 		add_action( 'template_redirect', [ __CLASS__, 'keep_cart_errors_for_modal' ], PHP_INT_MAX );
 		add_action( 'template_include', [ __CLASS__, 'get_checkout_template' ] );
+		// First, so payment gateways that read the page on this hook see the shortcode.
+		add_action( 'wp', [ __CLASS__, 'use_shortcode_page_content' ], PHP_INT_MIN );
 		add_filter( 'woocommerce_get_return_url', [ __CLASS__, 'woocommerce_get_return_url' ], 10, 2 );
 		add_filter( 'woocommerce_get_checkout_order_received_url', [ __CLASS__, 'woocommerce_get_return_url' ], 10, 2 );
 		add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_template' ], 10, 2 );
@@ -1974,6 +1983,38 @@ final class Modal_Checkout {
 			return [ __( "We're sorry, this order can't be paid online. Please contact us for help.", 'newspack-plugin' ) ];
 		}
 		return [ __( "We're sorry, there was an unexpected error. Please try again in a few minutes.", 'newspack-plugin' ) ];
+	}
+
+	/**
+	 * Have a checkout page built with the Checkout block read as the shortcode page
+	 * during modal requests.
+	 *
+	 * The modal always renders the checkout shortcode, but payment gateways pick their
+	 * scripts by looking for the block in the current page's content. The change is made
+	 * to this request's copies of the page only, never to the cache or the database, so
+	 * lookups by page ID still find the block.
+	 *
+	 * @return void
+	 */
+	public static function use_shortcode_page_content(): void {
+		if ( ! self::is_modal_checkout() || ! function_exists( 'wc_get_page_id' ) ) {
+			return;
+		}
+
+		$page = get_queried_object();
+		if (
+			! $page instanceof \WP_Post ||
+			(int) wc_get_page_id( 'checkout' ) !== $page->ID ||
+			! has_block( 'woocommerce/checkout', $page )
+		) {
+			return;
+		}
+
+		$page->post_content = self::CHECKOUT_SHORTCODE_CONTENT;
+
+		if ( isset( $GLOBALS['post'] ) && $GLOBALS['post'] instanceof \WP_Post && $GLOBALS['post']->ID === $page->ID ) {
+			$GLOBALS['post']->post_content = self::CHECKOUT_SHORTCODE_CONTENT;
+		}
 	}
 
 	/**

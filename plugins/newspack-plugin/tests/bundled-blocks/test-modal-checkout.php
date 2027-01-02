@@ -556,6 +556,20 @@ if ( class_exists( 'WC_Cart' ) && ! class_exists( 'Newspack_Blocks_Test_Mutable_
 	}
 }
 
+if ( ! function_exists( 'wc_get_page_id' ) ) {
+	/**
+	 * Mock WooCommerce's assigned page lookup, returning the checkout page set by a test.
+	 *
+	 * @param string $page Page slug.
+	 *
+	 * @return int
+	 */
+	function wc_get_page_id( $page ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Mock WooCommerce global.
+		global $newspack_blocks_test_checkout_page_id;
+		return 'checkout' === $page && $newspack_blocks_test_checkout_page_id ? $newspack_blocks_test_checkout_page_id : -1;
+	}
+}
+
 class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	/**
 	 * Reset coupon/notice test state to deterministic defaults before each test.
@@ -573,7 +587,8 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 * Clean up request data.
 	 */
 	public function tear_down() {
-		global $newspack_blocks_test_limited_product_id, $newspack_blocks_test_limited_user_id, $newspack_blocks_test_wc, $newspack_blocks_test_notices, $newspack_blocks_test_cleared_notices_count, $newspack_blocks_test_valid_coupons, $newspack_blocks_test_coupons_enabled;
+		global $newspack_blocks_test_checkout_page_id, $newspack_blocks_test_limited_product_id, $newspack_blocks_test_limited_user_id, $newspack_blocks_test_wc, $newspack_blocks_test_notices, $newspack_blocks_test_cleared_notices_count, $newspack_blocks_test_valid_coupons, $newspack_blocks_test_coupons_enabled;
+		$newspack_blocks_test_checkout_page_id      = null;
 		$newspack_blocks_test_limited_product_id    = null;
 		$newspack_blocks_test_limited_user_id       = null;
 		$newspack_blocks_test_wc                    = null;
@@ -2973,5 +2988,71 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			$this->assertStringContainsString( 'contact us', \Newspack_Blocks\Modal_Checkout::take_error_messages( $action_type )[0] );
 		}
 		$this->assertStringContainsString( 'try again', \Newspack_Blocks\Modal_Checkout::take_error_messages( '' )[0] );
+	}
+
+	/**
+	 * Create a page and open it, optionally as WooCommerce's checkout page.
+	 *
+	 * @param string $content     Page content.
+	 * @param bool   $is_checkout Whether the page is the assigned checkout page.
+	 *
+	 * @return int Page ID.
+	 */
+	private function open_page( $content, $is_checkout = true ) {
+		global $newspack_blocks_test_checkout_page_id;
+		$page_id = self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_content' => $content,
+			]
+		);
+
+		$newspack_blocks_test_checkout_page_id = $is_checkout ? $page_id : self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$this->go_to( get_permalink( $page_id ) );
+		return $page_id;
+	}
+
+	/**
+	 * Payment gateways pick their scripts by whether the page holds the Checkout block, and
+	 * the modal always renders the shortcode, so the page has to read as the shortcode there.
+	 */
+	public function test_modal_checkout_reads_block_page_as_shortcode() {
+		$this->assertSame( PHP_INT_MIN, has_action( 'wp', [ \Newspack_Blocks\Modal_Checkout::class, 'use_shortcode_page_content' ] ) );
+
+		$this->set_modal_checkout_request();
+		$page_id = $this->open_page( '<!-- wp:woocommerce/checkout /-->' );
+
+		$this->assertFalse( has_block( 'woocommerce/checkout' ) );
+		$this->assertStringContainsString( '[woocommerce_checkout]', get_queried_object()->post_content );
+		$this->assertStringContainsString( '[woocommerce_checkout]', $GLOBALS['post']->post_content );
+
+		$this->assertTrue( has_block( 'woocommerce/checkout', $page_id ), 'The cached page keeps the block.' );
+		clean_post_cache( $page_id );
+		$this->assertTrue( has_block( 'woocommerce/checkout', $page_id ), 'The stored page keeps the block.' );
+	}
+
+	/**
+	 * The checkout page itself still renders the block.
+	 */
+	public function test_block_checkout_page_is_unchanged_outside_the_modal() {
+		$this->open_page( '<!-- wp:woocommerce/checkout /-->' );
+
+		$this->assertTrue( has_block( 'woocommerce/checkout' ) );
+		$this->assertSame( '<!-- wp:woocommerce/checkout /-->', get_queried_object()->post_content );
+	}
+
+	/**
+	 * Only the assigned checkout page is read as the shortcode, and only when it holds the block.
+	 */
+	public function test_modal_checkout_leaves_other_page_content_alone() {
+		$this->set_modal_checkout_request();
+
+		$this->open_page( '<!-- wp:woocommerce/checkout /-->', false );
+		$this->assertSame( '<!-- wp:woocommerce/checkout /-->', get_queried_object()->post_content );
+		$this->assertSame( '<!-- wp:woocommerce/checkout /-->', $GLOBALS['post']->post_content );
+
+		$this->open_page( 'Pay here: [woocommerce_checkout]' );
+		$this->assertSame( 'Pay here: [woocommerce_checkout]', get_queried_object()->post_content );
+		$this->assertSame( 'Pay here: [woocommerce_checkout]', $GLOBALS['post']->post_content );
 	}
 }
