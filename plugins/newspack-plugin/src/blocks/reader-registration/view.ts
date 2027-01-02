@@ -125,6 +125,7 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 
 			let body = new FormData( form );
 			let flowCompleted = false; // Guard to prevent re-running endLoginFlow
+			let registrationPending = false; // Set while a registration request from this form or its Google button is pending
 			// Present in the registration markup; assert type and non-null at the DOM boundary.
 			const messageElement = container.querySelector( '.newspack-registration__response' ) as HTMLElement;
 			const submitElement = form.querySelector( 'button[type="submit"]' );
@@ -167,9 +168,26 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 				setLoading( true );
 			};
 
+			// The auth cookie arrives with a registration response's headers, before its body is read.
+			// Keep the 'reader' listener from ending the flow as an existing reader's login until
+			// endLoginFlow() gets the response. The Google sign-in script calls this too.
+			form.markRegistrationPending = () => {
+				registrationPending = true;
+			};
+
 			form.endLoginFlow = ( message: string | null = null, status = 500, data: RegistrationResponseData | null = null ) => {
+				const wasRegistrationPending = registrationPending;
+				registrationPending = false;
+
 				// Prevent re-running after successful completion
 				if ( flowCompleted ) {
+					return;
+				}
+
+				// A reader who signed in some other way while the registration was pending is signed in,
+				// whatever the response says. Finish as the 'reader' listener would have.
+				if ( wasRegistrationPending && ! data?.authenticated && readerActivation.getReader().authenticated ) {
+					form.endLoginFlow( null, 200, { existing_user: true } );
 					return;
 				}
 
@@ -334,6 +352,7 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 				}
 
 				const submitForm = () => {
+					form.markRegistrationPending();
 					fetch( form.getAttribute( 'action' ) || window.location.pathname, {
 						method: 'POST',
 						headers: { Accept: 'application/json' },
@@ -342,7 +361,8 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 						.then( res => {
 							res.json()
 								.then( ( { message, data } ) => form.endLoginFlow( message, res.status, data ) )
-								.catch( () => form.endLoginFlow( 'An error occurred.', res.status || 400 ) );
+								// A body that can't be read says nothing about the registration, so it's an error whatever the status.
+								.catch( () => form.endLoginFlow( 'An error occurred.', 400 ) );
 						} )
 						.catch( e => {
 							form.endLoginFlow( e?.message || 'An error occurred.', 400 );
@@ -363,7 +383,7 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 			} );
 
 			readerActivation.on( 'reader', ( { detail } ) => {
-				if ( detail.authenticated && ! flowCompleted ) {
+				if ( detail.authenticated && ! flowCompleted && ! registrationPending ) {
 					form.endLoginFlow( null, 200, { existing_user: true } );
 				}
 			} );

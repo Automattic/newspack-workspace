@@ -16,6 +16,9 @@ domReady( function () {
 		const googleLoginForm = googleLoginElement.closest( 'form' );
 		const checkLoginStatus = ( metadata: Record< string, unknown > ) => {
 			debugLog( 'log', '[Google OAuth] checkLoginStatus called with metadata:', metadata );
+			// The auth cookie comes with the response headers, before the body is read. Tell a form
+			// that watches for sign-ins elsewhere, like the Reader Registration block, to wait for the body.
+			googleLoginForm?.markRegistrationPending?.();
 			fetch( `/wp-json/newspack/v1/login/google/register?metadata=${ JSON.stringify( metadata ) }` )
 				.then( res => {
 					debugLog( 'log', '[Google OAuth] Register response status:', res.status );
