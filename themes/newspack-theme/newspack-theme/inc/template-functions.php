@@ -213,6 +213,15 @@ function newspack_body_classes( $classes ) {
 		$classes[] = 'no-sidebar';
 	}
 
+	// Core names template classes after the post type, but the one-column styles only target posts and pages.
+	if ( is_singular( 'newspack_nl_cpt' ) ) {
+		if ( is_page_template( 'single-feature.php' ) ) {
+			$classes[] = 'post-template-single-feature';
+		} elseif ( is_page_template( 'single-wide.php' ) ) {
+			$classes[] = 'post-template-single-wide';
+		}
+	}
+
 	// Adds a class of has-afw when there is an above footer widget.
 	if ( is_active_sidebar( 'footer-3' ) ) {
 		$classes[] = 'af-widget';

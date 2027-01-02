@@ -20,16 +20,15 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Renders a newspack-newsletters/posts-inserter block under the WC engine.
  *
- * The block's server callback concatenates each child's raw `innerHTML`, leaking
- * `<!-- wp:... -->` delimiters when children contain nested blocks. This override
- * wraps each child in its block delimiter and renders it as nested content (see
- * Nested_Blocks), so the WC email callbacks fire for it and its inner blocks.
+ * The block's server callback renders the web page and returns nothing during an
+ * email render. This override wraps each child in its block delimiter and renders it
+ * as nested content (see Nested_Blocks), so each one fits the email's column widths.
  */
 class Posts_Inserter extends Abstract_Block_Renderer {
 	/**
 	 * Render the posts-inserter content from `innerBlocksToInsert` attrs.
 	 *
-	 * Ignores `$block_content` (the block's own callback produces leaky raw HTML).
+	 * Ignores `$block_content`: the block's own callback is for the web page.
 	 *
 	 * @param string            $block_content     Ignored; rebuilt from attrs.
 	 * @param array             $parsed_block      Parsed block.

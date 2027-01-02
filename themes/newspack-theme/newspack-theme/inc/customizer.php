@@ -915,6 +915,32 @@ function newspack_customize_register( $wp_customize ) {
 			'section'     => 'post_default_settings',
 		)
 	);
+
+	// Add option to select the default newsletter template.
+	if ( post_type_exists( 'newspack_nl_cpt' ) ) {
+		$wp_customize->add_setting(
+			'newsletter_template_default',
+			array(
+				'default'           => 'default',
+				'sanitize_callback' => 'newspack_sanitize_post_template',
+			)
+		);
+		$wp_customize->add_control(
+			'newsletter_template_default',
+			array(
+				'type'        => 'select',
+				'label'       => __( 'Default Newsletter Template', 'newspack-theme' ),
+				'description' => esc_html__( 'This option changes the selected template used for the web page of newly created newsletters going forward. The template can still be changed on a per-newsletter basis, and doesn\'t affect the email.', 'newspack-theme' ),
+				'choices'     => array(
+					'default'            => esc_html__( 'With Sidebar', 'newspack-theme' ),
+					'single-feature.php' => esc_html__( 'One Column', 'newspack-theme' ),
+					'single-wide.php'    => esc_html__( 'One Column Wide', 'newspack-theme' ),
+				),
+				'section'     => 'post_default_settings',
+			)
+		);
+	}
+
 	// Add option to display previous and next links on single posts.
 	$wp_customize->add_setting(
 		'post_previous_next',

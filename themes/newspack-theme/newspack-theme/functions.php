@@ -883,7 +883,8 @@ function newspack_filter_admin_body_class( $classes ) {
 		$classes .= ' admin-color-newspack-static-front-page';
 	}
 
-	$template = newspack_check_current_template();
+	// A newsletter's template only affects its web page. Its editor shows the email, which keeps its own width.
+	$template = 'newspack_nl_cpt' === $post->post_type ? '' : newspack_check_current_template();
 	if (
 		'single-feature.php' === $template
 		|| 'no-header-footer.php' === $template
@@ -1460,6 +1461,12 @@ function newspack_maybe_set_default_post_template( $post_ID, $post, $update ) {
 			$page_template_default = get_theme_mod( 'page_template_default' );
 			if ( 'default' !== $page_template_default ) {
 				update_post_meta( $post_ID, '_wp_page_template', $page_template_default );
+			}
+		} elseif ( 'newspack_nl_cpt' === $post->post_type && 'auto-draft' === $post->post_status ) {
+			// Only newsletters started in the editor, so imported ones keep the template they had.
+			$newsletter_template_default = get_theme_mod( 'newsletter_template_default', 'default' );
+			if ( 'default' !== $newsletter_template_default ) {
+				update_post_meta( $post_ID, '_wp_page_template', $newsletter_template_default );
 			}
 		}
 	}
