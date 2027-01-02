@@ -57,6 +57,7 @@ class WooCommerce_My_Account {
 		\add_filter( 'woocommerce_endpoint_edit-account_title', [ __CLASS__, 'edit_account_title' ] );
 		\add_filter( 'woocommerce_default_address_fields', [ __CLASS__, 'required_address_fields' ] );
 		\add_filter( 'woocommerce_billing_fields', [ __CLASS__, 'required_address_fields' ] );
+		\add_filter( 'woocommerce_get_country_locale', [ __CLASS__, 'relax_address_locale' ] );
 		\add_filter( 'woocommerce_get_checkout_url', [ __CLASS__, 'get_checkout_url' ] );
 		\add_filter( 'woocommerce_get_checkout_payment_url', [ __CLASS__, 'get_checkout_url' ] );
 		\add_filter( 'wc_stripe_update_subs_payment_method_card_statuses', [ __CLASS__, 'update_payment_methods_for_all_subs' ] );
@@ -1016,6 +1017,52 @@ class WooCommerce_My_Account {
 		}
 
 		return $fields;
+	}
+
+	/**
+	 * Make address fields that aren't enabled in Reader Revenue settings optional in every
+	 * country when the checkout was opened from My Account.
+	 *
+	 * The Checkout block and the Store API read the country locale and don't run the field
+	 * filters that required_address_fields() relies on. Pages those filters cover, the
+	 * shortcode checkout and the account's address forms, are left alone.
+	 *
+	 * Modal_Checkout::relax_configured_off_locale_fields() does the same for the modal
+	 * checkout, with its own field list and shipping check: look at it when changing this.
+	 *
+	 * @param array $locale Address field settings keyed by country code.
+	 * @return array Filtered address field settings.
+	 */
+	public static function relax_address_locale( $locale ) {
+		if ( ! self::is_from_my_account() ) {
+			return $locale;
+		}
+
+		if ( did_action( 'wp' ) && ( \is_account_page() || ( \is_checkout() && ! \has_block( 'woocommerce/checkout' ) ) ) ) {
+			return $locale;
+		}
+
+		$billing_fields = apply_filters( 'newspack_blocks_donate_billing_fields_keys', [] );
+		if ( empty( $billing_fields ) ) {
+			return $locale;
+		}
+
+		if ( \WC()->cart && \WC()->cart->needs_shipping() ) {
+			return $locale;
+		}
+
+		// Many countries have no settings of their own, so $locale doesn't list them.
+		$countries = array_keys( $locale + \WC()->countries->get_countries() );
+		foreach ( [ 'address_1', 'city', 'state', 'postcode', 'phone' ] as $field ) {
+			if ( in_array( 'billing_' . $field, $billing_fields, true ) ) {
+				continue;
+			}
+			foreach ( $countries as $country ) {
+				$locale[ $country ][ $field ]['required'] = false;
+			}
+		}
+
+		return $locale;
 	}
 
 	/**
