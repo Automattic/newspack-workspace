@@ -56,7 +56,9 @@ class Emails {
 		add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_block_editor_assets' ] );
 		add_filter( 'newspack_newsletters_email_editor_cpts', [ __CLASS__, 'register_email_cpt_with_email_editor' ] );
 		add_filter( 'newspack_newsletters_allowed_editor_actions', [ __CLASS__, 'register_scripts_enqueue_with_email_editor' ] );
-		add_action( 'update_option_theme_mods_' . ( wp_get_theme()->parent() ? get_stylesheet() : get_template() ), [ __CLASS__, 'queue_email_templates_update' ], 10, 2 );
+		$theme_mods_option = 'theme_mods_' . ( wp_get_theme()->parent() ? get_stylesheet() : get_template() );
+		add_action( 'update_option_' . $theme_mods_option, [ __CLASS__, 'queue_email_templates_update' ], 10, 2 );
+		add_action( 'add_option_' . $theme_mods_option, [ __CLASS__, 'queue_email_templates_update_for_new_theme_mods' ], 10, 2 );
 		add_action( 'admin_head', [ __CLASS__, 'inject_dynamic_email_template_styles' ] );
 	}
 
@@ -1454,6 +1456,8 @@ class Emails {
 	 * @return void
 	 */
 	public static function queue_email_templates_update( $previous_value, $updated_value ) {
+		$previous_value = self::add_default_primary_color( $previous_value );
+		$updated_value  = self::add_default_primary_color( $updated_value );
 		if ( ! isset( $previous_value['primary_color_hex'], $updated_value['primary_color_hex'] ) ) {
 			return;
 		}
@@ -1465,6 +1469,40 @@ class Emails {
 		}
 		self::$queued_theme_mods['updated'] = $updated_value;
 		self::$queued_theme_mods['user_id'] = get_current_user_id();
+	}
+
+	/**
+	 * Queue an update of the email templates when the theme mods are saved for the first time.
+	 *
+	 * On that first save WordPress adds the option instead of updating it, so the update
+	 * hook doesn't fire.
+	 *
+	 * @param string       $option Option name.
+	 * @param string|array $value  Option value.
+	 *
+	 * @return void
+	 */
+	public static function queue_email_templates_update_for_new_theme_mods( $option, $value ) {
+		self::queue_email_templates_update( [], $value );
+	}
+
+	/**
+	 * Add the theme's default primary color to theme mods that have none.
+	 *
+	 * A site that never changed its primary color has no theme mod for it, and its emails
+	 * show the default. Only the Newspack theme has a default, so other themes keep their
+	 * theme mods as they are.
+	 *
+	 * @param mixed $theme_mods Theme mods.
+	 *
+	 * @return array Theme mods.
+	 */
+	private static function add_default_primary_color( $theme_mods ) {
+		$theme_mods = is_array( $theme_mods ) ? $theme_mods : [];
+		if ( function_exists( 'newspack_get_primary_color' ) ) {
+			$theme_mods['primary_color_hex'] ??= newspack_get_primary_color();
+		}
+		return $theme_mods;
 	}
 
 	/**
@@ -1502,6 +1540,8 @@ class Emails {
 		}
 
 		// Check for theme mod color settings in case a non-newspack theme is installed.
+		$previous_value = self::add_default_primary_color( $previous_value );
+		$updated_value  = self::add_default_primary_color( $updated_value );
 		if ( ! isset( $previous_value['primary_color_hex'], $updated_value['primary_color_hex'] ) ) {
 			return;
 		}
