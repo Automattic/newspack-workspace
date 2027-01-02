@@ -13,9 +13,6 @@ use Newspack\Reader_Activation;
 require_once dirname( __DIR__, 3 ) . '/mocks/filter-input-mock.php';
 require_once dirname( __DIR__, 3 ) . '/mocks/wc-mocks.php';
 
-// Only loaded on `init` when WooCommerce is active, which it isn't in the test env.
-require_once dirname( __DIR__, 4 ) . '/includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php';
-
 /**
  * Tests for Newspack\My_Account_UI_V1_Passwords.
  *
@@ -35,6 +32,14 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	 * @var string[]
 	 */
 	private $notices_before_move = [];
+
+	/**
+	 * Hook the class, which WooCommerce_My_Account does when Newspack's My Account is on.
+	 */
+	public function set_up() {
+		parent::set_up();
+		My_Account_UI_V1_Passwords::init();
+	}
 
 	/**
 	 * Tear down the test: clear the simulated form submission and current user.

@@ -125,7 +125,7 @@ final class My_Account_Alerts {
 	public static function is_available(): bool {
 		return function_exists( 'wcs_get_users_subscriptions' )
 			&& class_exists( 'WC_Subscription' )
-			&& version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' );
+			&& WooCommerce_My_Account::is_ui_v1_active();
 	}
 
 	/**

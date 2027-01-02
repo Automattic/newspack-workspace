@@ -460,6 +460,62 @@ class Test_Group_Management_Nav extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * With Audience Management off there is no group page, so a signed-in reader following
+	 * an old group link lands on the dashboard, redirected before any output. A signed-out
+	 * one stays, to sign in there.
+	 */
+	public function test_group_endpoint_redirects_while_the_page_is_unavailable() {
+		global $wp;
+		$owner_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$redirect_to = null;
+		$capture     = function( $location ) use ( &$redirect_to ) {
+			$redirect_to = $location;
+			throw new \Exception( 'redirect_intercepted' );
+		};
+		$allow_host = fn( $hosts ) => array_merge( $hosts, [ 'example.com' ] );
+		add_filter( 'wp_redirect', $capture, 1 );
+		add_filter( 'allowed_redirect_hosts', $allow_host );
+		$wp->query_vars[ \Newspack\Group_Subscription_MyAccount::GROUP_ENDPOINT ] = '1';
+		$GLOBALS['newspack_test_is_account_page'] = true;
+
+		\Newspack\Group_Subscription_MyAccount::init();
+		$redirects = preg_replace( '/^.*::/', '', preg_grep( '/Group_Subscription_MyAccount::redirect_.*group_page$/', array_keys( $GLOBALS['wp_filter']['template_redirect'][10] ) ) );
+		$this->assertSame( [ 'redirect_one_seat_group_page', 'redirect_unavailable_group_page' ], array_values( $redirects ), 'A one-seat owner still goes to their subscription first.' );
+
+		try {
+			wp_set_current_user( $owner_id );
+			\Newspack\Group_Subscription_MyAccount::redirect_unavailable_group_page();
+			$this->assertNull( $redirect_to, 'The page is left alone while it is available.' );
+
+			add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+			wp_set_current_user( 0 );
+			\Newspack\Group_Subscription_MyAccount::redirect_unavailable_group_page();
+			$this->assertNull( $redirect_to, 'A signed-out reader signs in there.' );
+
+			wp_set_current_user( $owner_id );
+			$GLOBALS['newspack_test_is_account_page'] = false;
+			\Newspack\Group_Subscription_MyAccount::redirect_unavailable_group_page();
+			$this->assertNull( $redirect_to, 'Any other page opened with ?group=1 stays.' );
+
+			$GLOBALS['newspack_test_is_account_page'] = true;
+			try {
+				\Newspack\Group_Subscription_MyAccount::redirect_unavailable_group_page();
+				$this->fail( 'Expected redirect exception' );
+			} catch ( \Exception $e ) {
+				$this->assertStringContainsString( 'redirect_intercepted', $e->getMessage() );
+			}
+			$this->assertSame( wc_get_account_endpoint_url( 'dashboard' ), $redirect_to );
+		} finally {
+			unset( $GLOBALS['newspack_test_is_account_page'] );
+			unset( $wp->query_vars[ \Newspack\Group_Subscription_MyAccount::GROUP_ENDPOINT ] );
+			remove_filter( 'newspack_reader_activation_enabled', '__return_false' );
+			remove_filter( 'wp_redirect', $capture, 1 );
+			remove_filter( 'allowed_redirect_hosts', $allow_host );
+			wp_set_current_user( 0 );
+		}
+	}
+
+	/**
 	 * A one-seat subscription has no group page, so its owner following an old
 	 * group link lands on the subscription itself, redirected before any output.
 	 */

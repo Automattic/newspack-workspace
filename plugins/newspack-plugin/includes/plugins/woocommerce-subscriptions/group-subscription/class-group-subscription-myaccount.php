@@ -70,6 +70,7 @@ class Group_Subscription_MyAccount {
 		add_action( 'woocommerce_account_' . self::GROUP_ENDPOINT . '_endpoint', [ __CLASS__, 'resolve_group_landing' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'redirect_legacy_manage_members' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'redirect_one_seat_group_page' ] );
+		add_action( 'template_redirect', [ __CLASS__, 'redirect_unavailable_group_page' ] );
 		add_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'inject_member_group_subscriptions' ], 15, 2 );
 		add_filter( 'map_meta_cap', [ __CLASS__, 'grant_group_member_view_order_cap' ], 15, 4 );
 		// Remove a departing user from their group memberships before WooCommerce
@@ -120,12 +121,13 @@ class Group_Subscription_MyAccount {
 	}
 
 	/**
-	 * Whether the group page renders, rather than redirecting to the dashboard.
+	 * Whether the group page renders, rather than redirecting to the dashboard. Its
+	 * templates are part of the Newspack UI v1.
 	 *
 	 * @return bool
 	 */
 	public static function is_group_page_available(): bool {
-		return ! Memberships::is_active() && class_exists( __NAMESPACE__ . '\\My_Account_UI_V1' );
+		return ! Memberships::is_active() && self::is_v1_my_account_active();
 	}
 
 	/**
@@ -220,6 +222,26 @@ class Group_Subscription_MyAccount {
 	 */
 	public static function render_group_picker( $managed ) {
 		\wc_get_template( 'myaccount/group-picker.php', [ 'managed' => $managed ] );
+	}
+
+	/**
+	 * Send a signed-in reader from the group page to the dashboard while the page is
+	 * unavailable. A signed-out reader keeps the sign-in form My Account shows there.
+	 *
+	 * Runs on template_redirect, before any output, for the same reason as
+	 * redirect_legacy_manage_members(). The endpoint is a public query var, so any page
+	 * can be asked for with it: only My Account redirects.
+	 */
+	public static function redirect_unavailable_group_page() {
+		global $wp;
+		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
+			return;
+		}
+		if ( ! isset( $wp->query_vars[ self::GROUP_ENDPOINT ] ) || ! is_user_logged_in() || self::is_group_page_available() ) {
+			return;
+		}
+		wp_safe_redirect( wc_get_account_endpoint_url( 'dashboard' ) );
+		exit;
 	}
 
 	/**
@@ -893,8 +915,7 @@ class Group_Subscription_MyAccount {
 	 * @return bool
 	 */
 	private static function is_v1_my_account_active(): bool {
-		return Reader_Activation::is_enabled()
-			&& version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' );
+		return WooCommerce_My_Account::is_ui_v1_active();
 	}
 
 	/**

@@ -319,10 +319,15 @@ class My_Account_Subscriptions {
 	 * Reads `$wp->query_vars`, as WooCommerce does for endpoints: an endpoint with no
 	 * value is set to an empty string, which `get_query_var()` can't tell from unset.
 	 *
+	 * WooCommerce's own pages print none of these notices.
+	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return bool
 	 */
 	public static function shows_subscription_on_current_page( \WC_Subscription $subscription ): bool {
+		if ( ! WooCommerce_My_Account::is_ui_v1_active() ) {
+			return false;
+		}
 		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
 			return false;
 		}

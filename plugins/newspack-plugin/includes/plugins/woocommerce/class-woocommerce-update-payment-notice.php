@@ -92,7 +92,8 @@ class WooCommerce_Update_Payment_Notice {
 		}
 
 		foreach ( $notices as $notice ) {
-			wc_add_notice( $notice, 'notice' );
+			// Newspack Theme lays the children of WooCommerce's notices out in a row, so the text and its link need a wrapper there.
+			wc_add_notice( WooCommerce_My_Account::is_ui_v1_active() ? $notice : '<span>' . $notice . '</span>', 'notice' );
 		}
 	}
 
@@ -330,7 +331,8 @@ class WooCommerce_Update_Payment_Notice {
 	}
 
 	/**
-	 * Whether the current My Account endpoint is one that shows the notice.
+	 * Whether the current My Account endpoint is one that shows the notice. The dashboard
+	 * does on WooCommerce's own My Account, which has no alert to lead with.
 	 *
 	 * @return bool
 	 */
@@ -341,6 +343,9 @@ class WooCommerce_Update_Payment_Notice {
 			if ( isset( $query_vars[ $endpoint ] ) ) {
 				return true;
 			}
+		}
+		if ( ! WooCommerce_My_Account::is_ui_v1_active() && function_exists( 'is_wc_endpoint_url' ) && ! \is_wc_endpoint_url() ) {
+			return true;
 		}
 		$host = My_Account_Donations::get_host_endpoint();
 		if ( isset( $query_vars[ $host ] ) ) {

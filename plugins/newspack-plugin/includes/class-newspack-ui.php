@@ -162,8 +162,7 @@ class Newspack_UI {
 	private static function woocommerce_notices_use_newspack_ui(): bool {
 		$is_newspack_ui_account = function_exists( 'is_account_page' ) && \did_action( 'wp' ) && \is_account_page()
 			&& \is_user_logged_in()
-			&& Reader_Activation::is_enabled()
-			&& version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' );
+			&& WooCommerce_My_Account::is_ui_v1_active();
 		$uses_newspack_ui       = $is_newspack_ui_account
 			|| ( method_exists( 'Newspack_Blocks\Modal_Checkout', 'is_modal_checkout' ) && \Newspack_Blocks\Modal_Checkout::is_modal_checkout() );
 		/**

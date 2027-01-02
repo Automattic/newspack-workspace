@@ -89,18 +89,22 @@ class WooCommerce_My_Account {
 			\add_filter( 'wc_memberships_members_area_my-memberships_actions', [ __CLASS__, 'hide_cancel_button_from_memberships_table' ] );
 			\add_filter( 'wc_memberships_my_memberships_column_names', [ __CLASS__, 'remove_next_bill_on' ], 21 );
 			\add_action( 'profile_update', [ __CLASS__, 'handle_admin_email_change_request' ], 10, 3 );
-			\add_action(
-				'init',
-				function() {
-					if ( version_compare( self::get_version(), '1.0.0', '<' ) ) {
-						include_once __DIR__ . '/class-my-account-ui-v0.php';
-					} else {
-						include_once __DIR__ . '/class-my-account-ui-v1.php';
-						include_once __DIR__ . '/class-my-account-ui-v1-passwords.php';
-					}
-				}
-			);
+			\add_action( 'init', [ __CLASS__, 'load_ui' ] );
 		}
+	}
+
+	/**
+	 * Switch on the Newspack My Account UI for the version in use. The v1 classes don't
+	 * hook themselves when their files load, because other classes use their helpers with
+	 * the UI off.
+	 */
+	public static function load_ui(): void {
+		if ( version_compare( self::get_version(), '1.0.0', '<' ) ) {
+			include_once __DIR__ . '/class-my-account-ui-v0.php';
+			return;
+		}
+		My_Account_UI_V1::init();
+		My_Account_UI_V1_Passwords::init();
 	}
 
 	/**
@@ -131,6 +135,16 @@ class WooCommerce_My_Account {
 		 * @param string $version The version number.
 		 */
 		return apply_filters( 'newspack_my_account_version', $version );
+	}
+
+	/**
+	 * Whether My Account uses the Newspack UI v1, rather than WooCommerce's own pages
+	 * or the UI v0.
+	 *
+	 * @return bool
+	 */
+	public static function is_ui_v1_active(): bool {
+		return Reader_Activation::is_enabled() && version_compare( self::get_version(), '1.0.0', '>=' );
 	}
 
 	/**
