@@ -65,6 +65,7 @@ class WooCommerce_Connection {
 		include_once __DIR__ . '/class-woocommerce-update-payment-notice.php';
 		include_once __DIR__ . '/class-woocommerce-custom-currency-symbol.php';
 		include_once __DIR__ . '/class-woocommerce-cart-session.php';
+		include_once __DIR__ . '/class-woocommerce-coupon-cache.php';
 
 		\add_action( 'admin_init', [ __CLASS__, 'disable_woocommerce_setup' ] );
 		// Newspack configures WooCommerce itself; suppress WC's first-run setup-wizard
@@ -79,6 +80,7 @@ class WooCommerce_Connection {
 		\add_filter( 'default_option_woocommerce_subscriptions_allow_switching_nyp_price', [ __CLASS__, 'force_allow_subscription_switching' ], 10, 2 );
 		\add_filter( 'default_option_woocommerce_subscriptions_enable_retry', [ __CLASS__, 'force_allow_failed_payment_retry' ] );
 		\add_action( 'woocommerce_order_status_completed', [ __CLASS__, 'maybe_update_reader_display_name' ], 10, 2 );
+		\add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'maybe_update_giver_display_name' ], 10, 2 );
 		\add_filter( 'woocommerce_related_products', [ __CLASS__, 'disable_related_products' ] );
 		\add_action( 'cli_init', [ __CLASS__, 'register_cli_commands' ] );
 
@@ -1206,6 +1208,18 @@ class WooCommerce_Connection {
 					'display_name' => $display_name,
 				]
 			);
+		}
+	}
+
+	/**
+	 * The same for the giver of a gift that ships, whose order is only completed once it's sent.
+	 *
+	 * @param int      $order_id Order ID.
+	 * @param WC_Order $order Paid order.
+	 */
+	public static function maybe_update_giver_display_name( $order_id, $order ) {
+		if ( Gift_Subscriptions::is_shipped_gift_order( $order ) ) {
+			self::maybe_update_reader_display_name( $order_id, $order );
 		}
 	}
 

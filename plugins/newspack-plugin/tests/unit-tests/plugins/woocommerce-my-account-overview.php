@@ -7,6 +7,7 @@
  */
 
 use Newspack\Content_Gifting;
+use Newspack\Gift_Subscriptions;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
 use Newspack\My_Account;
@@ -125,6 +126,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		remove_filter( 'newspack_test_wc_account_url', [ $this, 'account_endpoint_url' ], 10 );
 		remove_all_filters( 'newspack_test_wc_account_menu_items' );
 		remove_all_filters( 'newspack_my_account_tabs' );
+		remove_all_filters( 'newspack_my_account_subscribe_tiers' );
 		delete_option( My_Account::PAGE_ID_OPTION );
 		$this->reset_caches();
 		wp_set_current_user( 0 );
@@ -645,6 +647,28 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
+	 * While the site has plans to subscribe to, a reader with nothing sees a Subscriptions
+	 * card that says so and leads to the plans.
+	 */
+	public function test_reader_with_nothing_gets_a_card_to_the_plans() {
+		$user_id = $this->sign_in_reader();
+		$this->set_overview( true );
+		$plan = wc_create_mock_product(
+			[
+				'id'   => 9990,
+				'type' => 'subscription',
+			]
+		);
+		add_filter( 'newspack_my_account_subscribe_tiers', fn() => [ 'month_1' => [ $plan ] ] );
+
+		$cards = $this->cards( $user_id );
+		$this->assertSame( [ 'subscription', 'newsletters', 'account' ], array_column( $cards, 'key' ) );
+		$this->assertSame( [ 'You don’t have a subscription yet.' ], $cards[0]['lines'] );
+		$this->assertSame( 'See plans', $cards[0]['actions'][0]['label'] );
+		$this->assertSame( wc_get_account_endpoint_url( 'subscriptions' ), $cards[0]['actions'][0]['url'] );
+	}
+
+	/**
 	 * A failed renewal reads as Payment failed on the card, in the badge severity the
 	 * payment alert uses, and the card carries no notice of its own.
 	 */
@@ -785,6 +809,107 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->assertSame( [], $cards[0]['lines'] );
 		$this->assertSame( [ 'Ends: February 1, 2027' ], $cards[1]['lines'] );
 		WCS_Gifting::$recipients = [];
+	}
+
+	/**
+	 * A gift the reader gave is not one of their subscriptions, a gift waiting for them isn't
+	 * one yet, and a gift they received is a card with an outline Gift badge and when it
+	 * ends, and no billing.
+	 */
+	public function test_gift_subscriptions_on_the_overview() {
+		$giver     = $this->sign_in_reader( true, 'giver@yourgroovydomain.com' );
+		$recipient = $this->sign_in_reader();
+		$own       = $this->make_subscription( $giver, self::DIGITAL );
+		$given     = $this->make_subscription(
+			$giver,
+			self::DIGITAL,
+			'active',
+			[
+				'meta'  => [ Gift_Subscriptions::META_GIFT => '1' ],
+				'times' => [ 'end' => strtotime( '2027-02-01 12:00:00 UTC' ) ],
+			] 
+		);
+		$waiting   = $this->make_subscription( $giver, self::DIGITAL, 'pending', [ 'meta' => [ Gift_Subscriptions::META_GIFT => '1' ] ] );
+		WCS_Gifting::$recipients[ $given->get_id() ]   = $recipient;
+		WCS_Gifting::$recipients[ $waiting->get_id() ] = $recipient;
+		$list_gifts                                    = function ( $subscriptions, $user_id ) use ( $recipient, $given, $waiting ) {
+			if ( $user_id === $recipient ) {
+				$subscriptions[ $given->get_id() ]   = $given;
+				$subscriptions[ $waiting->get_id() ] = $waiting;
+			}
+			return $subscriptions;
+		};
+		add_filter( 'wcs_get_users_subscriptions', $list_gifts, 10, 2 );
+		$this->set_overview( true );
+
+		$giver_cards = array_values( array_filter( $this->cards( $giver ), fn( $card ) => 'subscription' === $card['key'] ) );
+		$this->assertCount( 1, $giver_cards, 'Only the giver\'s own subscription.' );
+		$this->assertSame( $own->get_id(), $giver_cards[0]['subscription']->get_id() );
+
+		$recipient_cards = array_values( array_filter( $this->cards( $recipient ), fn( $card ) => 'subscription' === $card['key'] ) );
+		$this->assertCount( 1, $recipient_cards, 'The waiting gift is not a card yet.' );
+		$this->assertSame( 'Gift', $recipient_cards[0]['badge'] );
+		$this->assertSame( 'outline', $recipient_cards[0]['badge_variant'] );
+		$this->assertSame( [ 'Until February 1, 2027' ], $recipient_cards[0]['lines'], 'It doesn\'t say who it\'s from.' );
+		$this->assertSame( 'View details', $recipient_cards[0]['actions'][0]['label'] );
+		$this->assertSame( 'Active', $recipient_cards[0]['status_label'] );
+		$html = $this->overview_html( $recipient );
+		$this->assertStringContainsString( 'newspack-ui__badge--outline">Gift</span>', $html );
+		$this->assertStringNotContainsString( '/ month', $html, 'No billing.' );
+		$this->assertStringNotContainsString( 'Next payment', $html );
+		remove_filter( 'wcs_get_users_subscriptions', $list_gifts, 10 );
+		WCS_Gifting::$recipients = [];
+	}
+
+	/**
+	 * A paid gift waiting for its recipient is a card on their Overview, marked not started,
+	 * that leads to the gift so they can start it.
+	 */
+	public function test_waiting_gift_on_the_overview() {
+		$giver     = $this->sign_in_reader( true, 'giver@yourgroovydomain.com' );
+		$recipient = $this->sign_in_reader();
+		$order     = wc_create_order(
+			[
+				'status'      => 'processing',
+				'customer_id' => $giver,
+				'total'       => 12,
+			]
+		);
+		$waiting   = $this->make_subscription(
+			$giver,
+			self::DIGITAL,
+			'pending',
+			[
+				'meta'         => [
+					Gift_Subscriptions::META_GIFT => '1',
+					Gift_Subscriptions::META_PAID => time(),
+					'_recipient_user'             => (string) $recipient,
+				],
+				'parent_order' => $order,
+				'parent_id'    => $order->get_id(),
+			]
+		);
+		WCS_Gifting::$recipients[ $waiting->get_id() ] = $recipient;
+		$list_gifts                                    = function ( $subscriptions, $user_id ) use ( $recipient, $waiting ) {
+			if ( $user_id === $recipient ) {
+				$subscriptions[ $waiting->get_id() ] = $waiting;
+			}
+			return $subscriptions;
+		};
+		add_filter( 'wcs_get_users_subscriptions', $list_gifts, 10, 2 );
+		$this->set_overview( true );
+
+		$cards = array_values( array_filter( $this->cards( $recipient ), fn( $card ) => 'subscription' === $card['key'] ) );
+		$html  = $this->overview_html( $recipient );
+		remove_filter( 'wcs_get_users_subscriptions', $list_gifts, 10 );
+		WCS_Gifting::$recipients = [];
+
+		$this->assertCount( 1, $cards );
+		$this->assertSame( $waiting->get_id(), $cards[0]['subscription']->get_id() );
+		$this->assertSame( 'Not started', $cards[0]['status_label'] );
+		$this->assertSame( 'View gift', $cards[0]['actions'][0]['label'] );
+		$this->assertSame( $waiting->get_view_order_url(), $cards[0]['actions'][0]['url'] );
+		$this->assertStringContainsString( '>Not started</span>', $html );
 	}
 
 	/**

@@ -28,14 +28,18 @@ $grid  = array_values( array_filter( $cards, fn( $card ) => empty( $card['wide']
 				$main_action = $card['actions'][0] ?? null;
 				My_Account_Subscriptions::render_card(
 					[
-						'subscription' => $card['subscription'] ?? null,
-						'url'          => $main_action['url'] ?? '',
-						'title'        => $card['title'],
-						'title_tag'    => 'h2',
-						'badge'        => $card['badge'] ?? '',
-						'meta'         => (array) ( $card['lines'] ?? [] ),
-						'action_label' => $main_action['label'] ?? '',
-						'card_expiry'  => false,
+						'subscription'  => $card['subscription'] ?? null,
+						'url'           => $main_action['url'] ?? '',
+						'title'         => $card['title'],
+						'title_tag'     => 'h2',
+						'badge'         => $card['badge'] ?? '',
+						'badge_variant' => $card['badge_variant'] ?? 'outline',
+						'meta'          => (array) ( $card['lines'] ?? [] ),
+						'action_label'  => $main_action['label'] ?? '',
+						'card_expiry'   => false,
+						'notice'        => (string) ( $card['notice'] ?? '' ),
+						'status'        => (string) ( $card['status'] ?? '' ),
+						'status_label'  => (string) ( $card['status_label'] ?? '' ),
 					]
 				);
 			}

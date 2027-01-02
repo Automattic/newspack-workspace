@@ -391,12 +391,20 @@ class My_Account_Invoices {
 			}
 		);
 		foreach ( $subscriptions as $subscription ) {
-			if ( (int) $subscription->get_customer_id() !== (int) $order->get_customer_id() || ! \current_user_can( 'view_order', $subscription->get_id() ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
+			$owns = (int) $subscription->get_customer_id() === (int) $order->get_customer_id() || Gift_Subscriptions::is_giver( $subscription, (int) $order->get_customer_id() );
+			if ( ! $owns || ! \current_user_can( 'view_order', $subscription->get_id() ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
 				continue;
+			}
+			if ( Gift_Subscriptions::is_gift( $subscription ) ) {
+				$label = __( 'Back to gift', 'newspack-plugin' );
+			} elseif ( My_Account_Donations::is_donation_subscription( $subscription ) ) {
+				$label = __( 'Back to donation', 'newspack-plugin' );
+			} else {
+				$label = __( 'Back to subscription', 'newspack-plugin' );
 			}
 			return [
 				'url'   => $subscription->get_view_order_url(),
-				'label' => My_Account_Donations::is_donation_subscription( $subscription ) ? __( 'Back to donation', 'newspack-plugin' ) : __( 'Back to subscription', 'newspack-plugin' ),
+				'label' => $label,
 			];
 		}
 		$list = My_Account_UI_V1::get_back_link( $order );
@@ -474,14 +482,15 @@ class My_Account_Invoices {
 
 	/**
 	 * The status invoices and statements give an order. They only list paid orders, so
-	 * every paid status reads "Paid", including an order WooCommerce is still processing;
-	 * any other status, such as Refunded, keeps its own name.
+	 * every paid status reads "Paid", including an order WooCommerce is still processing.
+	 * So does an order paid and later refunded in full: the document records the payment,
+	 * and lists each refund in a row of its own. Any other status keeps its own name.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return string
 	 */
 	public static function get_status_label( \WC_Order $order ): string {
-		return $order->has_status( self::get_paid_statuses() ) ? __( 'Paid', 'newspack-plugin' ) : My_Account_UI_V1::get_order_status_label( $order );
+		return self::is_paid_order( $order ) ? __( 'Paid', 'newspack-plugin' ) : My_Account_UI_V1::get_order_status_label( $order );
 	}
 
 	/**
@@ -1418,13 +1427,14 @@ class My_Account_Invoices {
 			'cancel_message_default' => self::get_default_cancel_message(),
 			'giving_summary'         => self::shows_giving_summary(),
 			'statements'             => self::offers_statements(),
+			'donations_for_everyone' => My_Account_Donations::shows_to_every_reader(),
 		];
 	}
 
 	/**
 	 * Save the invoice and statement settings. Missing keys are left as they are.
 	 *
-	 * @param array $settings Settings: `footer` HTML, `cancel_message` text, `giving_summary` and `statements`.
+	 * @param array $settings Settings: `footer` HTML, `cancel_message` text, `giving_summary`, `statements` and `donations_for_everyone`.
 	 * @return array The saved settings.
 	 */
 	public static function update_settings( array $settings ): array {
@@ -1439,6 +1449,9 @@ class My_Account_Invoices {
 		}
 		if ( array_key_exists( 'statements', $settings ) ) {
 			\update_option( self::STATEMENTS_OPTION, self::sanitize_toggle( $settings['statements'] ), false );
+		}
+		if ( array_key_exists( 'donations_for_everyone', $settings ) ) {
+			\update_option( My_Account_Donations::EVERY_READER_OPTION, self::sanitize_toggle( $settings['donations_for_everyone'] ), false );
 		}
 		return self::get_settings();
 	}
@@ -1568,6 +1581,8 @@ class My_Account_Invoices {
 	/**
 	 * An invoice's totals rows, as WooCommerce lists them, without the payment method,
 	 * which the invoice states above, and without a subtotal that only repeats the total.
+	 * Once anything was refunded, the total is what was paid, and right after it come
+	 * each refund and what was paid after refunds.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return array[] Rows with `label` and `value` markup, keyed by WooCommerce's row key.
@@ -1575,10 +1590,85 @@ class My_Account_Invoices {
 	public static function get_invoice_totals( \WC_Order $order ): array {
 		$totals = method_exists( $order, 'get_order_item_totals' ) ? (array) $order->get_order_item_totals() : [];
 		unset( $totals['payment_method'] );
+		$totals = array_filter(
+			$totals,
+			function( $key ) {
+				return 0 !== strpos( (string) $key, 'refund_' );
+			},
+			ARRAY_FILTER_USE_KEY
+		);
+		$refunds = isset( $totals['order_total'] ) ? self::get_refund_totals( $order ) : [];
+		if ( $refunds ) {
+			$totals['order_total']['value'] = $order->get_formatted_order_total( (string) \get_option( 'woocommerce_tax_display_cart' ), false );
+			$position                       = array_search( 'order_total', array_keys( $totals ), true ) + 1;
+			$totals                         = array_slice( $totals, 0, $position, true ) + $refunds + array_slice( $totals, $position, null, true );
+		}
 		if ( isset( $totals['cart_subtotal'], $totals['order_total'] ) && $totals['cart_subtotal']['value'] === $totals['order_total']['value'] ) {
 			unset( $totals['cart_subtotal'] );
 		}
 		return $totals;
+	}
+
+	/**
+	 * An invoice's rows for an order's refunds, oldest first, each dated and shown as a
+	 * negative amount, then what was paid after them, and last any refund a canceled
+	 * gift is still owed. A refund's reason is the publisher's note, so it stays off
+	 * the invoice.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array[] Rows with `label` and `value` markup, or none when nothing was or is to be refunded.
+	 */
+	private static function get_refund_totals( \WC_Order $order ): array {
+		$rows    = [];
+		$pending = null;
+		foreach ( array_reverse( My_Account_UI_V1::get_billing_rows( [ $order ] ) ) as $row ) {
+			if ( 'refund-pending' === $row['type'] ) {
+				$pending = $row;
+			}
+			if ( 'refund' !== $row['type'] ) {
+				continue;
+			}
+			$rows[ 'refund_' . count( $rows ) ] = [
+				/* translators: %s: the date of the refund. */
+				'label' => \esc_html( sprintf( __( 'Refund on %s', 'newspack-plugin' ), \wp_date( \wc_date_format(), $row['timestamp'] ) ) ),
+				'value' => My_Account_UI_V1::get_refund_amount_markup( $row ),
+			];
+		}
+		if ( $rows ) {
+			$rows['net_paid'] = [
+				'label' => \esc_html__( 'Paid after refunds', 'newspack-plugin' ),
+				'value' => \wc_price( self::get_net_amount( $order ), [ 'currency' => $order->get_currency() ] ),
+			];
+		}
+		if ( $pending ) {
+			$rows['refund_pending'] = [
+				'label' => \esc_html__( 'Refund pending', 'newspack-plugin' ),
+				'value' => My_Account_UI_V1::get_refund_amount_markup( $pending ),
+			];
+		}
+		return $rows;
+	}
+
+	/**
+	 * The lines an invoice shows for a line item: its name, and any details below it.
+	 *
+	 * @param \WC_Order      $order The order.
+	 * @param \WC_Order_Item $item  The line item.
+	 * @return string[] Plain text; the first line names the item.
+	 */
+	public static function get_item_lines( \WC_Order $order, $item ): array {
+		/**
+		 * Filters the lines an invoice shows for a line item. The first line names the
+		 * item, and any others show below it.
+		 *
+		 * @param string[]       $lines Plain text lines, the item's name by default.
+		 * @param \WC_Order_Item $item  The line item.
+		 * @param \WC_Order      $order The order.
+		 */
+		$name  = self::get_item_name( $order, $item );
+		$lines = (array) \apply_filters( 'newspack_my_account_invoice_item_lines', [ $name ], $item, $order );
+		$lines = array_values( array_filter( array_map( 'strval', $lines ), 'strlen' ) );
+		return $lines ? $lines : [ $name ];
 	}
 
 	/**

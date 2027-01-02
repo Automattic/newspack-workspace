@@ -134,7 +134,8 @@ final class My_Account_Payment_Return {
 	 * is still processing. A payment for a subscription leads to that subscription: the
 	 * new one for a resubscribe, the one renewed or switched otherwise. Any other order
 	 * goes where My Account sent it before: back to the page the reader paid from for a
-	 * donation, else the order's page.
+	 * donation, else the order's page. A gift's page and the checkout's last step already say
+	 * what happens to it, so it gets no message.
 	 *
 	 * @param \WC_Order $order The order, which must be the current reader's.
 	 * @return array{url: string, message: string, notice_type: string}
@@ -144,6 +145,13 @@ final class My_Account_Payment_Return {
 		if ( ! $subscription ) {
 			return [
 				'url'         => self::get_fallback_url( $order ),
+				'message'     => '',
+				'notice_type' => '',
+			];
+		}
+		if ( Gift_Subscriptions::is_gift( $subscription ) ) {
+			return [
+				'url'         => $subscription->get_view_order_url(),
 				'message'     => '',
 				'notice_type' => '',
 			];

@@ -453,7 +453,7 @@ class WooCommerce_My_Account {
 				}
 
 				// Hide Orders and Payment Methods if the reader has no orders and no subscriptions.
-				if ( ! $customer->get_is_paying_customer() && ( function_exists( 'wcs_get_users_subscriptions' ) && empty( \wcs_get_users_subscriptions( $customer_id ) ) ) ) {
+				if ( ! $customer->get_is_paying_customer() && ( function_exists( 'wcs_get_users_subscriptions' ) && empty( \wcs_get_users_subscriptions( $customer_id ) ) ) && ! Gift_Subscriptions::get_latest_unshipped_order( $customer_id ) ) {
 					$default_disabled_items[] = 'orders';
 					$default_disabled_items[] = 'payment-methods';
 				}
@@ -464,7 +464,8 @@ class WooCommerce_My_Account {
 					$default_disabled_items[] = 'downloads';
 				}
 			}
-			if ( function_exists( 'wcs_user_has_subscription' ) && ! \wcs_user_has_subscription( $customer_id ) && ! My_Account_One_Time_Access::user_has_entries( $customer_id ) && ! My_Account_Institution_Access::user_has_entries( $customer_id ) ) {
+			$offers_subscriptions_page = version_compare( self::get_version(), '1.0.0', '>=' ) && My_Account_Donations::current_user_has_subscriptions_page();
+			if ( function_exists( 'wcs_user_has_subscription' ) && ! $offers_subscriptions_page && ! \wcs_user_has_subscription( $customer_id ) && ! My_Account_One_Time_Access::user_has_entries( $customer_id ) && ! My_Account_Institution_Access::user_has_entries( $customer_id ) ) {
 				$default_disabled_items[] = 'subscriptions';
 			}
 

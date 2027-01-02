@@ -92,6 +92,10 @@ if ( ! function_exists( 'wc_create_refund' ) ) {
 			array_pop( $orders_database );
 			return $wc_mock_refund_result;
 		}
+		$order = isset( $args['order_id'] ) && function_exists( 'wc_get_order' ) ? wc_get_order( $args['order_id'] ) : null;
+		if ( $order && isset( $order->data ) ) {
+			$order->data['total_refunded'] = (float) ( $order->data['total_refunded'] ?? 0 ) + (float) ( $args['amount'] ?? 0 );
+		}
 		$refund->data['refunded_payment'] = ! empty( $args['refund_payment'] );
 		do_action( 'woocommerce_order_refunded', $args['order_id'], $refund->get_id() );
 		return $refund;

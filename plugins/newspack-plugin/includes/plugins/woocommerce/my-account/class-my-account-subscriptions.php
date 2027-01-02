@@ -23,6 +23,18 @@ class My_Account_Subscriptions {
 	private static array $listed_cache = [];
 
 	/**
+	 * Per-request memo of the plans a reader can subscribe to from the Subscriptions page.
+	 *
+	 * @var array<string, \WC_Product[]>|null
+	 */
+	private static ?array $subscribe_tiers = null;
+
+	/**
+	 * ID of the plan picker that opens from the Subscriptions page's Subscribe section.
+	 */
+	const SUBSCRIBE_PICKER_ID = 'subscribe-plan-picker';
+
+	/**
 	 * Initialize hooks.
 	 */
 	public static function init(): void {
@@ -36,7 +48,127 @@ class My_Account_Subscriptions {
 	 * Clear the per-request memo.
 	 */
 	public static function reset_cache(): void {
-		self::$listed_cache = [];
+		self::$listed_cache    = [];
+		self::$subscribe_tiers = null;
+	}
+
+	/**
+	 * The plans a reader can subscribe to from the Subscriptions page, by frequency: the
+	 * site's published subscription plans shown in its shop, leaving out donations and
+	 * plans sold only as a gift.
+	 *
+	 * @return array<string, \WC_Product[]>
+	 */
+	public static function get_subscribe_tiers(): array {
+		if ( null !== self::$subscribe_tiers ) {
+			return self::$subscribe_tiers;
+		}
+		$tiers = [];
+		if ( class_exists( Subscriptions_Tiers::class ) ) {
+			foreach ( Subscriptions_Tiers::get_tiers_by_frequency() as $frequency => $products ) {
+				$products = array_values( array_filter( $products, [ __CLASS__, 'is_offered_to_subscribe' ] ) );
+				if ( $products ) {
+					$tiers[ $frequency ] = $products;
+				}
+			}
+		}
+		/**
+		 * Filters the plans the Subscriptions page offers a reader who has no subscription,
+		 * by frequency. With none, the page isn't shown to a reader it lists nothing for.
+		 *
+		 * @param array<string, \WC_Product[]> $tiers Plans by frequency.
+		 */
+		self::$subscribe_tiers = array_filter( (array) \apply_filters( 'newspack_my_account_subscribe_tiers', $tiers ) );
+		return self::$subscribe_tiers;
+	}
+
+	/**
+	 * Whether the Subscriptions page offers a plan to subscribe to.
+	 *
+	 * @param \WC_Product $product Plan.
+	 * @return bool
+	 */
+	private static function is_offered_to_subscribe( \WC_Product $product ): bool {
+		$parent = $product->get_parent_id() ? \wc_get_product( $product->get_parent_id() ) : $product;
+		return $parent instanceof \WC_Product
+			&& 'publish' === $parent->get_status()
+			&& ! Donations::is_donation_product( $parent->get_id() )
+			&& ! Donations::is_donation_product( $product->get_id() )
+			&& in_array( $parent->get_catalog_visibility( 'edit' ), [ 'visible', 'catalog' ], true );
+	}
+
+	/**
+	 * Whether a reader has access that no subscription on the page accounts for: an active
+	 * WooCommerce membership, or anything else a content gate lets them through for.
+	 *
+	 * @param int $user_id Reader.
+	 * @return bool
+	 */
+	public static function has_other_access( int $user_id ): bool {
+		if ( function_exists( 'wc_memberships_get_user_active_memberships' ) && ! empty( \wc_memberships_get_user_active_memberships( $user_id ) ) ) {
+			return true;
+		}
+		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
+			return false;
+		}
+		foreach ( Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish' ) as $gate ) {
+			$groups = \is_wp_error( $gate ) || empty( $gate['custom_access']['active'] ) ? [] : array_filter( Access_Rules::normalize_rules( $gate['custom_access']['access_rules'] ?? [] ) );
+			if ( ! $groups ) {
+				continue;
+			}
+			$context = [ 'payment_recovery_grace' => $gate['custom_access']['payment_recovery_grace'] ?? true ];
+			if ( Access_Rules::evaluate_rules( $groups, $user_id, $context ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * What a reader with no subscription is told about it.
+	 *
+	 * @param bool $has_access Whether they have access some other way.
+	 * @return string
+	 */
+	public static function get_no_subscription_text( bool $has_access ): string {
+		return $has_access
+			? __( 'You have access without a subscription.', 'newspack-plugin' )
+			: __( 'You don’t have a subscription yet.', 'newspack-plugin' );
+	}
+
+	/**
+	 * For a reader with no subscription: a way to subscribe, which opens a picker of the
+	 * site's plans.
+	 */
+	public static function render_subscribe_section(): void {
+		if ( empty( self::get_subscribe_tiers() ) || ! class_exists( '\Newspack_Blocks\Modal_Checkout' ) ) {
+			return;
+		}
+		\Newspack_Blocks\Modal_Checkout::enqueue_modal();
+		$has_access = self::has_other_access( \get_current_user_id() );
+		echo '<section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--subscribe">';
+		echo '<h2>' . esc_html__( 'Subscribe', 'newspack-plugin' ) . '</h2>';
+		My_Account_UI_V1::render_callout(
+			'',
+			self::get_no_subscription_text( $has_access ),
+			My_Account_UI_V1::get_modal_button( __( 'See plans', 'newspack-plugin' ), $has_access ? 'outline' : 'primary', self::SUBSCRIBE_PICKER_ID )
+		);
+		echo '</section>';
+		\add_action( 'wp_footer', [ __CLASS__, 'render_subscribe_picker' ] );
+	}
+
+	/**
+	 * The picker of plans to subscribe to, as the site's subscription tiers modal shows
+	 * them, which opens the checkout for the plan picked.
+	 */
+	public static function render_subscribe_picker(): void {
+		$tiers  = self::get_subscribe_tiers();
+		$supply = function ( $form_tiers, $product ) use ( $tiers ) {
+			return null === $product ? $tiers : $form_tiers;
+		};
+		\add_filter( 'newspack_subscriptions_tiers_form_tiers', $supply, 10, 2 );
+		Subscriptions_Tiers::render_modal( null, __( 'Subscribe', 'newspack-plugin' ), __( 'Continue', 'newspack-plugin' ), null, 'closed', 'newspack-my-account__' . self::SUBSCRIBE_PICKER_ID );
+		\remove_filter( 'newspack_subscriptions_tiers_form_tiers', $supply, 10 );
 	}
 
 	/**
@@ -170,8 +302,8 @@ class My_Account_Subscriptions {
 
 	/**
 	 * Whether the reader sees a subscription without its billing: a group member sees
-	 * the owner's subscription, a gift recipient the buyer's, and a complimentary
-	 * subscription has no payments.
+	 * the owner's subscription, a gift recipient the buyer's, even once a group gift
+	 * makes them its customer, and a complimentary subscription has no payments.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param int              $user_id      User ID.
@@ -184,7 +316,7 @@ class My_Account_Subscriptions {
 		if ( Complimentary_Access::is_complimentary_order( $subscription ) ) {
 			return true;
 		}
-		return (int) $subscription->get_customer_id() !== $user_id && WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) === $user_id;
+		return WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) === $user_id && Gift_Group_Subscriptions::get_giver_id( $subscription ) !== $user_id;
 	}
 
 	/**
@@ -326,6 +458,9 @@ class My_Account_Subscriptions {
 		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
 			return false;
 		}
+		if ( Gift_Subscriptions::is_giver( $subscription, \get_current_user_id() ) ) {
+			return false;
+		}
 		global $wp;
 		$query_vars = $wp->query_vars ?? [];
 		if ( isset( $query_vars['view-subscription'] ) ) {
@@ -333,10 +468,7 @@ class My_Account_Subscriptions {
 		}
 		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
 		if ( isset( $query_vars['subscriptions'] ) ) {
-			if ( ! $is_donation ) {
-				return \absint( $query_vars['subscriptions'] ) <= 1;
-			}
-			return '' === (string) $query_vars['subscriptions'] && My_Account_Donations::sends_subscriptions_to_donations( \get_current_user_id() );
+			return ! $is_donation && \absint( $query_vars['subscriptions'] ) <= 1;
 		}
 		$host = My_Account_Donations::get_host_endpoint();
 		return $is_donation && isset( $query_vars[ $host ] ) && \absint( $query_vars[ $host ] ) <= 1;

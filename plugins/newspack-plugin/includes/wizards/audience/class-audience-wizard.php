@@ -105,6 +105,10 @@ class Audience_Wizard extends Wizard {
 			'my_account_links_menus'    => My_Account_Links::get_choices(),
 			'show_avatars'              => (bool) get_option( 'show_avatars' ),
 			'can_use_reader_avatars'    => My_Account_Avatar::is_available(),
+			'is_platform_wc'            => Donations::is_platform_wc(),
+			'gift_unavailable_reason'   => Gift_Subscriptions::get_unavailable_reason(),
+			'gift_description_default'  => Gift_Subscriptions::get_default_description(),
+			'gift_offer_coupons'        => Gift_Subscriptions::get_offer_coupon_options(),
 			'can_use_billing_documents' => Donations::is_platform_wc() && My_Account_Invoices::is_available(),
 		];
 

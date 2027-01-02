@@ -171,15 +171,16 @@ final class Active_Subscriptions_Reader_Data {
 	 * next page view instead of inside the request that changed the subscription.
 	 *
 	 * Only `user_id` and `subscription_id` are read; the rest of the event
-	 * describes the one change and is ignored.
+	 * describes the one change and is ignored. A gift whose buyer is gone has no
+	 * `user_id`, and its recipient is still refreshed.
 	 *
 	 * @param array $data Event data.
 	 */
 	public static function handle_product_subscription_changed( array $data ): void {
-		if ( empty( $data['user_id'] ) || empty( $data['subscription_id'] ) ) {
+		if ( empty( $data['subscription_id'] ) ) {
 			return;
 		}
-		$user_id = (int) $data['user_id'];
+		$user_id = (int) ( $data['user_id'] ?? 0 );
 		self::refresh( $user_id );
 
 		$readers = WooCommerce_Subscriptions::get_subscription_readers( $data['subscription_id'] );

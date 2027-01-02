@@ -548,6 +548,25 @@ class Newspack_Test_Reader_Data_Active_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift whose buyer is gone reports no user, and its recipient still gets the product.
+	 */
+	public function test_event_for_a_gift_without_a_buyer_still_fills_the_recipient() {
+		$buyer_id     = $this->create_reader();
+		$recipient_id = $this->create_reader();
+		$gift         = $this->create_gifted_subscription( $buyer_id, $recipient_id, 101 );
+
+		Active_Subscriptions_Reader_Data::handle_product_subscription_changed(
+			[
+				'user_id'         => 0,
+				'email'           => '',
+				'subscription_id' => $gift->get_id(),
+			]
+		);
+
+		$this->assertSame( [ 101 ], $this->stored_products( $recipient_id ) );
+	}
+
+	/**
 	 * A group can have hundreds of members, so the event only marks them stale
 	 * rather than recompute each one in the request that changed the subscription.
 	 * One recompute on their next page view gives them the group's products.

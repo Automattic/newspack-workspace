@@ -62,6 +62,20 @@ class Newspack_Test_Sign_In_Page_Return_Url extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An account URL keeps a query string only when its arguments are allowed and numeric.
+	 */
+	public function test_account_url_keeps_only_allowed_arguments() {
+		$url = home_url( '/my-account/?newspack_test_id=12' );
+		$this->assertSame( '', $this->return_url( $url ) );
+
+		$allow = fn( $args ) => array_merge( $args, [ 'newspack_test_id' ] );
+		add_filter( 'newspack_my_account_sign_in_return_query_args', $allow );
+		$this->assertSame( $url, $this->return_url( $url ) );
+		$this->assertSame( '', $this->return_url( home_url( '/my-account/?newspack_test_id=12&key=abc' ) ) );
+		remove_filter( 'newspack_my_account_sign_in_return_query_args', $allow );
+	}
+
+	/**
 	 * A host in any case is accepted, and comes back in lower case.
 	 */
 	public function test_accepts_a_mixed_case_host() {

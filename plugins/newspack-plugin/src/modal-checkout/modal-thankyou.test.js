@@ -39,6 +39,16 @@ const SUCCESS = `
 	</div>
 `;
 
+const GIFT = `
+	<div class="woocommerce-order">
+		<div class="modal-checkout-thankyou modal-checkout-thankyou--gift" data-modal-title="Gift sent">
+			<h2 id="modal-checkout-product-details" hidden data-checkout='{"product_id":"12"}'>Gift sent</h2>
+			<p>We've emailed ben@yourgroovydomain.com a link to their gift.</p>
+		</div>
+		<form><button type="button" id="checkout-after-success">Done</button><a href="#gift" class="newspack-ui__link">View gift</a></form>
+	</div>
+`;
+
 const FAILURE = `
 	<div class="woocommerce-order">
 		<div class="newspack-ui__notice newspack-ui__notice--error" role="alert"><p>Unfortunately your order cannot be processed.</p></div>
@@ -91,6 +101,15 @@ describe( 'modal checkout title bar around the thank-you screen', () => {
 
 		expect( header().hidden ).toBe( true );
 		expect( doc.activeElement ).toBe( doc.getElementById( 'modal-checkout-product-details' ) );
+	} );
+
+	it( 'keeps the title bar on a gift thank-you, titled for the gift, and focuses the title', () => {
+		showScreen( GIFT, true );
+
+		expect( header().hidden ).toBe( false );
+		expect( header().querySelector( 'h2' ).innerText ).toBe( 'Gift sent' );
+		expect( header().querySelector( '.newspack-ui__modal__close' ) ).not.toBeNull();
+		expect( document.activeElement ).toBe( header().querySelector( 'h2' ) );
 	} );
 
 	it( 'keeps the title bar on a failed order', () => {

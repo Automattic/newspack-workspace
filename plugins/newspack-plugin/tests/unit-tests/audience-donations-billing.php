@@ -50,6 +50,7 @@ class Newspack_Test_Audience_Donations_Billing extends WP_UnitTestCase {
 				'cancel_message_default' => My_Account_Invoices::get_default_cancel_message(),
 				'giving_summary'         => true,
 				'statements'             => true,
+				'donations_for_everyone' => false,
 			],
 			$response->get_data()
 		);

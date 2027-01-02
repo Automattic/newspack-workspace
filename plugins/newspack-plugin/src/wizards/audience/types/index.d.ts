@@ -79,6 +79,9 @@ type Config = {
 	oauth_redirect_to_ras?: boolean;
 	my_account_links_menu?: string;
 	my_account_avatar_upload?: boolean;
+	gift_subscriptions?: boolean;
+	gift_subscriptions_description?: string;
+	gift_subscriptions_offer_coupon?: string;
 	my_account_alerts?: boolean;
 	my_account_overview?: boolean;
 	sign_in_display?: 'modal' | 'page';

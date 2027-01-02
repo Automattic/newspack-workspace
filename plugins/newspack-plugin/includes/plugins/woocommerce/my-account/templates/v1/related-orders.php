@@ -36,28 +36,42 @@ $failed_payment = My_Account_Subscriptions::get_failed_payment( $subscription, g
 
 	<tbody>
 	<?php
-	foreach ( $subscription_orders as $subscription_order ) :
-		$order = wc_get_order( $subscription_order ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-
-		if ( ! $order ) {
-			continue;
-		}
-
-		$order_date = $order->get_date_created();
-
+	$billing_rows = My_Account_UI_V1::get_billing_rows( array_filter( array_map( 'wc_get_order', $subscription_orders ) ) );
+	foreach ( $billing_rows as $billing_row ) :
+		$order      = $billing_row['item']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$is_payment = 'payment' === $billing_row['type'];
 		?>
-		<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $order->get_status() ); ?>">
+		<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $is_payment ? $order->get_status() : $billing_row['type'] ); ?>">
 		<td class="order-number woocommerce-orders-table__cell woocommerce-orders-table__cell-order-number" data-title="<?php esc_attr_e( 'Order', 'newspack-plugin' ); ?>">
-			<?php My_Account_UI_V1::render_order_number_column( $order ); ?>
+			<?php My_Account_UI_V1::render_order_number_column( $order, $billing_row['type'] ); ?>
 		</td>
 		<td class="order-date woocommerce-orders-table__cell woocommerce-orders-table__cell-order-date" data-title="<?php esc_attr_e( 'Date', 'newspack-plugin' ); ?>">
-			<time datetime="<?php echo esc_attr( $order_date->date( 'Y-m-d' ) ); ?>" title="<?php echo esc_attr( $order_date->getTimestamp() ); ?>"><?php echo wp_kses_post( $order_date->date_i18n( wc_date_format() ) ); ?></time>
+			<?php
+			if ( $is_payment ) :
+				$order_date = $order->get_date_created();
+				?>
+				<time datetime="<?php echo esc_attr( $order_date->date( 'Y-m-d' ) ); ?>" title="<?php echo esc_attr( $order_date->getTimestamp() ); ?>"><?php echo wp_kses_post( $order_date->date_i18n( wc_date_format() ) ); ?></time>
+			<?php else : ?>
+				<?php My_Account_UI_V1::render_refund_date( $billing_row ); ?>
+			<?php endif; ?>
 		</td>
 		<td class="order-status woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
-			<?php My_Account_UI_V1::render_order_status( $order, My_Account_UI_V1::get_order_status_label( $order ), My_Account_UI_V1::order_can_be_paid( $order ) && ( ! $failed_payment || $failed_payment['order_id'] !== (int) $order->get_id() ) ); ?>
+			<?php
+			if ( $is_payment ) {
+				My_Account_UI_V1::render_payment_status( $order, My_Account_UI_V1::order_can_be_paid( $order ) && ( ! $failed_payment || $failed_payment['order_id'] !== (int) $order->get_id() ) );
+			} else {
+				My_Account_UI_V1::render_refund_status( $billing_row );
+			}
+			?>
 		</td>
 		<td class="order-total woocommerce-orders-table__cell woocommerce-orders-table__cell-order-total" data-title="<?php echo esc_attr_x( 'Total', 'Used in data attribute. Escaped', 'newspack-plugin' ); ?>">
-			<?php echo wp_kses_post( $order->get_formatted_order_total() ); ?>
+			<?php
+			if ( $is_payment ) {
+				My_Account_UI_V1::render_payment_amount( $order );
+			} else {
+				My_Account_UI_V1::render_refund_amount( $billing_row );
+			}
+			?>
 		</td>
 		</tr>
 	<?php endforeach; ?>

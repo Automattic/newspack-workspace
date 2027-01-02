@@ -6,6 +6,7 @@
  * Internal dependencies.
  */
 import './global';
+import './modal-triggers';
 import './account-settings';
 import './avatar';
 import './subscriptions';
@@ -15,4 +16,5 @@ import './billing-history';
 import './modal-checkout';
 import './switch-subscription';
 import './group-subscriptions';
+import './gift-subscriptions';
 import './style.scss';

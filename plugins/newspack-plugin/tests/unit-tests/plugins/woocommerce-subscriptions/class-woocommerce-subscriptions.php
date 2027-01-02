@@ -155,6 +155,41 @@ class Newspack_Test_WooCommerce_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift the reader gave of a plan doesn't use up their own free trial of it; their own
+	 * subscription to it does.
+	 */
+	public function test_limit_free_trials_leaves_out_gifts_the_reader_gave() {
+		$user_id = $this->factory->user->create();
+		wp_set_current_user( $user_id );
+		$product = wc_create_mock_product(
+			[
+				'id'   => 902,
+				'type' => 'subscription',
+			]
+		);
+		wcs_create_subscription(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'active',
+				'products'    => [ 902 ],
+				'meta'        => [ \Newspack\Gift_Subscriptions::META_GIFT => '1' ],
+			]
+		);
+
+		$this->assertSame( 14, WooCommerce_Subscriptions::limit_free_trials_to_one_per_user( 14, $product ) );
+
+		wcs_create_subscription(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'cancelled',
+				'products'    => [ 902 ],
+			]
+		);
+		$this->assertSame( 0, WooCommerce_Subscriptions::limit_free_trials_to_one_per_user( 14, $product ) );
+		wp_set_current_user( 0 );
+	}
+
+	/**
 	 * When WCS finds no amount paid, recover the baseline from the
 	 * subscription's recurring line-item total.
 	 */

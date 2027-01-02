@@ -105,7 +105,8 @@ class Test_Subscription_Metadata extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'Subscription_Coupon_Code', $fields );
 		$this->assertArrayHasKey( 'Last_Subscription_Payment_Amount', $fields );
 		$this->assertArrayHasKey( 'Last_Subscription_Payment_Date', $fields );
-		$this->assertCount( 13, $fields );
+		$this->assertArrayHasKey( 'Gift_End_Date', $fields );
+		$this->assertCount( 14, $fields );
 	}
 
 	public function test_metadata_empty_for_nonexistent_user() {

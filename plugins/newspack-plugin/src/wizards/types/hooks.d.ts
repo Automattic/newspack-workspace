@@ -114,4 +114,5 @@ type AudienceBillingData = {
 	cancel_message_default: string;
 	giving_summary: boolean;
 	statements: boolean;
+	donations_for_everyone: boolean;
 };

@@ -11,6 +11,10 @@
 		width: calc(100% + var(--newspack-ui-spacer-9, 48px));
 	}
 
+	&__modal__header h2[tabindex="-1"]:focus {
+		outline: none;
+	}
+
 	&__modal__header[hidden] + &__modal__content iframe[name="newspack_modal_checkout_iframe"] {
 		margin-top: 0;
 	}

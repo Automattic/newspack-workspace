@@ -10,6 +10,7 @@ namespace Newspack\Data_Events;
 use Newspack\Content_Gate;
 use Newspack\Reader_Activation;
 use Newspack\Data_Events;
+use Newspack\Gift_Subscriptions;
 use WP_Error;
 
 /**
@@ -188,6 +189,11 @@ final class Memberships {
 			'gate_interaction',
 			[ __CLASS__, 'woocommerce_order_status_completed' ]
 		);
+		Data_Events::register_listener(
+			'woocommerce_order_status_processing',
+			'gate_interaction',
+			[ __CLASS__, 'woocommerce_order_status_processing' ]
+		);
 	}
 
 	/**
@@ -265,7 +271,8 @@ final class Memberships {
 		if ( ! $is_from_gate ) {
 			return;
 		}
-		$item = array_shift( $order->get_items() );
+		$items = $order->get_items();
+		$item  = array_shift( $items );
 		$data = array_merge(
 			Content_Gate::get_gate_metadata(),
 			[
@@ -330,8 +337,24 @@ final class Memberships {
 		if ( empty( $data ) ) {
 			return;
 		}
+		if ( Gift_Subscriptions::is_shipped_gift_order( $order ) && Gift_Subscriptions::mark_purchase_reported( $order, 'gate_interaction' ) ) {
+			return;
+		}
 		$data['action'] = self::FORM_SUBMISSION_SUCCESS;
 		return $data;
+	}
+
+	/**
+	 * A listener for when a WooCommerce order is paid for but not completed. Only a gift that
+	 * ships is reported then, since its order is completed once it's sent.
+	 *
+	 * @param int       $order_id The order ID.
+	 * @param \WC_Order $order    The order object.
+	 *
+	 * @return ?array
+	 */
+	public static function woocommerce_order_status_processing( $order_id, $order ) {
+		return Gift_Subscriptions::is_shipped_gift_order( $order ) ? self::woocommerce_order_status_completed( $order_id, $order ) : null;
 	}
 }
 Memberships::init();

@@ -142,19 +142,23 @@ class Audience_Donations extends Wizard {
 				'callback'            => [ $this, 'api_update_billing_settings' ],
 				'permission_callback' => [ $this, 'api_permissions_check' ],
 				'args'                => [
-					'footer'         => [
+					'footer'                 => [
 						'required' => false,
 						'type'     => 'string',
 					],
-					'cancel_message' => [
+					'cancel_message'         => [
 						'required' => false,
 						'type'     => 'string',
 					],
-					'giving_summary' => [
+					'giving_summary'         => [
 						'required' => false,
 						'type'     => 'boolean',
 					],
-					'statements'     => [
+					'statements'             => [
+						'required' => false,
+						'type'     => 'boolean',
+					],
+					'donations_for_everyone' => [
 						'required' => false,
 						'type'     => 'boolean',
 					],
@@ -179,7 +183,7 @@ class Audience_Donations extends Wizard {
 	 * @return \WP_REST_Response with the latest settings.
 	 */
 	public function api_update_billing_settings( \WP_REST_Request $request ): \WP_REST_Response {
-		return \rest_ensure_response( My_Account_Invoices::update_settings( array_intersect_key( $request->get_params(), array_flip( [ 'footer', 'cancel_message', 'giving_summary', 'statements' ] ) ) ) );
+		return \rest_ensure_response( My_Account_Invoices::update_settings( array_intersect_key( $request->get_params(), array_flip( [ 'footer', 'cancel_message', 'giving_summary', 'statements', 'donations_for_everyone' ] ) ) ) );
 	}
 
 	/**

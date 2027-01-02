@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Gift_Subscriptions;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_Invoices;
 use Newspack\My_Account_UI_V1;
@@ -197,6 +198,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				'date_paid'           => array_key_exists( 'date_paid', $data ) ? $data['date_paid'] : $data['date'],
 				'date_created'        => $data['date'],
 				'total_refunded'      => $data['total_refunded'] ?? 0,
+				'total_tax'           => $data['total_tax'] ?? 0,
 				'refunded_items'      => $data['refunded_items'] ?? [],
 				'refunded_item_taxes' => $data['refunded_item_taxes'] ?? [],
 				'meta'                => $data['meta'] ?? [],
@@ -706,6 +708,34 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$link       = My_Account_Invoices::get_back_link( $renewal );
 		$this->assertSame( 'Back to subscription', $link['label'] );
 		$this->assertSame( $membership->get_view_order_url(), $link['url'] );
+	}
+
+	/**
+	 * The invoice of a gift's payment reads "Back to gift", and a regular subscription's
+	 * keeps "Back to subscription".
+	 */
+	public function test_back_link_of_a_gift_invoice_reads_back_to_gift() {
+		global $products_database;
+		$products_database[ $this->other_product_id ] = new WC_Product( [ 'id' => $this->other_product_id ] );
+		wp_set_current_user( $this->reader_id );
+		$args = [
+			'customer_id'      => $this->reader_id,
+			'status'           => 'active',
+			'billing_period'   => 'month',
+			'billing_interval' => 1,
+			'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $this->other_product_id ] ) ],
+		];
+
+		$gift = wcs_create_subscription( $args );
+		$gift->update_meta_data( \Newspack\Gift_Subscriptions::META_GIFT, '1' );
+		$gift->save();
+		$link = My_Account_Invoices::get_back_link( $this->create_order( [ 'meta' => [ '_subscription_renewal' => $gift->get_id() ] ] ) );
+		$this->assertSame( 'Back to gift', $link['label'] );
+		$this->assertSame( $gift->get_view_order_url(), $link['url'] );
+
+		$regular = wcs_create_subscription( $args );
+		$link    = My_Account_Invoices::get_back_link( $this->create_order( [ 'meta' => [ '_subscription_renewal' => $regular->get_id() ] ] ) );
+		$this->assertSame( 'Back to subscription', $link['label'] );
 	}
 
 	/**
@@ -1835,7 +1865,8 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	/**
 	 * Both documents state the status as plain text, without the status icon My Account
 	 * shows, and as "Paid" for every paid status, an order WooCommerce is still
-	 * processing included. A refunded order says so.
+	 * processing included. A payment refunded in part or in full still reads "Paid", as
+	 * its row in the billing tables does; the refunds are rows of their own.
 	 */
 	public function test_status_is_plain_text_and_paid_for_every_paid_status() {
 		wp_set_current_user( $this->reader_id );
@@ -1857,7 +1888,10 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				'total_refunded' => 10,
 			]
 		);
-		$this->assertStringContainsString( '<dd>Refunded</dd>', My_Account_Invoices::render_invoice( $refunded ) );
+		$this->assertStringContainsString( '<dd>Paid</dd>', My_Account_Invoices::render_invoice( $refunded ) );
+
+		$partly = $this->create_invoice_order( [], [ 'total_refunded' => 4 ] );
+		$this->assertStringContainsString( '<dd>Paid</dd>', My_Account_Invoices::render_invoice( $partly ) );
 	}
 
 	/**
@@ -1925,12 +1959,154 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 
 		$refunded = $this->create_invoice_order(
 			[
-				'cart_subtotal' => $row( 'Subtotal:', wc_price( 10 ) ),
+				'cart_subtotal' => $row( 'Subtotal:', '$10.00' ),
 				'refund_0'      => $row( 'Refund:', '-' . wc_price( 10 ) ),
-				'order_total'   => $row( 'Total:', '<del>' . wc_price( 10 ) . '</del> <ins>' . wc_price( 0 ) . '</ins>' ),
+				'order_total'   => $row( 'Total:', '<del>$10.00</del> <ins>$0.00</ins>' ),
+			],
+			[
+				'status'         => 'refunded',
+				'total_refunded' => 10,
 			]
 		);
-		$this->assertSame( [ 'cart_subtotal', 'refund_0', 'order_total' ], array_keys( My_Account_Invoices::get_invoice_totals( $refunded ) ) );
+		$this->create_refund( $refunded, 10, '2025-06-02 12:00:00' );
+		$this->assertSame( [ 'order_total', 'refund_0', 'net_paid' ], array_keys( My_Account_Invoices::get_invoice_totals( $refunded ) ) );
+	}
+
+	/**
+	 * Record a refund on an order.
+	 *
+	 * @param WC_Order $order  The order.
+	 * @param float    $amount The amount refunded.
+	 * @param string   $date   When it was refunded.
+	 * @param string   $reason The publisher's reason.
+	 * @return WC_Order_Refund
+	 */
+	private function create_refund( WC_Order $order, float $amount, string $date, string $reason = '' ): WC_Order_Refund {
+		return new WC_Order_Refund(
+			[
+				'parent_id'    => $order->get_id(),
+				'amount'       => $amount,
+				'date_created' => $date,
+				'reason'       => $reason,
+			]
+		);
+	}
+
+	/**
+	 * A refunded payment's invoice states what was paid, not struck through. Right after
+	 * the total, each refund follows, oldest first, dated and as a negative amount without
+	 * the publisher's reason, then what was paid after refunds, which the printed footer
+	 * repeats. Rows other plugins add after the total stay after them.
+	 */
+	public function test_refunded_invoice_states_what_was_paid() {
+		update_option( 'date_format', 'F j, Y' );
+		$row   = function( $label, $value ) {
+			return [
+				'label' => $label,
+				'value' => $value,
+			];
+		};
+		$order = $this->create_invoice_order(
+			[
+				'cart_subtotal' => $row( 'Subtotal:', wc_price( 12 ) ),
+				'refund_0'      => $row( 'Refund:', '-' . wc_price( 4 ) . '<br><small>Duplicate charge</small>' ),
+				'refund_1'      => $row( 'Refund:', '-' . wc_price( 1 ) ),
+				'order_total'   => $row( 'Total:', '<del>' . wc_price( 10 ) . '</del> <ins>' . wc_price( 5 ) . '</ins>' ),
+				'other_plugin'  => $row( 'Points earned:', '10' ),
+			],
+			[
+				'total'          => 10,
+				'total_refunded' => 5,
+			]
+		);
+		$this->create_refund( $order, 1, '2025-06-03 12:00:00' );
+		$this->create_refund( $order, 4, '2025-06-02 12:00:00', 'Duplicate charge' );
+
+		$totals = My_Account_Invoices::get_invoice_totals( $order );
+		$this->assertSame( [ 'cart_subtotal', 'order_total', 'refund_0', 'refund_1', 'net_paid', 'other_plugin' ], array_keys( $totals ) );
+		$this->assertSame( '$10.00', $totals['order_total']['value'] );
+		$this->assertSame( 'Refund on June 2, 2025', $totals['refund_0']['label'] );
+		$this->assertSame( '<span aria-hidden="true">&minus;' . wc_price( 4 ) . '</span><span class="screen-reader-text">Refund of $4.00</span>', $totals['refund_0']['value'] );
+		$this->assertSame( 'Refund on June 3, 2025', $totals['refund_1']['label'] );
+		$this->assertSame( 'Paid after refunds', $totals['net_paid']['label'] );
+		$this->assertSame( wc_price( 5 ), $totals['net_paid']['value'] );
+
+		wp_set_current_user( $this->reader_id );
+		$html = My_Account_Invoices::render_invoice( $order );
+		$this->assertStringContainsString( '$10.00 paid on', $html );
+		$this->assertStringNotContainsString( '<del>', $html );
+		$this->assertStringNotContainsString( 'Duplicate charge', $html );
+		$this->assertStringContainsString( My_Account_Invoices::get_page_footer_css( '#' . $order->get_order_number() . ' · $5.00' ), $html );
+	}
+
+	/**
+	 * While a canceled gift's order is still owed a refund, its invoice says so after
+	 * the total, for the amount not yet refunded, so the table's "refund pending" link
+	 * opens a document that agrees with it. Once nothing is owed, the row goes.
+	 */
+	public function test_invoice_lists_a_pending_refund() {
+		$total = [
+			'order_total' => [
+				'label' => 'Total:',
+				'value' => wc_price( 10 ),
+			],
+		];
+		$order = $this->create_invoice_order( $total, [ 'meta' => [ Gift_Subscriptions::ORDER_META_REFUND => 1 ] ] );
+		$totals = My_Account_Invoices::get_invoice_totals( $order );
+		$this->assertSame( [ 'order_total', 'refund_pending' ], array_keys( $totals ) );
+		$this->assertSame( 'Refund pending', $totals['refund_pending']['label'] );
+		$this->assertSame( '<span aria-hidden="true">&minus;' . wc_price( 10 ) . '</span><span class="screen-reader-text">$10.00 to be refunded</span>', $totals['refund_pending']['value'] );
+
+		$partly = $this->create_invoice_order(
+			$total,
+			[
+				'total_refunded' => 4,
+				'meta'           => [ Gift_Subscriptions::ORDER_META_REFUND => 1 ],
+			]
+		);
+		$this->create_refund( $partly, 4, '2025-06-02 12:00:00' );
+		$totals = My_Account_Invoices::get_invoice_totals( $partly );
+		$this->assertSame( [ 'order_total', 'refund_0', 'net_paid', 'refund_pending' ], array_keys( $totals ) );
+		$this->assertStringContainsString( '$6.00 to be refunded', $totals['refund_pending']['value'] );
+
+		$settled = $this->create_invoice_order(
+			$total,
+			[
+				'status'         => 'refunded',
+				'total_refunded' => 10,
+				'meta'           => [ Gift_Subscriptions::ORDER_META_REFUND => 1 ],
+			]
+		);
+		$this->create_refund( $settled, 10, '2025-06-02 12:00:00' );
+		$this->assertArrayNotHasKey( 'refund_pending', My_Account_Invoices::get_invoice_totals( $settled ) );
+	}
+
+	/**
+	 * On a site displaying prices with tax included, a refunded invoice's total still
+	 * states the tax it includes, as WooCommerce's own total row does.
+	 */
+	public function test_refunded_invoice_total_keeps_the_included_tax() {
+		update_option( 'woocommerce_tax_display_cart', 'incl' );
+		$order = $this->create_invoice_order(
+			[
+				'order_total' => [
+					'label' => 'Total:',
+					'value' => '<del>$10.00</del> <ins>$6.00</ins>',
+				],
+			],
+			[
+				'total'          => 10,
+				'total_tax'      => 2,
+				'total_refunded' => 4,
+			]
+		);
+		$this->create_refund( $order, 4, '2025-06-02 12:00:00' );
+		$totals = My_Account_Invoices::get_invoice_totals( $order );
+		$this->assertSame( '$10.00 <small class="includes_tax">(includes $2.00 Tax)</small>', $totals['order_total']['value'] );
+
+		update_option( 'woocommerce_tax_display_cart', 'excl' );
+		$totals = My_Account_Invoices::get_invoice_totals( $order );
+		$this->assertSame( '$10.00', $totals['order_total']['value'] );
 	}
 
 	/**

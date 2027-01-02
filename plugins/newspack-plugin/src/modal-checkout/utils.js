@@ -701,3 +701,214 @@ export function afterModalExit( el, callback ) {
 	Promise.allSettled( animations.map( animation => animation.finished ) ).then( finish );
 	return finish;
 }
+
+/**
+ * Keep every field with a `data-helper-text` attribute described by that helper text.
+ * WooCommerce's checkout validation sets a field's `aria-describedby` to its error alone
+ * and removes it once the field is valid, which would drop the helper text.
+ *
+ * @param {HTMLElement} root Element holding the fields.
+ */
+export function keepHelperTextDescribed( root ) {
+	const describe = field => {
+		const helperId = field.getAttribute( 'data-helper-text' );
+		if ( ! helperId ) {
+			return;
+		}
+		const ids = ( field.getAttribute( 'aria-describedby' ) || '' ).split( /\s+/ ).filter( Boolean );
+		if ( ! ids.includes( helperId ) ) {
+			field.setAttribute( 'aria-describedby', [ ...ids, helperId ].join( ' ' ) );
+		}
+	};
+	root.querySelectorAll( '[data-helper-text]' ).forEach( describe );
+	new MutationObserver( records => records.forEach( record => describe( record.target ) ) ).observe( root, {
+		subtree: true,
+		attributes: true,
+		attributeFilter: [ 'aria-describedby' ],
+	} );
+}
+
+/**
+ * Ids of the checkout errors a gift's recipient step shows: its fields' errors, and the
+ * limit on how many gifts a giver can give, which no field fixes.
+ */
+export const GIFT_RECIPIENT_ERROR_IDS = [
+	'newspack_gift_recipient_first_name',
+	'newspack_gift_recipient_last_name',
+	'wcsg_gift_recipients_email',
+	'newspack_gift_note',
+	'newspack_gift_send_date',
+	'newspack_gift_limit',
+];
+
+/**
+ * Pick the errors about some fields out of WooCommerce's checkout error notices.
+ *
+ * @param {string}   messages HTML of the error notices.
+ * @param {string[]} fieldIds Ids of the fields whose errors to keep.
+ *
+ * @return {string} An error list holding only those fields' errors, or '' when there are none.
+ */
+export function getFieldErrors( messages, fieldIds ) {
+	if ( ! messages ) {
+		return '';
+	}
+	// An inert document, so parsing the notices runs nothing in them.
+	const wrapper = document.implementation.createHTMLDocument( '' ).createElement( 'div' );
+	wrapper.innerHTML = messages;
+	const items = [ ...wrapper.querySelectorAll( 'li[data-id]' ) ].filter( item => fieldIds.includes( item.getAttribute( 'data-id' ) || '' ) );
+	if ( ! items.length ) {
+		return '';
+	}
+	return '<ul class="woocommerce-error" role="alert">' + items.map( item => item.outerHTML ).join( '' ) + '</ul>';
+}
+
+const GIFT_MODE_STASH_KEY = 'newspack-modal-checkout-gift-mode';
+const GIFT_MODE_STASH_TTL = 60 * 1000;
+const STASHED_FIELD_NAME = /^(billing|shipping)_/;
+const STASHED_FIELDS =
+	'input[name]:not([type="hidden"], [type="password"], [type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"]), select[name], textarea[name]';
+
+/**
+ * Ask the server to turn the checkout's item into a gift, or back.
+ *
+ * @param {string}  ajaxUrl The admin-ajax URL.
+ * @param {string}  nonce   The gift mode nonce.
+ * @param {boolean} gift    Whether the item becomes a gift.
+ *
+ * @return {Promise<boolean>} Whether the cart changed as asked.
+ */
+export function requestGiftMode( ajaxUrl, nonce, gift ) {
+	const body = new URLSearchParams( {
+		action: 'newspack_modal_checkout_gift_mode',
+		_ajax_nonce: nonce,
+		gift: gift ? '1' : '0',
+	} );
+	return fetch( ajaxUrl, { method: 'POST', credentials: 'same-origin', body } )
+		.then( response => ( response.ok ? response.json() : null ) )
+		.then( data => Boolean( data?.success ) )
+		.catch( () => false );
+}
+
+/**
+ * The checkout's URL after switching gift mode. It differs from the current one, so the
+ * modal treats the reload as a new checkout screen and shows its loading state.
+ *
+ * @param {string}  href The checkout's current URL.
+ * @param {boolean} gift Whether the checkout becomes a gift.
+ *
+ * @return {string} The URL to load.
+ */
+export function getGiftModeUrl( href, gift ) {
+	const url = new URL( href );
+	url.searchParams.set( 'newspack_gift_mode', gift ? '1' : '0' );
+	return url.toString();
+}
+
+/**
+ * Keep what the reader typed in the billing and shipping fields across the reload that
+ * switches gift mode. The recipient's details are left out: they shouldn't outlive the gift.
+ *
+ * @param {HTMLElement} root    The element holding the fields.
+ * @param {Storage}     storage Where to keep them for the reload.
+ */
+export function stashCheckoutFields( root, storage = window.sessionStorage ) {
+	const fields = {};
+	root.querySelectorAll( STASHED_FIELDS ).forEach( field => {
+		if ( STASHED_FIELD_NAME.test( field.name ) ) {
+			fields[ field.name ] = field.value;
+		}
+	} );
+	try {
+		storage.setItem( GIFT_MODE_STASH_KEY, JSON.stringify( { time: Date.now(), fields } ) );
+	} catch ( e ) {
+		// Without storage, the reload keeps only what the server prefills.
+	}
+}
+
+/**
+ * Put back the fields kept across a gift mode switch, and forget them.
+ *
+ * @param {HTMLElement} root    The element holding the fields.
+ * @param {Storage}     storage Where they were kept.
+ * @param {number}      now     The current time, in milliseconds.
+ *
+ * @return {boolean} Whether the checkout just switched gift mode.
+ */
+export function restoreCheckoutFields( root, storage = window.sessionStorage, now = Date.now() ) {
+	let stash = null;
+	try {
+		stash = JSON.parse( storage.getItem( GIFT_MODE_STASH_KEY ) || 'null' );
+		storage.removeItem( GIFT_MODE_STASH_KEY );
+	} catch ( e ) {
+		return false;
+	}
+	if ( ! stash?.fields || ! stash.time || now - stash.time > GIFT_MODE_STASH_TTL ) {
+		return false;
+	}
+	const { fields } = stash;
+	root.querySelectorAll( STASHED_FIELDS ).forEach( field => {
+		if (
+			STASHED_FIELD_NAME.test( field.name ) &&
+			Object.prototype.hasOwnProperty.call( fields, field.name ) &&
+			field.value !== fields[ field.name ]
+		) {
+			field.value = fields[ field.name ];
+			field.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		}
+	} );
+	return true;
+}
+
+/**
+ * Hide the express checkout buttons, or show them again. A gift checkout hides them until
+ * its recipient step has passed, since express checkout never sends the recipient's details.
+ * A class rather than inline styles, so a gateway showing its buttons later can't undo it.
+ *
+ * @param {HTMLElement} body   The checkout's body element.
+ * @param {boolean}     hidden Whether to hide them.
+ */
+export function setExpressCheckoutHidden( body, hidden ) {
+	body.classList.toggle( 'newspack-gift-no-express', hidden );
+}
+
+/**
+ * The gift step after this one: who it's for, then where it ships when the plan ships,
+ * then the billing details.
+ *
+ * @param {string}  step        The step showing: 'recipient', 'delivery' or 'billing'.
+ * @param {boolean} hasDelivery Whether the gift has a delivery address step.
+ *
+ * @return {string} The next step.
+ */
+export function getNextGiftStep( step, hasDelivery ) {
+	if ( 'recipient' === step && hasDelivery ) {
+		return 'delivery';
+	}
+	return 'billing';
+}
+
+/**
+ * Match the gift fields to how the gift reaches its recipient: the date field shows,
+ * and is sent, only for a gift sent on a date, and the email field says what the
+ * address is for.
+ *
+ * @param {HTMLElement} root The gift fields.
+ */
+export function syncGiftDelivery( root ) {
+	const choice = root.querySelector( 'input[name="newspack_gift_delivery"]:checked' );
+	const delivery = choice ? choice.value : 'now';
+	const dateField = root.querySelector( '#newspack_gift_send_date_field' );
+	const dateInput = root.querySelector( '#newspack_gift_send_date' );
+	if ( dateField && dateInput ) {
+		dateField.hidden = 'date' !== delivery;
+		dateInput.disabled = 'date' !== delivery;
+	}
+	const emailHelp = root.querySelector( '#wcsg_gift_recipients_email_help' );
+	if ( emailHelp && emailHelp.dataset.self ) {
+		if ( undefined === emailHelp.dataset.default ) {
+			emailHelp.dataset.default = emailHelp.textContent;
+		}
+		emailHelp.textContent = 'self' === delivery ? emailHelp.dataset.self : emailHelp.dataset.default;
+	}
+}

@@ -59,6 +59,10 @@
 		},
 		"quantity": {
 			"type": "number"
+		},
+		"gift": {
+			"type": "boolean",
+			"default": false
 		}
 	},
 	"supports": {
