@@ -179,6 +179,11 @@ final class Memberships {
 			[ __CLASS__, 'woocommerce_checkout_order_processed' ]
 		);
 		Data_Events::register_listener(
+			'woocommerce_store_api_checkout_order_processed',
+			'gate_interaction',
+			[ __CLASS__, 'woocommerce_checkout_order_processed' ]
+		);
+		Data_Events::register_listener(
 			'woocommerce_order_status_failed',
 			'gate_interaction',
 			[ __CLASS__, 'woocommerce_order_status_failed' ]
@@ -265,7 +270,8 @@ final class Memberships {
 		if ( ! $is_from_gate ) {
 			return;
 		}
-		$item = array_shift( $order->get_items() );
+		$items = $order->get_items();
+		$item  = array_shift( $items );
 		$data = array_merge(
 			Content_Gate::get_gate_metadata(),
 			[
@@ -283,16 +289,22 @@ final class Memberships {
 	/**
 	 * A listener for when a WooCommerce order is processed.
 	 *
-	 * @param int $order_id The order ID.
+	 * The Store API also runs its hook when an existing order is paid. That order's
+	 * submission was reported when it was placed, so it isn't reported again.
+	 *
+	 * @param int|\WC_Order $order The order ID from the checkout form, or the order from the Store API.
 	 *
 	 * @return ?array
 	 */
-	public static function woocommerce_checkout_order_processed( $order_id ) {
-		$order = \wc_get_order( $order_id );
+	public static function woocommerce_checkout_order_processed( $order ) {
+		if ( function_exists( 'is_wc_endpoint_url' ) && \is_wc_endpoint_url( 'order-pay' ) ) {
+			return;
+		}
+		$order = \wc_get_order( $order );
 		if ( ! Reader_Activation\Sync\WooCommerce::should_sync_order( $order ) ) {
 			return;
 		}
-		$data = self::get_order_data( $order_id, $order );
+		$data = self::get_order_data( $order->get_id(), $order );
 		if ( empty( $data ) ) {
 			return;
 		}
