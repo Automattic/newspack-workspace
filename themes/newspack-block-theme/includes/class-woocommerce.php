@@ -22,6 +22,13 @@ final class WooCommerce {
 	const CHECKOUT_HEADER_SLUG = 'checkout-header';
 
 	/**
+	 * Whether a WooCommerce block has rendered on this request.
+	 *
+	 * @var bool
+	 */
+	private static $has_rendered_woocommerce_block = false;
+
+	/**
 	 * Initializer.
 	 */
 	public static function init() {
@@ -39,7 +46,8 @@ final class WooCommerce {
 		\add_filter( 'get_block_templates', [ __CLASS__, 'move_checkout_header_out_of_header_area' ], 20, 3 );
 		\add_filter( 'get_block_template', [ __CLASS__, 'move_checkout_header_to_general_area' ], 20, 3 );
 
-		// Remove WooCommerce styles.
+		// Load WooCommerce styles only where needed.
+		\add_filter( 'render_block', [ __CLASS__, 'note_woocommerce_block' ], 10, 2 );
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'remove_woocommerce_blocktheme_styles' ], 100 );
 		\add_filter( 'woocommerce_enqueue_styles', [ __CLASS__, 'remove_woocommerce_general_styles' ] );
 	}
@@ -130,19 +138,71 @@ final class WooCommerce {
 	}
 
 	/**
-	 * Remove WooCommerce block theme styles.
+	 * Remembers that a WooCommerce block has rendered. A block theme renders its
+	 * template before `wp_head`, so this finds blocks the detector cannot, such as
+	 * those in a navigation menu, by the time stylesheets are decided. Overlay prompts
+	 * render in the footer, too late to count.
+	 *
+	 * @param string $block_content Rendered block.
+	 * @param array  $block         Parsed block.
+	 * @return string The rendered block, unchanged.
+	 */
+	public static function note_woocommerce_block( $block_content, $block ) {
+		if ( str_starts_with( (string) ( $block['blockName'] ?? '' ), 'woocommerce/' ) ) {
+			self::$has_rendered_woocommerce_block = true;
+		}
+
+		return $block_content;
+	}
+
+	/**
+	 * Whether this request goes without WooCommerce's stylesheets: the account page,
+	 * where they conflict with the Newspack My Account design, and pages where
+	 * WooCommerce renders nothing. Editor screens keep them, and so does any page
+	 * when newspack-plugin's detector is missing.
+	 *
+	 * @return bool
+	 */
+	private static function should_remove_woocommerce_styles() {
+		if ( \is_admin() ) {
+			return false;
+		}
+
+		if ( \is_account_page() ) {
+			return true;
+		}
+
+		if ( \is_woocommerce() || \is_cart() || \is_checkout() || self::$has_rendered_woocommerce_block || \is_store_notice_showing() ) {
+			return false;
+		}
+
+		return method_exists( 'Newspack\WooCommerce_Content_Detector', 'current_request_has_woocommerce_content' )
+			&& ! \Newspack\WooCommerce_Content_Detector::current_request_has_woocommerce_content();
+	}
+
+	/**
+	 * Remove WooCommerce block theme styles where they are not needed, and in modal
+	 * checkout, whose design they conflict with.
 	 *
 	 * @since Newspack Block Theme 1.0.22
 	 *
 	 * @return void
 	 */
 	public static function remove_woocommerce_blocktheme_styles() {
+		$is_modal_checkout = method_exists( '\Newspack_Blocks\Modal_Checkout', 'is_modal_checkout' )
+			&& \Newspack_Blocks\Modal_Checkout::is_modal_checkout();
+
+		if ( ! $is_modal_checkout && ! self::should_remove_woocommerce_styles() ) {
+			return;
+		}
+
 		\wp_dequeue_style( 'woocommerce-blocktheme' );
 		\wp_deregister_style( 'woocommerce-blocktheme' );
 	}
 
 	/**
-	 * Remove WooCommerce general styles.
+	 * Remove WooCommerce general styles where they are not needed. In modal checkout,
+	 * newspack-plugin removes this stylesheet itself.
 	 *
 	 * @since Newspack Block Theme 1.0.22
 	 *
@@ -150,7 +210,10 @@ final class WooCommerce {
 	 * @return array The modified styles.
 	 */
 	public static function remove_woocommerce_general_styles( $enqueue_styles ) {
-		unset( $enqueue_styles['woocommerce-general'] );
+		if ( self::should_remove_woocommerce_styles() ) {
+			unset( $enqueue_styles['woocommerce-general'] );
+		}
+
 		return $enqueue_styles;
 	}
 
