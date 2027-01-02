@@ -14,6 +14,19 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Patterns {
 	/**
+	 * Blocks from plugins that each full-page pattern is built around, keyed by pattern name.
+	 */
+	const PAGE_PATTERN_BLOCKS = [
+		'newspack-block-theme/page-front-page'       => 'newspack-blocks/content-loop',
+		'newspack-block-theme/page-long-reads'       => 'newspack-blocks/content-loop',
+		'newspack-block-theme/page-magazine-shop'    => 'woocommerce/product-collection',
+		'newspack-block-theme/page-one-beat'         => 'newspack-blocks/content-loop',
+		'newspack-block-theme/page-weekend-magazine' => 'newspack-blocks/content-loop',
+		'newspack-block-theme/page-what-changed'     => 'newspack-blocks/content-loop',
+		'newspack-block-theme/page-year-in-stories'  => 'newspack-blocks/content-loop',
+	];
+
+	/**
 	 * Initializer.
 	 */
 	public static function init() {
@@ -29,6 +42,9 @@ final class Patterns {
 
 		// Register our own pattern categories.
 		\add_action( 'init', [ __CLASS__, 'block_pattern_categories' ] );
+
+		// After the theme's stand-in blocks register at 20, so they can be told from the real ones.
+		\add_action( 'init', [ __CLASS__, 'remove_unavailable_page_patterns' ], 21 );
 
 		// Give new header and footer template parts starting content. Priority 9 so core's block hooks pass, at 10, sees it.
 		\add_filter( 'rest_pre_insert_wp_template_part', [ __CLASS__, 'template_part_starter_content' ], 9, 2 );
@@ -136,6 +152,37 @@ final class Patterns {
 				'description' => __( 'Sections for building a front page or landing page, such as a lead story banner, an opinion strip or a newsletter sign-up.', 'newspack-block-theme' ),
 			)
 		);
+
+		register_block_pattern_category(
+			'newspack-block-theme-pages',
+			array(
+				'label'       => __( 'Newspack Theme - Pages', 'newspack-block-theme' ),
+				'description' => __( 'Full pages to start from, filled with your own stories or products.', 'newspack-block-theme' ),
+			)
+		);
+	}
+
+	/**
+	 * The address of the donation page chosen in newspack-plugin.
+	 *
+	 * @return string URL. Empty when there is no published donation page.
+	 */
+	public static function get_donation_page_url(): string {
+		$page_id = (int) \get_option( 'newspack_donation_page_id' );
+		return $page_id && 'publish' === \get_post_status( $page_id ) ? (string) \get_permalink( $page_id ) : '';
+	}
+
+	/**
+	 * Unregisters the full-page patterns whose plugin is not active, so a new page doesn't
+	 * offer one that would insert blocks the site can't show.
+	 */
+	public static function remove_unavailable_page_patterns(): void {
+		foreach ( self::PAGE_PATTERN_BLOCKS as $pattern => $block ) {
+			$is_available = \WP_Block_Type_Registry::get_instance()->is_registered( $block ) && ! Block_Fallbacks::is_stand_in( $block );
+			if ( ! $is_available && \WP_Block_Patterns_Registry::get_instance()->is_registered( $pattern ) ) {
+				\unregister_block_pattern( $pattern );
+			}
+		}
 	}
 
 	/**

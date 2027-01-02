@@ -48,6 +48,51 @@ final class Block_Fallbacks {
 	public static function init() {
 		// After plugins register the real blocks at the default priority, and before block supports add their attributes at 22.
 		\add_action( 'init', [ __CLASS__, 'register_blocks' ], 20 );
+		\add_filter( 'render_block_core/group', [ __CLASS__, 'hide_sign_up_box' ], 10, 2 );
+		\add_filter( 'render_block_core/group', [ __CLASS__, 'hide_donation_box' ], 10, 2 );
+		\add_filter( 'the_content', [ Content_Loop_Fallback::class, 'start_content' ], PHP_INT_MIN );
+		\add_filter( 'the_content', [ Content_Loop_Fallback::class, 'end_content' ], PHP_INT_MAX );
+	}
+
+	/**
+	 * Hides a box made for the newsletter sign-up form when the form prints nothing: it is a stand-in, or
+	 * no newsletter list is chosen. Its heading would otherwise promise a form that isn't there.
+	 *
+	 * @param string $content Block markup.
+	 * @param array  $block   Parsed block.
+	 * @return string The markup, or nothing when the group holds only a heading and the form.
+	 */
+	public static function hide_sign_up_box( $content, $block ) {
+		$form = 'newspack-newsletters/subscribe';
+		if ( [ 'core/heading', $form ] !== self::get_inner_names( $block ) ) {
+			return $content;
+		}
+		return self::is_stand_in( $form ) || ! str_contains( $content, 'wp-block-newspack-newsletters-subscribe' ) ? '' : $content;
+	}
+
+	/**
+	 * Hides a box made for the donation form when it leaves the reader nothing to click: the form prints
+	 * nothing without donations set up, and its stand-in without a donation page.
+	 *
+	 * @param string $content Block markup.
+	 * @param array  $block   Parsed block.
+	 * @return string The markup, or nothing when the group holds only a heading and, in a group, a paragraph and the form.
+	 */
+	public static function hide_donation_box( $content, $block ) {
+		if ( [ 'core/heading', 'core/group' ] !== self::get_inner_names( $block ) || [ 'core/paragraph', 'newspack-blocks/donate' ] !== self::get_inner_names( $block['innerBlocks'][1] ) ) {
+			return $content;
+		}
+		return preg_match( '/<(?:a|button|form)\b/', $content ) ? $content : '';
+	}
+
+	/**
+	 * Names of the blocks directly inside a block.
+	 *
+	 * @param array $block Parsed block.
+	 * @return string[]
+	 */
+	private static function get_inner_names( $block ) {
+		return array_column( $block['innerBlocks'] ?? [], 'blockName' );
 	}
 
 	/**
@@ -87,6 +132,7 @@ final class Block_Fallbacks {
 				'edit'              => 'inner',
 				'save'              => 'inner',
 			],
+			'newspack-blocks/content-loop-load-more'   => [ 'save' => 'inner' ],
 			'newspack-blocks/content-loop-sponsor'     => [],
 			'newspack-blocks/content-loop-tag-labels'  => [],
 			'newspack/overlay-menu'                    => [ 'save' => 'wrapper' ],
@@ -139,6 +185,15 @@ final class Block_Fallbacks {
 				'edit'      => 'desktop',
 				'save'      => 'wrapper',
 				'className' => 'newspack-responsive-container-breakpoint--{view}',
+			],
+			'newspack-newsletters/subscribe'           => [
+				'edit'        => 'placeholder',
+				'placeholder' => __( 'Newsletter sign-up form', 'newspack-block-theme' ),
+			],
+			'newspack-blocks/donate'                   => [
+				'render'      => [ __CLASS__, 'render_donate' ],
+				'edit'        => 'placeholder',
+				'placeholder' => __( 'Donation form', 'newspack-block-theme' ),
 			],
 			'newspack/comments-panel'                  => [
 				'render' => null,
@@ -374,6 +429,26 @@ final class Block_Fallbacks {
 	}
 
 	/**
+	 * Render callback for the donation form: a button to the site's donation page, or nothing when it has none.
+	 *
+	 * @return string Rendered block.
+	 */
+	public static function render_donate() {
+		$url = Patterns::get_donation_page_url();
+		if ( '' === $url ) {
+			return '';
+		}
+
+		return \do_blocks(
+			sprintf(
+				'<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="%1$s">%2$s</a></div><!-- /wp:button --></div><!-- /wp:buttons -->',
+				\esc_url( $url ),
+				\esc_html__( 'Donate', 'newspack-block-theme' )
+			)
+		);
+	}
+
+	/**
 	 * Render callback for the byline: core's post author.
 	 *
 	 * @param array     $attributes Block attributes.
@@ -416,7 +491,8 @@ final class Block_Fallbacks {
 
 	/**
 	 * Render callback for the author profile: the author's avatar, name and biography, for
-	 * the author archive being viewed or the post in context.
+	 * the author archive being viewed or the post in context. A profile saved with inner blocks
+	 * shows only the parts those hold.
 	 *
 	 * @param array     $attributes Block attributes.
 	 * @param string    $content    Block content.
@@ -439,27 +515,57 @@ final class Block_Fallbacks {
 			return '';
 		}
 
-		$output = '';
+		$inner_blocks = $block->parsed_block['innerBlocks'] ?? [];
+		$parts        = $inner_blocks ? self::get_author_parts( $inner_blocks ) : [ 'avatar', 'name', 'bio' ];
+		$output       = '';
 
-		if ( $attributes['showAvatar'] ?? true ) {
+		if ( in_array( 'avatar', $parts, true ) && ( $attributes['showAvatar'] ?? true ) ) {
 			$avatar = \get_avatar( $author->ID, (int) ( $attributes['avatarSize'] ?? 128 ) );
 			if ( $avatar ) {
 				$output .= '<div class="wp-block-avatar">' . $avatar . '</div>';
 			}
 		}
 
-		$output .= sprintf(
-			'<div class="wp-block-post-author-name"><a href="%1$s" class="wp-block-post-author-name__link">%2$s</a></div>',
-			\esc_url( \get_author_posts_url( $author->ID ) ),
-			\esc_html( $author->display_name )
-		);
+		if ( in_array( 'name', $parts, true ) ) {
+			$output .= sprintf(
+				'<div class="wp-block-post-author-name"><a href="%1$s" class="wp-block-post-author-name__link">%2$s</a></div>',
+				\esc_url( \get_author_posts_url( $author->ID ) ),
+				\esc_html( $author->display_name )
+			);
+		}
 
 		$bio = \get_the_author_meta( 'description', $author->ID );
-		if ( ( $attributes['showBio'] ?? true ) && $bio ) {
+		if ( in_array( 'bio', $parts, true ) && ( $attributes['showBio'] ?? true ) && $bio ) {
 			$output .= '<div class="wp-block-post-author-biography">' . \wp_kses_post( \wpautop( $bio ) ) . '</div>';
 		}
 
+		if ( '' === $output ) {
+			return '';
+		}
 		return sprintf( '<div %1$s>%2$s</div>', \get_block_wrapper_attributes(), $output );
+	}
+
+	/**
+	 * The parts of an author that blocks inside an author profile show, at any depth: the avatar
+	 * block, and the author fields other blocks are bound to, such as `name` and `bio`.
+	 *
+	 * @param array[] $blocks Parsed blocks.
+	 * @return string[]
+	 */
+	private static function get_author_parts( $blocks ) {
+		$parts = [];
+		foreach ( $blocks as $block ) {
+			if ( in_array( $block['blockName'], [ 'newspack/avatar', 'core/avatar' ], true ) ) {
+				$parts[] = 'avatar';
+			}
+			foreach ( $block['attrs']['metadata']['bindings'] ?? [] as $binding ) {
+				if ( 'newspack-blocks/author' === ( $binding['source'] ?? '' ) ) {
+					$parts[] = $binding['args']['key'] ?? '';
+				}
+			}
+			$parts = array_merge( $parts, self::get_author_parts( $block['innerBlocks'] ) );
+		}
+		return $parts;
 	}
 
 	/**
