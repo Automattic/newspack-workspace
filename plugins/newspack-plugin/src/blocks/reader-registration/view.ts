@@ -121,7 +121,7 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 
 			let body = new FormData( form );
 			let flowCompleted = false; // Guard to prevent re-running endLoginFlow
-			let registrationPending = false; // Set while the form's own registration request is pending
+			let registrationPending = false; // Set while a registration request from this form or its Google button is pending
 			// Present in the registration markup; assert type and non-null at the DOM boundary.
 			const messageElement = container.querySelector( '.newspack-registration__response' ) as HTMLElement;
 			const submitElement = form.querySelector( 'button[type="submit"]' );
@@ -164,9 +164,26 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 				setLoading( true );
 			};
 
+			// The auth cookie arrives with a registration response's headers, before its body is read.
+			// Keep the 'reader' listener from ending the flow as an existing reader's login until
+			// endLoginFlow() gets the response. The Google sign-in script calls this too.
+			form.markRegistrationPending = () => {
+				registrationPending = true;
+			};
+
 			form.endLoginFlow = ( message: string | null = null, status = 500, data: RegistrationResponseData | null = null ) => {
+				const wasRegistrationPending = registrationPending;
+				registrationPending = false;
+
 				// Prevent re-running after successful completion
 				if ( flowCompleted ) {
+					return;
+				}
+
+				// A reader who signed in some other way while the registration was pending is signed in,
+				// whatever the response says. Finish as the 'reader' listener would have.
+				if ( wasRegistrationPending && ! data?.authenticated && readerActivation.getReader().authenticated ) {
+					form.endLoginFlow( null, 200, { existing_user: true } );
 					return;
 				}
 
@@ -329,13 +346,7 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 				}
 
 				const submitForm = () => {
-					// The auth cookie arrives with the response headers, before the body is read. Keep the
-					// 'reader' listener from ending the flow as an existing reader's login until then.
-					registrationPending = true;
-					const endWithResponse = ( message: string, status: number, data: RegistrationResponseData | null = null ) => {
-						registrationPending = false;
-						form.endLoginFlow( message, status, data );
-					};
+					form.markRegistrationPending();
 					fetch( form.getAttribute( 'action' ) || window.location.pathname, {
 						method: 'POST',
 						headers: { Accept: 'application/json' },
@@ -343,11 +354,12 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 					} )
 						.then( res => {
 							res.json()
-								.then( ( { message, data } ) => endWithResponse( message, res.status, data ) )
-								.catch( () => endWithResponse( 'An error occurred.', res.status || 400 ) );
+								.then( ( { message, data } ) => form.endLoginFlow( message, res.status, data ) )
+								// A body that can't be read says nothing about the registration, so it's an error whatever the status.
+								.catch( () => form.endLoginFlow( 'An error occurred.', 400 ) );
 						} )
 						.catch( e => {
-							endWithResponse( e?.message || 'An error occurred.', 400 );
+							form.endLoginFlow( e?.message || 'An error occurred.', 400 );
 						} );
 				};
 

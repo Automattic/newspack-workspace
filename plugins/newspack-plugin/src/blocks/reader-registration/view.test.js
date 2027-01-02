@@ -93,6 +93,7 @@ const flush = () => new Promise( resolve => setTimeout( resolve, 0 ) );
 describe( 'reader registration block', () => {
 	let respondWithHeaders;
 	let respondWithBody;
+	let failToReadBody;
 
 	/**
 	 * Submit the form, then let the response headers arrive while the body is still on its way.
@@ -103,7 +104,11 @@ describe( 'reader registration block', () => {
 	const submitAndReceiveHeaders = async ( form, status = 200 ) => {
 		form.dispatchEvent( new Event( 'submit', { cancelable: true } ) );
 		await flush();
-		respondWithHeaders( { status, json: () => new Promise( resolve => ( respondWithBody = resolve ) ) } );
+		const body = new Promise( ( resolve, reject ) => {
+			respondWithBody = resolve;
+			failToReadBody = reject;
+		} );
+		respondWithHeaders( { status, json: () => body } );
 		await flush();
 	};
 
@@ -163,5 +168,52 @@ describe( 'reader registration block', () => {
 		findAuthCookie();
 
 		expect( document.querySelector( '.newspack-registration' ).classList.contains( 'newspack-registration--success' ) ).toBe( true );
+	} );
+
+	it( 'finishes for a reader who signs in elsewhere while the registration is pending and then fails', async () => {
+		const form = renderBlock();
+		await submitAndReceiveHeaders( form, 400 );
+
+		findAuthCookie();
+		respondWithBody( { message: 'Something went wrong.', data: {} } );
+		await flush();
+
+		const container = document.querySelector( '.newspack-registration' );
+		expect( container.classList.contains( 'newspack-registration--success' ) ).toBe( true );
+		expect( container.classList.contains( 'newspack-registration--error' ) ).toBe( false );
+		expect( form.querySelector( '.newspack-registration__response' ).classList.contains( 'newspack-registration--hidden' ) ).toBe( true );
+	} );
+
+	it( 'shows an error when the body of a successful response cannot be read', async () => {
+		const form = renderBlock();
+		await submitAndReceiveHeaders( form );
+
+		failToReadBody( new SyntaxError( 'Unexpected end of JSON input' ) );
+		await flush();
+
+		const container = document.querySelector( '.newspack-registration' );
+		expect( container.classList.contains( 'newspack-registration--success' ) ).toBe( false );
+		expect( container.classList.contains( 'newspack-registration--error' ) ).toBe( true );
+		const response = form.querySelector( '.newspack-registration__response' );
+		expect( response.classList.contains( 'newspack-registration--hidden' ) ).toBe( false );
+		expect( response.textContent ).toContain( 'An error occurred.' );
+	} );
+
+	it( 'reports a Google registration when the cookie check finds the reader before the response is read', () => {
+		const form = renderBlock();
+		form.startLoginFlow();
+		form.markRegistrationPending();
+
+		findAuthCookie();
+		form.endLoginFlow( 'Thank you for registering!', 200, {
+			...REGISTERED,
+			sso: true,
+			metadata: { registration_method: 'google' },
+		} );
+
+		expect( window.newspackReaderActivation.dispatchActivity ).toHaveBeenCalledWith(
+			'reader_registered',
+			expect.objectContaining( { email: REGISTERED.email, registration_method: 'google', sso: true } )
+		);
 	} );
 } );

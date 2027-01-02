@@ -47,4 +47,14 @@ describe( 'google oauth popup', () => {
 
 		expect( form.endLoginFlow ).not.toHaveBeenCalledWith();
 	} );
+
+	it( 'tells the form a registration is pending before it asks the server to register', () => {
+		form.markRegistrationPending = jest.fn();
+		window.dispatchEvent( new MessageEvent( 'message', { origin: window.location.origin, data: 'google-oauth-success' } ) );
+
+		const registerCall = global.fetch.mock.calls.findIndex( ( [ url ] ) => String( url ).includes( '/login/google/register' ) );
+		expect( registerCall ).toBeGreaterThan( -1 );
+		expect( form.markRegistrationPending ).toHaveBeenCalledTimes( 1 );
+		expect( form.markRegistrationPending.mock.invocationCallOrder[ 0 ] ).toBeLessThan( global.fetch.mock.invocationCallOrder[ registerCall ] );
+	} );
 } );
