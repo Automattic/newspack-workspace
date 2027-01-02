@@ -105,6 +105,7 @@ class Audience_Wizard extends Wizard {
 			'my_account_links_menus'    => My_Account_Links::get_choices(),
 			'show_avatars'              => (bool) get_option( 'show_avatars' ),
 			'can_use_reader_avatars'    => My_Account_Avatar::is_available(),
+			'has_saved_stories_page'    => My_Account_Saved_Stories::can_appear(),
 			'can_use_billing_documents' => Donations::is_platform_wc() && My_Account_Invoices::is_available(),
 		];
 

@@ -59,6 +59,8 @@ declare global {
 			show_avatars?: boolean;
 			// Reader Profile Photos is offered on block themes only.
 			can_use_reader_avatars?: boolean;
+			// The Save button is on, or readers saved stories while it was.
+			has_saved_stories_page?: boolean;
 			// Invoices, statements and the cancel-donation message: Newspack platform with My Account v1.
 			can_use_billing_documents?: boolean;
 			preview_query_keys: {

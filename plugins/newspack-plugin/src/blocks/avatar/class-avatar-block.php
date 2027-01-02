@@ -397,7 +397,7 @@ final class Avatar_Block {
 	 * @param int $post_id Post ID.
 	 * @return array Author objects, or empty array if no authors to display.
 	 */
-	private static function get_avatar_authors( int $post_id ): array {
+	public static function get_avatar_authors( int $post_id ): array {
 		// Custom byline takes full control when active.
 		if ( class_exists( 'Newspack\Bylines' ) && Bylines::is_enabled() ) {
 			$byline_is_active = get_post_meta( $post_id, Bylines::META_KEY_ACTIVE, true );

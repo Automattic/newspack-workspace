@@ -155,6 +155,10 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-gift-allowance.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-invoices.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-payment-return.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-saved-stories.php';
+		include_once NEWSPACK_ABSPATH . 'includes/saved-stories/class-saved-stories.php';
+		include_once NEWSPACK_ABSPATH . 'includes/saved-stories/class-saved-stories-api.php';
+		include_once NEWSPACK_ABSPATH . 'includes/saved-stories/class-saved-stories-sharing.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/class-donation-statement-email.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-revenue/class-reader-revenue-emails.php';
 		include_once NEWSPACK_ABSPATH . 'includes/oauth/class-oauth.php';

@@ -1,0 +1,62 @@
+.share-newspack-save-story {
+	&[aria-pressed="false"] .newspack-ui__svg-icon--bookmark-filled,
+	&[aria-pressed="true"] .newspack-ui__svg-icon--bookmark {
+		display: none;
+	}
+}
+
+.newspack-save-story__label {
+	display: inline-grid;
+
+	&::after {
+		block-size: 0;
+		content: attr(data-save) "\a" attr(data-saved);
+		visibility: hidden;
+		white-space: pre;
+	}
+}
+
+.sd-content a.sd-button.share-newspack-save-story svg,
+li.service.share-newspack-save-story .options-left svg {
+	block-size: 1.5em;
+	margin-block: calc((23px - 1.5em) / 2);
+	margin-inline: -0.125em;
+	vertical-align: top;
+	inline-size: 1.5em;
+}
+
+.sd-social-icon .sd-content a.sd-button.share-newspack-save-story svg {
+	margin-block: 0;
+	margin-inline: calc((18px - 1.5em) / 2);
+}
+
+.sd-social-official .sd-content a.sd-button.share-newspack-save-story svg {
+	margin-block: 0;
+}
+
+li.service.share-newspack-save-story .options-left svg {
+	flex-shrink: 0;
+	margin-inline-end: 0.5em;
+}
+
+.sd-content ul li.share-newspack-save-story.no-icon a svg,
+.sd-content a.share-newspack-save-story.no-icon svg {
+	display: none;
+}
+
+.jetpack-sharing-button__button.style-icon.share-newspack-save-story {
+	background: var(--wp--preset--color--accent, var(--wp--preset--color--contrast, var(--newspack-ui-color-text)));
+	color: var(--wp--preset--color--accent-contrast, var(--wp--preset--color--base, var(--newspack-ui-color-body-bg)));
+}
+
+.wp-block-jetpack-sharing-buttons:has(.share-newspack-save-story) {
+	flex-wrap: wrap;
+}
+
+.wp-block-jetpack-sharing-buttons .jetpack-sharing-button__button.share-newspack-save-story {
+	--np--sharing-icon--scale: 1.125;
+}
+
+svg.social-logo[data-newspack-saved-stories-icon] > :not(svg) {
+	display: none;
+}

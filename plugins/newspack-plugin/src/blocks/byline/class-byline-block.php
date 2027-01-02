@@ -58,25 +58,38 @@ final class Byline_Block {
 
 		Blocks::enqueue_frontend_style();
 
-		$sponsors       = Byline_Sponsors::get( $post_id );
-		$author_byline  = Byline_Sponsors::replaces_authors( $sponsors ) ? '' : self::get_author_byline( $attributes, $post_id );
-		$sponsor_byline = $sponsors ? self::get_sponsor_byline( $sponsors['sponsors'] ) : '';
-
-		if ( '' === $author_byline && '' === $sponsor_byline ) {
+		$byline = self::get_byline( $attributes, $post_id );
+		if ( '' === $byline['html'] ) {
 			return '';
 		}
 
-		$separator = '' !== $author_byline && '' !== $sponsor_byline
+		return sprintf(
+			'<div %1$s>%2$s</div>',
+			get_block_wrapper_attributes( $byline['is_sponsored'] ? [ 'class' => 'is-sponsored' ] : [] ),
+			$byline['html']
+		);
+	}
+
+	/**
+	 * Whom a post is credited to: its authors, its sponsors, or both.
+	 *
+	 * @param array $attributes The block attributes.
+	 * @param int   $post_id    The post ID.
+	 *
+	 * @return array{html: string, is_sponsored: bool} The byline HTML, empty when there is none, and whether it names a sponsor.
+	 */
+	public static function get_byline( array $attributes, int $post_id ): array {
+		$sponsors       = Byline_Sponsors::get( $post_id );
+		$author_byline  = Byline_Sponsors::replaces_authors( $sponsors ) ? '' : self::get_author_byline( $attributes, $post_id );
+		$sponsor_byline = $sponsors ? self::get_sponsor_byline( $sponsors['sponsors'] ) : '';
+		$separator      = '' !== $author_byline && '' !== $sponsor_byline
 			? sprintf( ' <span class="byline-separator" aria-hidden="true">%s</span> ', esc_html_x( '·', 'separates the author and sponsor bylines', 'newspack-plugin' ) )
 			: '';
 
-		return sprintf(
-			'<div %1$s>%2$s%3$s%4$s</div>',
-			get_block_wrapper_attributes( '' === $sponsor_byline ? [] : [ 'class' => 'is-sponsored' ] ),
-			$author_byline,
-			$separator,
-			$sponsor_byline
-		);
+		return [
+			'html'         => $author_byline . $separator . $sponsor_byline,
+			'is_sponsored' => '' !== $sponsor_byline,
+		];
 	}
 
 	/**

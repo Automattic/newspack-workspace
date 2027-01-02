@@ -86,6 +86,15 @@ final class Sign_In_Page {
 	}
 
 	/**
+	 * Whether the sign-in page shows the lost password form, in any of its steps.
+	 *
+	 * @return bool
+	 */
+	public static function is_lost_password_request(): bool {
+		return self::is_page_request() && function_exists( 'WC' ) && 'lost-password' === \WC()->query->get_current_endpoint();
+	}
+
+	/**
 	 * Path of the sign-in page template.
 	 *
 	 * @return string

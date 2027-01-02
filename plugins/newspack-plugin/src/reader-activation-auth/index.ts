@@ -5,6 +5,7 @@
 import { SIGN_IN_MODAL_HASHES, VERIFY_MODAL_HASH, getModalContainer, openAuthModal } from './auth-modal';
 import { openAccountVerification } from './account-verification';
 import { openVerificationModal as openVerificationModalImpl } from './verification-modal';
+import { followSignInPage } from '../saved-stories/intent';
 import { goToSignInPage, isPageMode, isStaleSignInHref, startPageVerification } from './sign-in-page';
 
 import { domReady } from '../utils';
@@ -109,6 +110,10 @@ window.newspackRAS.push( readerActivation => {
 
 		if ( newspack_ras_config.sign_in_page && newspack_ras_config.is_logged_in && newspack_ras_config.account_verification_nonce ) {
 			startPageVerification( readerActivation as Parameters< typeof startPageVerification >[ 0 ] );
+		}
+
+		if ( newspack_ras_config.sign_in_page ) {
+			followSignInPage( readerActivation, !! newspack_ras_config.sign_in_lost_password );
 		}
 
 		/**

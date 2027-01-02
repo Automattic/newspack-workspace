@@ -110,6 +110,8 @@ class Newspack_Test_Sign_In_Page_Endpoints extends WP_UnitTestCase {
 	public function test_account_root() {
 		$this->visit_account( $this->stub_woocommerce() );
 		$this->assert_sign_in_page_only_in_page_mode( 'account root' );
+		Reader_Activation::update_setting( 'sign_in_display', 'page' );
+		$this->assertFalse( Sign_In_Page::is_lost_password_request() );
 	}
 
 	/**
@@ -121,6 +123,9 @@ class Newspack_Test_Sign_In_Page_Endpoints extends WP_UnitTestCase {
 	public function test_lost_password() {
 		$this->visit_account( $this->stub_woocommerce(), 'lost-password' );
 		$this->assert_sign_in_page_only_in_page_mode( 'lost password' );
+		$this->assertFalse( Sign_In_Page::is_lost_password_request(), 'Modal mode has no sign-in page.' );
+		Reader_Activation::update_setting( 'sign_in_display', 'page' );
+		$this->assertTrue( Sign_In_Page::is_lost_password_request() );
 	}
 
 	/**

@@ -81,6 +81,16 @@ type Config = {
 	my_account_avatar_upload?: boolean;
 	my_account_alerts?: boolean;
 	my_account_overview?: boolean;
+	my_account_saved_stories_name?: string;
+	my_account_saved_stories_save_label?: string;
+	my_account_saved_stories_saved_label?: string;
+	my_account_saved_stories_button_label?: string;
+	my_account_saved_stories_button_url?: string;
+	my_account_saved_stories_image_position?: 'left' | 'right';
+	my_account_saved_stories_image_size?: 'small' | 'large';
+	my_account_saved_stories_excerpt?: boolean;
+	my_account_saved_stories_author?: boolean;
+	my_account_saved_stories_author_avatar?: boolean;
 	sign_in_display?: 'modal' | 'page';
 	sign_in_logo?: number;
 	sign_in_image?: number;

@@ -113,12 +113,12 @@ final class My_Account_Overview {
 
 	/**
 	 * The Overview's cards for a reader: their subscriptions, then their donations, across
-	 * the page, then newsletters and the account side by side. Each card follows the
+	 * the page, then newsletters, saved stories and the account in a grid. Each card follows the
 	 * reader's menu, so it never leads to a page they can't open.
 	 *
 	 * @param int $user_id The reader.
 	 * @return array[] {
-	 *     @type string           $key          What the card is for: `subscription`, `donation`, `newsletters` or `account`.
+	 *     @type string           $key          What the card is for: `subscription`, `donation`, `newsletters`, `saved-stories` or `account`.
 	 *     @type bool             $wide         Whether the card goes across the page, as the Subscriptions and Donations pages show them.
 	 *     @type \WC_Subscription $subscription The subscription or recurring donation a wide card is for, if any.
 	 *     @type string           $title        Card title, escaped.
@@ -155,6 +155,9 @@ final class My_Account_Overview {
 					],
 				],
 			];
+		}
+		if ( isset( $menu[ My_Account_Saved_Stories::ENDPOINT ] ) ) {
+			$cards[] = My_Account_Saved_Stories::get_overview_card( $user_id, (string) $menu[ My_Account_Saved_Stories::ENDPOINT ] );
 		}
 		$cards[] = self::get_account_card( $user_id );
 		return $cards;

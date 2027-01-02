@@ -93,6 +93,10 @@ const entry = {
 	'content-gate-post-settings': resolveSource( 'src', 'content-gate', 'editor', 'post-settings' ),
 	'content-banner': resolveSource( 'src', 'content-gate', 'content-banner' ),
 	'content-gifting-editor': resolveSource( 'src', 'content-gate', 'editor', 'gifting-sharing-button' ),
+	'saved-stories': resolveSource( 'src', 'saved-stories', 'index' ),
+	'saved-stories-page': resolveSource( 'src', 'saved-stories', 'page' ),
+	'saved-stories-editor': resolveSource( 'src', 'saved-stories', 'editor' ),
+	'saved-stories-sharing-admin': resolveSource( 'src', 'saved-stories', 'sharing-admin' ),
 	wizards: resolveSource( 'src', 'wizards', 'index' ),
 	'newspack-ui': resolveSource( 'src', 'newspack-ui', 'index' ),
 	bylines: resolveSource( 'src', 'bylines', 'index' ),
@@ -134,7 +138,8 @@ if ( miniCssExtractPlugin && miniCssExtractPlugin.options ) {
 // don't load `commons.js`. The reCAPTCHA client must: until it starts, its forms can't send a token
 // and the server refuses every submission. The CSV export and subscription reader creation scripts must
 // too: their wp-admin screens (the user and subscription lists, the subscription editor) don't load
-// `commons.js`, so a shared module moved there would leave them inert.
+// `commons.js`, so a shared module moved there would leave them inert. So must the saved stories
+// editor script, whose PHP doesn't enqueue `commons.js`.
 webpackConfig.optimization.splitChunks.cacheGroups.commons = {
 	name: 'commons',
 	// newspack-blocks' PHP doesn't enqueue commons, so keep its entries self-contained.
@@ -148,6 +153,7 @@ webpackConfig.optimization.splitChunks.cacheGroups.commons = {
 			'other-scripts/recaptcha',
 			'csv-export',
 			'subscription-reader-creation',
+			'saved-stories-editor',
 		].includes( chunk.name ),
 	minChunks: 2,
 };
