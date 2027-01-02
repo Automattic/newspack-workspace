@@ -542,7 +542,8 @@ export function* saveStory( id: string | number, story: Partial< Story > ) {
 		};
 	} catch ( error ) {
 		const message = errorMessage( error ) || __( 'Error saving story.', 'newspack-story-budget' );
-		return { type: 'SAVE_STORY_ERROR', payload: { id, story, message } };
+		const code = ( error as { code?: string } )?.code;
+		return { type: 'SAVE_STORY_ERROR', payload: { id, story, code, message } };
 	}
 }
 
